@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="slices_title">Slices</string>
+    <string name="slices_subtitle">Up to 7, top to bottom</string>
+    <string name="slices_section">In the pie, top to bottom</string>
+    <string name="slices_count">%1$d of %2$d</string>
+    <string name="add_slice">Add slice</string>
+    <string name="add_slice_sub">Room for %1$d more</string>
+    <string name="more_section">More</string>
+    <string name="open_rings">Outer ring and rings</string>
+    <string name="open_rings_sub">Buttons around the slices and sub-rings</string>
+    <string name="replace_title">Replace %1$s</string>
+    <string name="replace_subtitle">Pick what this slice does instead</string>
+    <string name="hold_title">Hold on %1$s</string>
+    <string name="hold_subtitle">Pick what happens when you rest your finger on it</string>
+    <string name="new_title">Add a slice</string>
+    <string name="new_subtitle">Pick what the new slice does</string>
+    <string name="row_tap">Tap</string>
+    <string name="row_hold">Hold</string>
+    <string name="hold_none">Nothing yet</string>
+    <string name="clear_hold">Clear hold action</string>
+    <string name="hold_hint">Rest your finger on the slice for %1$d ms to switch to the hold action.</string>
+    <string name="remove_slice">Remove slice</string>
+    <string name="row_icon">Icon</string>
+    <string name="icon_default_summary">Default icon. Pick an icon or type a text</string>
+    <string name="icon_text_summary">Text: %1$s</string>
+    <string name="slices_empty">No slices. A pie can have any number from none to 7. With none it only shows the outer ring and the sliders, and if those are off too, swiping from the handle opens nothing.</string>
+</resources>

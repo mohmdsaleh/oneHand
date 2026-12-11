@@ -1,0 +1,163 @@
+package com.appname.onehand.core.actions
+
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.IBinder
+import com.appname.onehand.core.data.AppLog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.lsposed.hiddenapibypass.HiddenApiBypass
+import rikka.shizuku.Shizuku
+import rikka.shizuku.ShizukuBinderWrapper
+import rikka.shizuku.SystemServiceHelper
+import java.util.concurrent.CopyOnWriteArrayList
+import javax.inject.Inject
+import javax.inject.Singleton
+
+data class ShellResult(val code: Int, val out: String, val err: String) {
+    val ok: Boolean get() = code == 0
+}
+
+/** Optional privileged tier. Runs shell commands as the shell user through Shizuku. */
+@Singleton
+class ShizukuShell @Inject constructor() {
+    private val listeners = CopyOnWriteArrayList<() -> Unit>()
+
+    private val binderReceived = Shizuku.OnBinderReceivedListener { notifyListeners() }
+    private val binderDead = Shizuku.OnBinderDeadListener { notifyListeners() }
+    private val permissionResult = Shizuku.OnRequestPermissionResultListener { _, _ -> notifyListeners() }
+
+    init {
+        runCatching {
+            Shizuku.addBinderReceivedListenerSticky(binderReceived)
+            Shizuku.addBinderDeadListener(binderDead)
+            Shizuku.addRequestPermissionResultListener(permissionResult)
+        }
+    }
+
+    fun addStateListener(listener: () -> Unit) {
+        listeners += listener
+    }
+
+    private fun notifyListeners() = listeners.forEach { runCatching { it() } }
+
+    fun isRunning(): Boolean = runCatching { Shizuku.pingBinder() && !Shizuku.isPreV11() }.getOrDefault(false)
+
+    fun isGranted(): Boolean = isRunning() &&
+        runCatching { Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED }.getOrDefault(false)
+
+    fun requestPermission(): Boolean {
+        if (!isRunning()) return false
+        if (isGranted()) return true
+        return runCatching {
+            if (Shizuku.shouldShowRequestPermissionRationale()) return false
+            Shizuku.requestPermission(REQUEST_CODE)
+            true
+        }.getOrDefault(false)
+    }
+
+    suspend fun exec(command: String): ShellResult = withContext(Dispatchers.IO) {
+        if (!isGranted()) return@withContext ShellResult(-1, "", "Shizuku is not available")
+        runCatching {
+            val method = Shizuku::class.java.getDeclaredMethod(
+                "newProcess",
+                Array<String>::class.java,
+                Array<String>::class.java,
+                String::class.java,
+            )
+            method.isAccessible = true
+            val process = method.invoke(null, arrayOf("sh", "-c", command), null, null) as Process
+            val out = process.inputStream.bufferedReader().use { it.readText() }
+            val err = process.errorStream.bufferedReader().use { it.readText() }
+            val code = process.waitFor()
+            ShellResult(code, out.trim(), err.trim())
+        }.getOrElse {
+            AppLog.log("Shizuku", "Command failed: ${it.message}")
+            ShellResult(-1, "", it.message.orEmpty())
+        }
+    }
+
+    private fun activityTaskManager(): Any {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) HiddenApiBypass.addHiddenApiExemptions("")
+        val serviceName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) "activity_task" else "activity"
+        val stubName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) "android.app.IActivityTaskManager\$Stub" else "android.app.IActivityManager\$Stub"
+        val binder = ShizukuBinderWrapper(SystemServiceHelper.getSystemService(serviceName))
+        return Class.forName(stubName).getMethod("asInterface", IBinder::class.java).invoke(null, binder)!!
+    }
+
+    @Volatile
+    private var inputManager: Any? = null
+
+    private fun inputManager(): Any {
+        inputManager?.let { return it }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) HiddenApiBypass.addHiddenApiExemptions("")
+        val binder = ShizukuBinderWrapper(SystemServiceHelper.getSystemService("input"))
+        val service = Class.forName("android.hardware.input.IInputManager\$Stub")
+            .getMethod("asInterface", IBinder::class.java).invoke(null, binder)!!
+        inputManager = service
+        return service
+    }
+
+    /**
+     * Injects an input event as the shell user (which holds INJECT_EVENTS). This is how the virtual
+     * mouse sends real mouse events, which an accessibility gesture cannot do.
+     */
+    fun injectInputEvent(event: android.view.InputEvent): Boolean = runCatching {
+        val im = inputManager()
+        val result = try {
+            im.javaClass.getMethod("injectInputEvent", android.view.InputEvent::class.java, Int::class.javaPrimitiveType)
+                .invoke(im, event, INJECT_ASYNC)
+        } catch (_: NoSuchMethodException) {
+            im.javaClass.getMethod(
+                "injectInputEventToTarget", android.view.InputEvent::class.java,
+                Int::class.javaPrimitiveType, Int::class.javaPrimitiveType,
+            ).invoke(im, event, INJECT_ASYNC, -1)
+        }
+        result as? Boolean ?: true
+    }.getOrElse {
+        inputManager = null
+        AppLog.log("Shizuku", "inject failed: ${it.message}")
+        false
+    }
+
+    /** Removes a task from Recents and finishes it (what swiping its card away does). */
+    suspend fun removeTask(taskId: Int): Boolean = withContext(Dispatchers.IO) {
+        if (!isGranted()) return@withContext false
+        runCatching {
+            val service = activityTaskManager()
+            service.javaClass.getMethod("removeTask", Int::class.javaPrimitiveType).invoke(service, taskId) as? Boolean ?: true
+        }.getOrElse {
+            AppLog.log("Shizuku", "removeTask($taskId) failed: ${it.message}")
+            false
+        }
+    }
+
+    /**
+     * Calls IActivityTaskManager.removeAllVisibleRecentTasks() through Shizuku's binder,
+     * which is exactly what "Clear all" in Recents does.
+     */
+    suspend fun removeAllRecentTasks(): Boolean = withContext(Dispatchers.IO) {
+        if (!isGranted()) return@withContext false
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) HiddenApiBypass.addHiddenApiExemptions("")
+            val serviceName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) "activity_task" else "activity"
+            val stubName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                "android.app.IActivityTaskManager\$Stub"
+            } else {
+                "android.app.IActivityManager\$Stub"
+            }
+            val binder = ShizukuBinderWrapper(SystemServiceHelper.getSystemService(serviceName))
+            val service = Class.forName(stubName).getMethod("asInterface", IBinder::class.java).invoke(null, binder)
+            service!!.javaClass.getMethod("removeAllVisibleRecentTasks").invoke(service)
+            true
+        }.getOrElse {
+            AppLog.log("Shizuku", "Clear recents failed: ${it.message}")
+            false
+        }
+    }
+
+    companion object {
+        const val REQUEST_CODE = 4242
+        private const val INJECT_ASYNC = 0
+    }
+}

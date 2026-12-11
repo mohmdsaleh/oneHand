@@ -1,0 +1,105 @@
+package com.appname.onehand.core.model
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class NotificationModelTest {
+    private fun n(key: String, pkg: String = "a", time: Long = 0, ongoing: Boolean = false, text: String = "hi", big: String = "", lines: List<String> = emptyList(),
+                  msgs: List<NotifMessage> = emptyList(), group: Boolean = false) =
+        NotifInfo(key, pkg, pkg.uppercase(), "t", text, bigText = big, lines = lines, messages = msgs, isConversation = msgs.isNotEmpty(), isGroupChat = group, timeMs = time, ongoing = ongoing)
+
+    @Test
+    fun appsAreOrderedByTheirNewestNotificationAndOngoingOnesSinkToTheBottom() {
+        val groups = NotificationGrouping.byApp(
+            listOf(n("1", "a", 10), n("2", "b", 30), n("3", "a", 20), n("4", "music", 99, ongoing = true)),
+        )
+        assertEquals(listOf("b", "a", "music"), groups.map { it.pkg })
+        assertEquals(listOf("3", "1"), groups[1].items.map { it.key })
+    }
+
+    @Test
+    fun hidingOngoingRemovesThemAndTheirApp() {
+        val groups = NotificationGrouping.byApp(listOf(n("1", "a", 1), n("2", "vpn", 2, ongoing = true)), hideOngoing = true)
+        assertEquals(listOf("a"), groups.map { it.pkg })
+    }
+
+    @Test
+    fun conversationsShowTheLastMessageAndNameTheSenderInGroups() {
+        val msgs = listOf(NotifMessage("Sara", "first", 1), NotifMessage("Omar", "see you", 2))
+        assertEquals("see you", NotificationText.collapsed(n("1", msgs = msgs)))
+        assertEquals("Omar: see you", NotificationText.collapsed(n("1", msgs = msgs, group = true)))
+        assertTrue(NotificationText.canExpand(n("1", msgs = msgs)))
+    }
+
+    @Test
+    fun expandedTextPrefersBigTextThenInboxLines() {
+        assertEquals("the whole story", NotificationText.expanded(n("1", text = "the", big = "the whole story")))
+        assertEquals("a\nb", NotificationText.expanded(n("1", text = "2 new", lines = listOf("a", "b"))))
+        assertEquals("plain", NotificationText.expanded(n("1", text = "plain")))
+        assertTrue(NotificationText.canExpand(n("1", text = "short", big = "short but with a lot more detail")))
+        assertFalse(NotificationText.canExpand(n("1", text = "plain")))
+    }
+
+    @Test
+    fun conversationIsCappedKeepingTheNewestMessages() {
+        val msgs = (1..20).map { NotifMessage("x", "m$it", it.toLong()) }
+        val shown = NotificationText.conversation(n("1", msgs = msgs), max = 5)
+        assertEquals(listOf("m16", "m17", "m18", "m19", "m20"), shown.map { it.text })
+    }
+
+    @Test
+    fun prefsAreClampedAndShareTextHasTitleAndBody() {
+        val p = NotificationPrefs(fontScalePercent = 500, collapsedLines = 0, remindPresets = listOf(0, 9999, 9999)).sanitized()
+        assertEquals(150, p.fontScalePercent)
+        assertEquals(1, p.collapsedLines)
+        assertEquals(listOf(1, 1440), p.remindPresets)
+        assertTrue(AppSettings(notificationPrefs = NotificationPrefs(collapsedLines = 99)).normalized().notificationPrefs.collapsedLines == 6)
+        val n = NotifInfo(key = "k", pkg = "p", appName = "A", title = "Hi", text = "there", bigText = "there you", subText = "", lines = emptyList(), messages = emptyList(), isConversation = false, isGroupChat = false, timeMs = 0, ongoing = false, clearable = true)
+        assertEquals("Hi\nthere you", NotificationShare.plainText(n))
+    }
+
+    private fun info(pkg: String, text: String, title: String = "", conv: Boolean = false) =
+        NotifInfo(key = pkg + text, pkg = pkg, appName = pkg, title = title, text = text, isConversation = conv)
+
+    @Test
+    fun extractsCodesLinksAndPhonesInEnglishAndArabic() {
+        val en = NotificationExtract.extract("Your verification code is 482913. Do not share. https://bank.example/x?a=1, call +966 50 123 4567")
+        assertEquals(listOf("482913"), en.codes)
+        assertEquals(listOf("https://bank.example/x?a=1"), en.links)
+        assertEquals(1, en.phones.size)
+        val ar = NotificationExtract.extract("رمز التحقق الخاص بك هو ٣٧٤٥٦٢ لا تشاركه مع أحد")
+        assertEquals(listOf("374562"), ar.codes)
+        // No code word, no code: a plain number stays a number.
+        assertTrue(NotificationExtract.extract("Your order 12345 shipped").codes.isEmpty())
+        // Money is not a code.
+        assertTrue(NotificationExtract.extract("Verification: paid SAR 1500.00 at shop").codes.isEmpty())
+        assertEquals(listOf("https://a.com/b"), NotificationExtract.extract("افتح الرابط https://a.com/b،").links)
+    }
+
+    @Test
+    fun searchRulesAndFilters() {
+        val bank = info("bank", "تم خصم SAR 50 من حسابك")
+        val chat = info("chat", "hello", "Ali", conv = true)
+        assertTrue(NotificationSearch.matches(bank, "sar"))
+        assertTrue(NotificationSearch.matches(bank, "خصم حسابك"))
+        assertTrue(!NotificationSearch.matches(chat, "sar"))
+        assertTrue(NotificationSearch.matches(chat, "", conversationsOnly = true))
+        assertTrue(!NotificationSearch.matches(bank, "", conversationsOnly = true))
+        assertTrue(!NotificationSearch.matches(bank, "", pkgs = setOf("chat")))
+        val rules = listOf(
+            NotificationRule("1", "bank", listOf("sar"), RuleAction.PIN),
+            NotificationRule("2", "", listOf("otp"), RuleAction.HIDE),
+        )
+        val list = listOf(chat, info("x", "your OTP is 1"), bank)
+        assertEquals(listOf("bank", "chat"), NotificationRules.apply(list, rules).map { it.pkg })
+        assertTrue(NotificationSearch.normalize("\u0661\u0662") == "12")
+    }
+
+    @Test
+    fun bulkTextJoinsEveryNotification() {
+        val t = NotificationShare.bulkText(listOf(info("a", "one", "T1"), info("b", "two")))
+        assertEquals("[a] T1\none\n\n[b] two", t)
+    }
+}

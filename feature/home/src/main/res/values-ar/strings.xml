@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_master_on">%1$s يعمل</string>
+    <string name="home_master_paused">%1$s متوقف مؤقتًا</string>
+    <string name="home_master_on_sub">المقابض نشطة</string>
+    <string name="home_master_paused_sub">المقابض مخفية</string>
+    <string name="att_accessibility_title">خدمة إمكانية الوصول</string>
+    <string name="att_accessibility_sub">لا يمكن ظهور المقابض بدونها</string>
+    <string name="att_write_title">تعديل إعدادات النظام</string>
+    <string name="att_write_sub">السطوع يحتاجها</string>
+    <string name="att_battery_title">بطارية غير مقيّدة</string>
+    <string name="att_battery_sub">قد يغلق أندرويد %1$s لتوفير البطارية</string>
+    <string name="att_notif_title">الوصول إلى الإشعارات</string>
+    <string name="att_notif_sub">مسح الإشعارات وقيد التشغيل يحتاجانه</string>
+    <string name="att_dnd_title">الوصول إلى عدم الإزعاج</string>
+    <string name="att_dnd_sub">عدم الإزعاج ووضع الصوت يحتاجانه</string>
+    <string name="att_shizuku_title">إذن Shizuku</string>
+    <string name="att_shizuku_sub">الإجراءات المعلّمة بـ«تحتاج Shizuku» تحتاجه</string>
+    <string name="practice">تدريب</string>
+    <string name="tile_slices">الشرائح</string>
+    <string name="tile_rings">الحلقات</string>
+    <string name="tile_sliders">المنزلقات</string>
+    <string name="tile_sliders_off">متوقفة</string>
+    <string name="tile_handle">المقبض</string>
+    <string name="sliders_and">%1$s و%2$s</string>
+    <string name="handle_both">الحافتان</string>
+    <string name="handle_left">الحافة اليسرى</string>
+    <string name="handle_right">الحافة اليمنى</string>
+    <string name="handle_none">بلا حافة</string>
+    <string name="practice_title">تدريب</string>
+    <string name="practice_step1">اسحب من أي حافة</string>
+    <string name="practice_step2">انزلق إلى شريحة دون رفع إصبعك</string>
+    <string name="practice_step3">ارفع إصبعك لاختيار %1$s</string>
+    <string name="practice_hold">إجراء الضغط المطوّل: %1$s</string>
+    <string name="practice_picked">اخترت %1$s. لم يُنفَّذ شيء — هذا تدريب.</string>
+    <string name="practice_cancelled">أُلغي. ارجع إلى الحافة في أي وقت للإلغاء.</string>
+    <string name="practice_ring">زر الحلقة: %1$s</string>
+    <string name="practice_slider">%1$s مضبوط على %2$d%%</string>
+    <string name="practice_hint">الإجراءات لا تُنفَّذ هنا</string>
+    <plurals name="home_attention">
+        <item quantity="zero">لا شيء يحتاج انتباهًا</item>
+        <item quantity="one">شيء واحد يحتاج انتباهًا</item>
+        <item quantity="two">شيئان يحتاجان انتباهًا</item>
+        <item quantity="few">%1$d أشياء تحتاج انتباهًا</item>
+        <item quantity="many">%1$d شيئًا يحتاج انتباهًا</item>
+        <item quantity="other">%1$d شيء يحتاج انتباهًا</item>
+    </plurals>
+    <plurals name="in_the_pie">
+        <item quantity="zero">لا شيء في الدائرة</item>
+        <item quantity="one">واحدة في الدائرة</item>
+        <item quantity="two">اثنتان في الدائرة</item>
+        <item quantity="few">%1$d في الدائرة</item>
+        <item quantity="many">%1$d في الدائرة</item>
+        <item quantity="other">%1$d في الدائرة</item>
+    </plurals>
+    <plurals name="handles_on">
+        <item quantity="zero">لا مقابض</item>
+        <item quantity="one">مقبض واحد</item>
+        <item quantity="two">مقبضان</item>
+        <item quantity="few">%1$d مقابض</item>
+        <item quantity="many">%1$d مقبضًا</item>
+        <item quantity="other">%1$d مقبض</item>
+    </plurals>
+
+    <string name="quick_tools">أدوات سريعة</string>
+    <string name="qt_new_note">ملاحظة جديدة</string>
+    <string name="qt_note_clipboard">ملاحظة من الحافظة</string>
+    <string name="qt_notifications">الإشعارات</string>
+    <string name="qt_mouse">لوحة الماوس</string>
+    <string name="qt_keyboard">لوحة المفاتيح</string>
+</resources>

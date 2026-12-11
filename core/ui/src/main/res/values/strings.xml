@@ -1,0 +1,265 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The app name lives here only: every screen and the launcher label read this one string. -->
+    <string name="app_name" translatable="false">OneHandPro</string>
+    <string name="tagline">Your controls, under your thumb</string>
+    <string name="done">Done</string>
+    <string name="cancel">Cancel</string>
+    <string name="allow">Allow</string>
+    <string name="reset">Reset</string>
+    <string name="cd_back">Back</string>
+    <string name="preview_description">Preview of your pie</string>
+    <string name="slider_brightness">Brightness</string>
+    <string name="slider_media">Media volume</string>
+    <string name="slider_ring">Ring volume</string>
+    <string name="slider_alarm">Alarm volume</string>
+    <string name="slider_notification">Notification volume</string>
+    <string name="slider_call">Call volume</string>
+    <string name="slider_none">None</string>
+    <string name="center_charging">Charging</string>
+    <string name="center_battery">Battery</string>
+    <string name="center_nothing_playing">Nothing playing</string>
+    <string name="custom_color">Custom color</string>
+    <string name="color_hue">Hue</string>
+    <string name="color_saturation">Saturation</string>
+    <string name="color_lightness">Lightness</string>
+    <string name="grant_accessibility">%1$s draws the edge handles and the pie and runs actions like Back and Home through an accessibility service. It never reads what you type or sends anything off your phone. Turn it on in Accessibility settings, under Downloaded apps.</string>
+    <string name="grant_write_settings">The brightness slider, auto-rotate and screen timeout change system settings. Allow it on the next screen.</string>
+    <string name="grant_notification">Notification access lets %1$s clear notifications and show what\'s playing. Nothing is stored or sent anywhere.</string>
+    <string name="grant_dnd">Do Not Disturb access lets %1$s switch Do Not Disturb and sound modes.</string>
+    <string name="grant_shizuku">Shizuku lets %1$s press keys, toggle radios and close apps. Allow %1$s in Shizuku.</string>
+    <string name="grant_shizuku_missing">This needs Shizuku, a free app that gives %1$s extra powers without root. Install it and start it, then come back.</string>
+    <string name="grant_advanced_shizuku">This changes a secure setting. %1$s can do it through Shizuku: allow %1$s in Shizuku.</string>
+    <string name="grant_advanced_adb">This changes a secure setting. Grant it once from a computer with this command, or install Shizuku:</string>
+    <string name="copy_command">Copy command</string>
+    <string name="get_shizuku">Get Shizuku</string>
+    <string name="tab_actions">Actions</string>
+    <string name="tab_modules">Modules</string>
+    <string name="tab_rings">Rings</string>
+    <string name="tab_apps">Apps</string>
+    <string name="tab_shortcuts">Shortcuts</string>
+    <string name="search_actions">Search actions, apps and rings</string>
+    <string name="suggested">Suggested</string>
+    <string name="cat_developer_header">Developer</string>
+    <string name="dev_intent_title">Custom intent or link</string>
+    <string name="dev_intent_desc">Opens an intent URI or web address you enter</string>
+    <string name="dev_shell_title">Shell command</string>
+    <string name="dev_shell_desc">Runs a command through Shizuku</string>
+    <string name="dev_key_title">Key event</string>
+    <string name="dev_key_desc">Presses a key by its keycode</string>
+    <string name="no_rings">No rings yet. Make one on the Outer ring screen.</string>
+    <string name="loading_apps">Loading apps…</string>
+    <string name="open_link_title">Open a link</string>
+    <string name="open_link_desc">Opens a web address in your browser</string>
+    <string name="app_shortcuts">App shortcuts</string>
+    <string name="in_your_pie">In your pie</string>
+    <string name="needs_android">Needs Android %1$s</string>
+    <string name="field_label">Name (optional)</string>
+    <string name="field_intent">Intent URI</string>
+    <string name="field_url">Web address</string>
+    <string name="field_command">Command</string>
+    <string name="field_keycode">Key code</string>
+    <string name="theme_expressive">Expressive</string>
+    <string name="theme_glass">Glass</string>
+    <string name="theme_retro">Retro</string>
+    <string name="theme_monolith">Monolith</string>
+    <string name="theme_noir">Noir</string>
+    <string name="theme_bloom">Bloom</string>
+    <string name="theme_neon">Neon</string>
+    <string name="theme_paper">Paper</string>
+    <string name="theme_aurora">Aurora</string>
+    <string name="theme_list">List</string>
+    <string name="shape_pill">Pill</string>
+    <string name="shape_thread">Thread</string>
+    <string name="shape_glow">Glow</string>
+    <string name="shape_beads">Beads</string>
+    <string name="shape_drop">Drop</string>
+    <string name="shape_moon">Moon</string>
+    <string name="shape_tab">Tab</string>
+    <string name="shape_aurora">Aurora</string>
+    <string name="palette_lilac">Lilac</string>
+    <string name="palette_ocean">Ocean</string>
+    <string name="palette_mint">Mint</string>
+    <string name="palette_sunset">Sunset</string>
+    <string name="palette_rose">Rose</string>
+    <string name="palette_slate">Slate</string>
+    <string name="palette_custom">Custom</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_slices">Slices</string>
+    <string name="nav_look">Look</string>
+    <string name="nav_handle">Handle</string>
+    <string name="nav_settings">Settings</string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
+    <string name="cd_reorder">Drag to reorder</string>
+
+    <!-- Full-screen pickers -->
+    <string name="cd_close">Close</string>
+    <string name="grant_usage">Usage access lets %1$s see which apps you used lately, for the Recent apps list. Nothing is stored or sent anywhere. Allow it on the next screen.</string>
+    <string name="icon_title">Icon</string>
+    <string name="icon_tab_icons">Icons</string>
+    <string name="icon_tab_text">Text</string>
+    <string name="icon_search">Search icons</string>
+    <string name="icon_text_hint">Show text instead of an icon, for example 9 or Apps. In the List theme the text is the label of the button, so longer text fits there.</string>
+    <string name="icon_text_label">Text (up to 24 characters)</string>
+    <string name="icon_default">Default</string>
+    <string name="icon_change">Change</string>
+    <string name="icon_summary_text">Text: %1$s</string>
+    <string name="intent_icon">Icon</string>
+
+    <!-- Intent editor -->
+    <string name="link_editor_title">Open a link</string>
+    <string name="intent_editor_title">Custom intent</string>
+    <string name="intent_editor_subtitle">Open links, start apps and screens, or send a broadcast to MacroDroid and Tasker</string>
+    <string name="intent_presets">Start from a preset</string>
+    <string name="preset_link">Open link</string>
+    <string name="preset_link_name">Link</string>
+    <string name="preset_macrodroid">MacroDroid</string>
+    <string name="preset_macrodroid_name">MacroDroid macro</string>
+    <string name="preset_tasker">Tasker</string>
+    <string name="preset_tasker_name">Tasker event</string>
+    <string name="preset_call">Call number</string>
+    <string name="preset_call_name">Call</string>
+    <string name="preset_email">Send email</string>
+    <string name="preset_email_name">Email</string>
+    <string name="preset_share">Share text</string>
+    <string name="preset_share_name">Share</string>
+    <string name="preset_activity">App screen</string>
+    <string name="preset_activity_name">App screen</string>
+    <string name="kind_link">Link</string>
+    <string name="kind_intent_name">Intent</string>
+    <string name="mode_link">Link</string>
+    <string name="mode_intent">Intent</string>
+    <string name="mode_raw">Raw URI</string>
+    <string name="link_hint">https://…, tel:…, mailto:…, geo:… or any scheme an app understands</string>
+    <string name="field_raw">Intent URI</string>
+    <string name="raw_hint">Starts with intent:// or #Intent; as produced by Intent.toUri()</string>
+    <string name="field_target">Delivery</string>
+    <string name="target_activity">Activity</string>
+    <string name="target_broadcast">Broadcast</string>
+    <string name="target_service">Service</string>
+    <string name="target_fg_service">Foreground</string>
+    <string name="target_activity_hint">Opens a screen. Use this for links, calls and apps.</string>
+    <string name="target_broadcast_hint">Sends a message to any app listening for it. Use this for MacroDroid, Tasker and similar apps.</string>
+    <string name="target_service_hint">Starts a background service in another app.</string>
+    <string name="target_fg_service_hint">Starts a service that shows a notification while it runs.</string>
+    <string name="field_action">Action</string>
+    <string name="hint_action">com.example.MY_ACTION</string>
+    <string name="field_data">Data (URI)</string>
+    <string name="hint_data">https://… or tel:… or content://…</string>
+    <string name="field_mime">MIME type</string>
+    <string name="hint_mime">text/plain</string>
+    <string name="field_package">Package</string>
+    <string name="hint_package">com.example.app</string>
+    <string name="field_class">Class</string>
+    <string name="hint_class">com.example.app.MainActivity</string>
+    <string name="field_categories">Categories</string>
+    <string name="hint_categories">android.intent.category.DEFAULT, …</string>
+    <string name="field_extras">Extras</string>
+    <string name="hint_extras">Extra values sent with the intent. Tap the type to switch between string, int, long, float, double and boolean.</string>
+    <string name="extra_key">Key</string>
+    <string name="extra_value">Value</string>
+    <string name="extra_add">Add extra</string>
+    <string name="extra_remove">Remove extra</string>
+    <string name="new_task">Start in a new task</string>
+    <string name="new_task_sub">Needed when the intent starts a screen from outside an app</string>
+    <string name="intent_preview">Resulting intent</string>
+    <string name="intent_invalid">Not a valid intent</string>
+    <string name="intent_test">Test</string>
+    <string name="intent_help">Tutorial</string>
+    <string name="test_sent">Sent. Check the target app.</string>
+
+    <!-- Tutorial -->
+    <string name="tutorial_title">Intent tutorial</string>
+    <string name="tut_intro_title">Run anything from a slice</string>
+    <string name="tut_intro_body">%1$s can send an intent when you pick a slice. An intent is a small message Android delivers to an app. With it a slice can open a link, start a screen, or trigger a macro in MacroDroid or Tasker, which can do almost anything on your phone.</string>
+    <string name="tut_macrodroid_title">Example: trigger a MacroDroid macro</string>
+    <string name="tut_macrodroid_in_md">1 · In MacroDroid</string>
+    <string name="tut_macrodroid_in_app">2 · In %1$s</string>
+    <string name="tut_macrodroid_adb">Optional check: run the command above from a computer. If the macro runs, MacroDroid is set up correctly and the slice will work too.</string>
+    <string-array name="tut_macrodroid_md_steps">
+        <item>Open MacroDroid and tap Add Macro.</item>
+        <item>Under Triggers tap +, then open Device Events and choose Intent Received. The exact menu name can differ between versions.</item>
+        <item>Type the action name: com.onehandpro.RUN_MACRO. Any name works if it is the same on both sides. Save the trigger.</item>
+        <item>Under Actions add what the macro should do, for example Toggle Wi-Fi or Launch Application.</item>
+        <item>Name the macro and save it. Make sure the macro is enabled and MacroDroid is excluded from battery optimization.</item>
+    </string-array>
+    <string-array name="tut_macrodroid_app_steps">
+        <item>Open Slices, tap a slice and tap Tap.</item>
+        <item>Pick Custom intent or link at the bottom of the Actions list.</item>
+        <item>Tap the MacroDroid preset. It sets Delivery to Broadcast and fills in the action.</item>
+        <item>Make the Action identical to the one in MacroDroid, letter for letter.</item>
+        <item>Give it a name and an icon, or a short text like MD, then tap Test. The macro should run.</item>
+        <item>Tap Done twice. Swipe from the edge and pick the slice; %1$s sends the broadcast.</item>
+    </string-array>
+    <string name="tut_extras_title">Send values to the macro (extras)</string>
+    <string name="tut_extras_body">Extras are named values that travel with the intent. Use them to run different things from one macro.</string>
+    <string-array name="tut_extras_steps">
+        <item>In the editor tap Add extra.</item>
+        <item>Key: for example mode. Value: for example night. Type: string.</item>
+        <item>In MacroDroid, open the Intent Received trigger. The extras arrive with the intent, and MacroDroid can read them in the macro through its intent and magic-text options; see MacroDroid\'s own help for the exact variable names in your version.</item>
+        <item>Create one slice per value and reuse the same action to keep a single macro.</item>
+    </string-array>
+    <string name="tut_tasker_title">Tasker works the same way</string>
+    <string-array name="tut_tasker_steps">
+        <item>In Tasker create a Profile, choose Event, then System, then Intent Received.</item>
+        <item>Set Action to com.onehandpro.TASKER_EVENT and link a Task to it.</item>
+        <item>In the slice editor use the Tasker preset (Broadcast) with the same action.</item>
+        <item>Add extras if you want to pass values; Tasker exposes them as variables of the event.</item>
+    </string-array>
+    <string name="tut_examples_title">More examples to copy</string>
+    <string name="tut_ex_link">Open a website</string>
+    <string name="tut_ex_call">Dial a number</string>
+    <string name="tut_ex_mail">Start an email</string>
+    <string name="tut_ex_share">Share text</string>
+    <string name="tut_ex_activity">Open an exact screen of an app</string>
+    <string name="tut_ex_broadcast">Broadcast with a value</string>
+    <string name="tut_fields_title">What each field means</string>
+    <string-array name="tut_fields">
+        <item>Delivery: Activity opens a screen, Broadcast sends a message to listening apps, Service starts a background service.</item>
+        <item>Action: the name of what should happen, such as android.intent.action.VIEW or your own com.example.MY_ACTION.</item>
+        <item>Data: what to act on, as a URI: https://…, tel:…, mailto:…, geo:…</item>
+        <item>MIME type: the kind of content, such as text/plain or image/png. Needed for share intents.</item>
+        <item>Package and Class: aim the intent at one app, or at one exact screen when both are filled.</item>
+        <item>Categories: extra filters, usually left empty.</item>
+        <item>Extras: typed key and value pairs sent along.</item>
+        <item>Raw URI: paste an intent: URI exported from another tool to use it as it is.</item>
+    </string-array>
+    <string name="tut_trouble_title">If it doesn\'t work</string>
+    <string-array name="tut_trouble">
+        <item>Use Broadcast for MacroDroid and Tasker, not Activity.</item>
+        <item>The action must match exactly, including capitals.</item>
+        <item>Keep MacroDroid or Tasker running: remove their battery restrictions and let them autostart.</item>
+        <item>Use the Test button and read the Resulting intent box for typos.</item>
+        <item>\"No app can open that\" means nothing on the phone handles the intent. Check the package and class.</item>
+    </string-array>
+    <string name="editing_handle">Editing handle</string>
+    <string name="handle_off_suffix">%1$s (off)</string>
+    <string name="delete">Delete</string>
+    <string name="macro_title">Macro</string>
+    <string name="macro_sub">Several actions in a row</string>
+    <string name="macro_desc">Run a list of actions one after another with a pause between them</string>
+    <string name="macro_steps">Steps</string>
+    <string name="macro_empty">No steps yet. Add the first one.</string>
+    <string name="macro_add_step">Add a step</string>
+    <string name="macro_delay">Pause between steps: %1$d ms</string>
+    <string name="cond_title">If … then …</string>
+    <string name="cond_sub">One action or another, depending on a condition</string>
+    <string name="cond_desc">Do one thing or another depending on time, charging, Wi-Fi, orientation, headphones or the app in front</string>
+    <string name="cond_if">If</string>
+    <string name="cond_time">Time of day</string>
+    <string name="cond_charging">Charging</string>
+    <string name="cond_wifi">On Wi-Fi</string>
+    <string name="cond_landscape">Landscape</string>
+    <string name="cond_headphones">Headphones</string>
+    <string name="cond_app">App in front</string>
+    <string name="cond_from">From %1$s</string>
+    <string name="cond_to">Until %1$s</string>
+    <string name="cond_package">App package name</string>
+    <string name="cond_negate">Turn the condition around (not …)</string>
+    <string name="cond_then">Then run</string>
+    <string name="cond_otherwise">Otherwise run</string>
+    <string name="cond_choose">Choose an action</string>
+    <string name="cond_nothing">Nothing</string>
+    <string name="cond_clear">Clear</string>
+</resources>

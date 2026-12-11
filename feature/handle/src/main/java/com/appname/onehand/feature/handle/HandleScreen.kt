@@ -1,0 +1,583 @@
+package com.appname.onehand.feature.handle
+
+import androidx.compose.foundation.background
+import com.appname.onehand.core.ui.picker.ActionPickerSheet
+import com.appname.onehand.core.model.HandleGesture
+import com.appname.onehand.core.model.ActionRef
+import com.appname.onehand.core.ui.rememberUiDeps
+import com.appname.onehand.core.model.Preset
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.appname.onehand.core.model.AppSettings
+import com.appname.onehand.core.model.Edge
+import com.appname.onehand.core.model.HandleColorMode
+import com.appname.onehand.core.model.HandleConfig
+import com.appname.onehand.core.model.HandleIds
+import com.appname.onehand.core.model.HandleShape
+import com.appname.onehand.core.model.SizeConversion
+import com.appname.onehand.core.model.SizeUnit
+import com.appname.onehand.core.ui.SettingsEditorViewModel
+import com.appname.onehand.core.ui.SizeSlider
+import com.appname.onehand.core.ui.components.ColorPickerDialog
+import com.appname.onehand.core.ui.components.DashedCircleButton
+import com.appname.onehand.core.ui.components.GroupCard
+import com.appname.onehand.core.ui.components.GroupPos
+import com.appname.onehand.core.ui.components.HandleSelector
+import com.appname.onehand.core.ui.components.LabeledSlider
+import com.appname.onehand.core.ui.components.ScreenHeader
+import com.appname.onehand.core.ui.components.ScreenList
+import com.appname.onehand.core.ui.components.SectionHeader
+import com.appname.onehand.core.ui.components.SegmentedPills
+import com.appname.onehand.core.ui.components.SliderRow
+import com.appname.onehand.core.ui.components.SwitchRow
+import com.appname.onehand.core.ui.components.TonalPill
+import com.appname.onehand.core.ui.displaySizePx
+import com.appname.onehand.core.ui.pie.HandlePreview
+import com.appname.onehand.core.ui.pie.handleColor
+import com.appname.onehand.core.ui.pie.handleShapeNameRes
+import com.appname.onehand.core.ui.rememberSizeContext
+import com.appname.onehand.core.ui.sizeLabel
+import kotlin.math.roundToInt
+
+@Composable
+fun HandleScreen(viewModel: SettingsEditorViewModel = hiltViewModel()) {
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val handle = settings.selectedHandle
+    var pickColor by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val unit = settings.sizeUnit
+
+    ScreenList {
+        item { ScreenHeader(stringResource(R.string.handle_title), stringResource(R.string.handle_subtitle)) }
+        item { PhonePreview(settings) }
+
+        item { SectionHeader(stringResource(R.string.section_handles), "${settings.handles.size}") }
+        item { HandleSelector(settings, viewModel::selectHandle, alwaysShow = true) }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 4.dp)) {
+                TonalPill(
+                    stringResource(R.string.add_handle),
+                    onClick = { viewModel.addHandle() },
+                    enabled = settings.handles.size < HandleIds.MAX_HANDLES,
+                )
+                OutlinedButton(
+                    onClick = { handle?.let { viewModel.addHandle(it.id) } },
+                    enabled = handle != null && settings.handles.size < HandleIds.MAX_HANDLES,
+                ) {
+                    Icon(Icons.Rounded.ContentCopy, null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.duplicate_handle))
+                }
+            }
+            Text(
+                stringResource(R.string.handles_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 8.dp),
+            )
+        }
+
+        if (handle == null) return@ScreenList
+        val edit: ((HandleConfig) -> HandleConfig) -> Unit = { f -> viewModel.editHandle(handle.id, f) }
+
+        item { SectionHeader(stringResource(R.string.section_this_handle, handle.name)) }
+        item {
+            GroupCard(GroupPos.FIRST) {
+                var name by remember(handle.id) { mutableStateOf(handle.name) }
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { v -> name = v.take(20); edit { it.copy(name = v.take(20).ifBlank { it.name }) } },
+                    label = { Text(stringResource(R.string.handle_name)) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        item {
+            SwitchRow(
+                title = stringResource(R.string.handle_enabled),
+                subtitle = stringResource(R.string.handle_enabled_sub),
+                checked = handle.enabled,
+                onCheckedChange = { v -> edit { it.copy(enabled = v) } },
+                pos = GroupPos.MIDDLE,
+            )
+        }
+        item {
+            GroupCard(GroupPos.LAST) {
+                Text(stringResource(R.string.handle_edge), style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(10.dp))
+                SegmentedPills(
+                    listOf(stringResource(R.string.edge_left), stringResource(R.string.edge_right)),
+                    if (handle.edge == Edge.LEFT) 0 else 1,
+                    { i -> edit { it.copy(edge = if (i == 0) Edge.LEFT else Edge.RIGHT) } },
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    stringResource(R.string.handle_edge_sub),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        item { SectionHeader(stringResource(R.string.section_screen)) }
+        item {
+            val external by com.appname.onehand.core.data.ServiceStatus.state.collectAsStateWithLifecycle()
+            GroupCard(GroupPos.SINGLE) {
+                Text(stringResource(R.string.handle_screen), style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(10.dp))
+                SegmentedPills(
+                    listOf(stringResource(R.string.screen_phone), stringResource(R.string.screen_external), stringResource(R.string.screen_both)),
+                    handle.display.ordinal,
+                    { i -> edit { it.copy(display = com.appname.onehand.core.model.HandleDisplay.entries[i]) } },
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    stringResource(if (external.externalDisplays > 0) R.string.screen_external_connected else R.string.screen_external_none) + " " + stringResource(R.string.handle_screen_sub),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        item { SectionHeader(stringResource(R.string.section_size)) }
+        item {
+            GroupCard(GroupPos.SINGLE) {
+                Text(
+                    stringResource(R.string.side_handles_sub, sizeLabel(handle.lengthDp, unit), sizeLabel(handle.thicknessDp, unit)),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Spacer(Modifier.height(8.dp))
+                // The length runs along the screen edge, so in percent mode it is a share of the screen height.
+                SizeSlider(stringResource(R.string.length), handle.lengthDp, unit, 48..260, { v -> edit { it.copy(lengthDp = v) } }, referenceDp = SizeConversion.NOMINAL_HEIGHT_DP)
+                SizeSlider(stringResource(R.string.thickness), handle.thicknessDp, unit, 2..16, { v -> edit { it.copy(thicknessDp = v) } })
+                LabeledSlider(stringResource(R.string.height), "${handle.positionPercent}%", handle.positionPercent.toFloat(), { v -> edit { it.copy(positionPercent = v.roundToInt()) } }, 5f..95f)
+            }
+        }
+
+        item { SectionHeader(stringResource(R.string.section_per_screen)) }
+        item {
+            val st by com.appname.onehand.core.data.ServiceStatus.state.collectAsStateWithLifecycle()
+            // Screens known right now, plus any that already have a saved layout.
+            val keys = (st.displayKeys + handle.layouts.keys).distinct()
+            GroupCard(GroupPos.SINGLE) {
+                Text(stringResource(R.string.per_screen_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (keys.isEmpty()) Text(stringResource(R.string.per_screen_none), style = MaterialTheme.typography.bodyMedium)
+                keys.forEach { key ->
+                    val custom = handle.layouts[key]
+                    val shown = custom ?: handle.layoutFor(key)
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(key.replace('x', '×') + if (key in st.displayKeys) "" else " " + stringResource(R.string.per_screen_off), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                        androidx.compose.material3.Switch(
+                            checked = custom != null,
+                            onCheckedChange = { on -> edit { h -> h.copy(layouts = if (on) h.layouts + (key to h.layoutFor(key)) else h.layouts - key) } },
+                        )
+                    }
+                    if (custom != null) {
+                        fun set(t: (com.appname.onehand.core.model.HandleLayout) -> com.appname.onehand.core.model.HandleLayout) =
+                            edit { h -> h.copy(layouts = h.layouts + (key to t(h.layouts[key] ?: h.layoutFor(key)))) }
+                        SizeSlider(stringResource(R.string.length), shown.lengthDp, unit, 48..260, { v -> set { it.copy(lengthDp = v) } }, referenceDp = SizeConversion.NOMINAL_HEIGHT_DP)
+                        SizeSlider(stringResource(R.string.thickness), shown.thicknessDp, unit, 2..16, { v -> set { it.copy(thicknessDp = v) } })
+                        LabeledSlider(stringResource(R.string.height), "${shown.positionPercent}%", shown.positionPercent.toFloat(), { v -> set { it.copy(positionPercent = v.roundToInt()) } }, 5f..95f)
+                    }
+                }
+            }
+        }
+
+        item { SectionHeader(stringResource(R.string.section_look)) }
+        item {
+            val shapeColor = handleColor(handle, MaterialTheme.colorScheme)
+            GroupCard(GroupPos.FIRST) {
+                Text(stringResource(R.string.shape), style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(10.dp))
+                HandleShape.entries.chunked(4).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                        row.forEach { shape ->
+                            ShapeTile(
+                                shape = shape,
+                                selected = handle.shape == shape,
+                                color = shapeColor,
+                                onClick = { edit { it.copy(shape = shape) } },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            GroupCard(GroupPos.MIDDLE) {
+                Text(stringResource(R.string.color), style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val modes = listOf(HandleColorMode.THEME, HandleColorMode.ACCENT, HandleColorMode.CONTRAST)
+                    SegmentedPills(
+                        options = listOf(stringResource(R.string.color_theme), stringResource(R.string.color_accent), stringResource(R.string.color_contrast)),
+                        selectedIndex = modes.indexOf(handle.colorMode),
+                        onSelect = { i -> edit { it.copy(colorMode = modes[i]) } },
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    DashedCircleButton(
+                        onClick = { pickColor = true },
+                        contentDescription = stringResource(R.string.handle_color_custom),
+                        size = 44.dp,
+                        fill = if (handle.colorMode == HandleColorMode.CUSTOM) Color(handle.customColor) else null,
+                    )
+                }
+            }
+        }
+        item {
+            SliderRow(
+                title = stringResource(R.string.visibility),
+                valueLabel = "${handle.opacity}%",
+                value = handle.opacity.toFloat(),
+                onValueChange = { v -> edit { it.copy(opacity = v.roundToInt()) } },
+                range = 5f..100f,
+                pos = GroupPos.LAST,
+            )
+        }
+
+        item { SectionHeader(stringResource(R.string.section_keyboard)) }
+        item {
+            SwitchRow(
+                title = stringResource(R.string.above_keyboard),
+                subtitle = stringResource(R.string.above_keyboard_sub),
+                checked = settings.stayAboveKeyboard,
+                onCheckedChange = { v -> viewModel.edit { it.copy(stayAboveKeyboard = v) } },
+            )
+        }
+
+        item { SectionHeader(stringResource(R.string.section_open_behavior)) }
+        item {
+            SwitchRow(
+                title = stringResource(R.string.sticky),
+                subtitle = stringResource(R.string.sticky_sub),
+                checked = settings.stickyMode,
+                onCheckedChange = { v -> viewModel.edit { it.copy(stickyMode = v) } },
+                pos = GroupPos.FIRST,
+            )
+        }
+        item {
+            SwitchRow(
+                title = stringResource(R.string.close_after),
+                subtitle = stringResource(R.string.close_after_sub),
+                checked = settings.closePieAfterAction,
+                onCheckedChange = { v -> viewModel.edit { it.copy(closePieAfterAction = v) } },
+                pos = GroupPos.LAST,
+                enabled = settings.stickyMode,
+            )
+        }
+        item { SectionHeader(stringResource(R.string.section_gestures)) }
+        item { GesturesCard(settings, handle, viewModel) }
+        item { SectionHeader(stringResource(R.string.section_presets)) }
+        item { PresetsCard(settings, handle, viewModel) }
+        item { SectionHeader(stringResource(R.string.section_app_pies)) }
+        item { AppPiesCard(settings, handle, viewModel) }
+
+        item { Spacer(Modifier.height(12.dp)) }
+        item {
+            OutlinedButton(
+                onClick = { confirmDelete = true },
+                enabled = settings.handles.size > 1,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Rounded.Delete, null)
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.delete_handle, handle.name))
+            }
+        }
+    }
+
+    if (pickColor && handle != null) {
+        ColorPickerDialog(
+            initial = handle.customColor,
+            onDismiss = { pickColor = false },
+            onPick = { argb ->
+                viewModel.editHandle(handle.id) { it.copy(customColor = argb, colorMode = HandleColorMode.CUSTOM) }
+                pickColor = false
+            },
+        )
+    }
+    if (confirmDelete && handle != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text(stringResource(R.string.delete_handle, handle.name)) },
+            text = { Text(stringResource(R.string.delete_handle_body)) },
+            confirmButton = {
+                TextButton(onClick = { viewModel.deleteHandle(handle.id); confirmDelete = false }) {
+                    Text(stringResource(R.string.delete))
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(com.appname.onehand.core.ui.R.string.cancel)) } },
+        )
+    }
+}
+
+@Composable
+private fun ShapeTile(shape: HandleShape, selected: Boolean, color: Color, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    val tileShape = RoundedCornerShape(18.dp)
+    Column(
+        modifier
+            .clip(tileShape)
+            .background(if (selected) scheme.secondaryContainer else scheme.surfaceContainerHigh)
+            .border(2.dp, if (selected) scheme.primary else Color.Transparent, tileShape)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(width = 36.dp, height = 56.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF0D131B))) {
+            HandlePreview(
+                shape = shape,
+                color = color,
+                thicknessDp = 5f,
+                alpha = 1f,
+                modifier = Modifier.align(Alignment.CenterEnd).size(width = 24.dp, height = 40.dp),
+                contrastOutline = false,
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(stringResource(handleShapeNameRes(shape)), style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+/** A phone outline with every handle at its real size and place; the selected one is outlined. */
+@Composable
+private fun PhonePreview(settings: AppSettings) {
+    val scheme = MaterialTheme.colorScheme
+    BoxWithConstraints(
+        Modifier
+            .fillMaxWidth()
+            .height(220.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(Color(0xFF0D131B)),
+        contentAlignment = Alignment.Center,
+    ) {
+        val phoneH = maxHeight - 24.dp
+        val phoneW = phoneH * 0.48f
+        // The phone outline is the real screen scaled down, so a handle is drawn at its true share of the screen.
+        val sizes = rememberSizeContext(settings)
+        val context = LocalContext.current
+        val (_, screenHeightPx) = displaySizePx(context)
+        val screenHeightDp = screenHeightPx / context.resources.displayMetrics.density
+        val scale = phoneH.value / screenHeightDp
+        Box(
+            Modifier
+                .size(phoneW, phoneH)
+                .clip(RoundedCornerShape(22.dp))
+                .border(2.dp, scheme.outline, RoundedCornerShape(22.dp)),
+        ) {
+            settings.handles.filter { it.enabled }.forEach { h ->
+                val len = (sizes.edgeLengthDp(h.lengthDp) * scale).dp
+                val top = phoneH * (h.positionPercent / 100f) - len / 2
+                val selected = h.id == settings.selectedHandle?.id
+                HandlePreview(
+                    shape = h.shape,
+                    color = handleColor(h, scheme),
+                    thicknessDp = (sizes.dp(h.thicknessDp) * scale).coerceAtLeast(1.5f),
+                    alpha = if (selected) 1f else h.opacity / 100f * 0.8f,
+                    edge = h.edge,
+                    contrastOutline = h.colorMode == HandleColorMode.CONTRAST,
+                    modifier = Modifier
+                        .align(if (h.edge == Edge.LEFT) Alignment.TopStart else Alignment.TopEnd)
+                        .offset(y = top)
+                        .size(width = 14.dp, height = len),
+                )
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun PresetsCard(settings: AppSettings, handle: HandleConfig, viewModel: SettingsEditorViewModel) {
+    var saving by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf("") }
+    var confirmApply by remember { mutableStateOf<Preset?>(null) }
+    GroupCard(GroupPos.SINGLE) {
+        Text(stringResource(R.string.presets_hint, handle.name), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(8.dp))
+        settings.allPresets.forEach { p ->
+            val mine = settings.presets.any { it.id == p.id }
+            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(p.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                TextButton(onClick = { confirmApply = p }) { Text(stringResource(R.string.preset_apply)) }
+                if (mine) TextButton(onClick = { viewModel.deletePreset(p.id) }) { Icon(Icons.Rounded.Delete, stringResource(R.string.preset_delete)) }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        TonalPill(stringResource(R.string.preset_save), onClick = { name = ""; saving = true })
+    }
+    if (saving) {
+        AlertDialog(
+            onDismissRequest = { saving = false },
+            title = { Text(stringResource(R.string.preset_save)) },
+            text = { OutlinedTextField(name, { name = it.take(40) }, singleLine = true, label = { Text(stringResource(R.string.preset_name)) }) },
+            confirmButton = { TextButton(onClick = { saving = false; viewModel.savePreset(handle.id, name) }) { Text(stringResource(R.string.preset_save_do)) } },
+            dismissButton = { TextButton(onClick = { saving = false }) { Text(stringResource(R.string.cancel_action)) } },
+        )
+    }
+    confirmApply?.let { p ->
+        AlertDialog(
+            onDismissRequest = { confirmApply = null },
+            title = { Text(p.name) },
+            text = { Text(stringResource(R.string.preset_apply_confirm, handle.name)) },
+            confirmButton = { TextButton(onClick = { confirmApply = null; viewModel.applyPreset(handle.id, p.id) }) { Text(stringResource(R.string.preset_apply)) } },
+            dismissButton = { TextButton(onClick = { confirmApply = null }) { Text(stringResource(R.string.cancel_action)) } },
+        )
+    }
+}
+
+@Composable
+private fun AppPiesCard(settings: AppSettings, handle: HandleConfig, viewModel: SettingsEditorViewModel) {
+    val apps = rememberUiDeps().apps()
+    var pickApp by remember { mutableStateOf(false) }
+    var pendingPkg by remember { mutableStateOf<String?>(null) }
+    GroupCard(GroupPos.SINGLE) {
+        Text(stringResource(R.string.app_pies_hint, handle.name), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(8.dp))
+        handle.appProfiles.entries.sortedBy { apps.label(it.key) ?: it.key }.forEach { (pkg, presetId) ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(apps.label(pkg) ?: pkg, style = MaterialTheme.typography.bodyLarge)
+                    Text(settings.preset(presetId)?.name ?: "?", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                TextButton(onClick = { viewModel.setAppPreset(handle.id, pkg, null) }) { Icon(Icons.Rounded.Delete, stringResource(R.string.preset_delete)) }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        TonalPill(stringResource(R.string.app_pie_add), onClick = { pickApp = true })
+    }
+    if (pickApp) {
+        var query by remember { mutableStateOf("") }
+        var list by remember { mutableStateOf<List<com.appname.onehand.core.actions.AppEntry>>(emptyList()) }
+        androidx.compose.runtime.LaunchedEffect(Unit) { list = apps.launchable() }
+        AlertDialog(
+            onDismissRequest = { pickApp = false },
+            title = { Text(stringResource(R.string.app_pie_pick_app)) },
+            text = {
+                Column {
+                    OutlinedTextField(query, { query = it }, singleLine = true, label = { Text(stringResource(R.string.search)) }, modifier = Modifier.fillMaxWidth())
+                    androidx.compose.foundation.lazy.LazyColumn(Modifier.height(320.dp)) {
+                        items(list.filter { it.label.contains(query, ignoreCase = true) }.distinctBy { it.packageName }) { a ->
+                            Text(
+                                a.label,
+                                Modifier.fillMaxWidth().clickable { pickApp = false; pendingPkg = a.packageName }.padding(vertical = 12.dp),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { pickApp = false }) { Text(stringResource(R.string.cancel_action)) } },
+        )
+    }
+    pendingPkg?.let { pkg ->
+        AlertDialog(
+            onDismissRequest = { pendingPkg = null },
+            title = { Text(stringResource(R.string.app_pie_pick_pie, apps.label(pkg) ?: pkg)) },
+            text = {
+                Column {
+                    settings.allPresets.forEach { p ->
+                        Text(
+                            p.name,
+                            Modifier.fillMaxWidth().clickable { pendingPkg = null; viewModel.setAppPreset(handle.id, pkg, p.id) }.padding(vertical = 12.dp),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { pendingPkg = null }) { Text(stringResource(R.string.cancel_action)) } },
+        )
+    }
+}
+
+
+@Composable
+private fun GesturesCard(settings: AppSettings, handle: HandleConfig, viewModel: SettingsEditorViewModel) {
+    val resolver = rememberUiDeps().resolver()
+    var picking by remember { mutableStateOf<HandleGesture?>(null) }
+    val labels = mapOf(
+        HandleGesture.TAP to R.string.gesture_tap,
+        HandleGesture.DOUBLE_TAP to R.string.gesture_double_tap,
+        HandleGesture.LONG_PRESS to R.string.gesture_long_press,
+        HandleGesture.SWIPE_UP to R.string.gesture_swipe_up,
+        HandleGesture.SWIPE_DOWN to R.string.gesture_swipe_down,
+    )
+    GroupCard(GroupPos.SINGLE) {
+        Text(stringResource(R.string.gestures_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(8.dp))
+        HandleGesture.entries.forEach { g ->
+            val ref = handle.gestures[g]
+            Row(Modifier.fillMaxWidth().clickable { picking = g }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(labels.getValue(g)), style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        if (ref.isNone) stringResource(R.string.gesture_none) else resolver.resolve(ref).title,
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (!ref.isNone) {
+                    TextButton(onClick = { viewModel.editHandle(handle.id) { it.copy(gestures = it.gestures.with(g, ActionRef.None)) } }) {
+                        Icon(Icons.Rounded.Delete, stringResource(R.string.preset_delete))
+                    }
+                }
+            }
+        }
+    }
+    picking?.let { g ->
+        ActionPickerSheet(
+            title = stringResource(labels.getValue(g)), subtitle = handle.name,
+            usedKeys = emptySet(), rings = settings.allRings, allowRings = false,
+            current = handle.gestures[g].takeIf { !it.isNone },
+            onDismiss = { picking = null },
+            onPick = { ref -> viewModel.editHandle(handle.id) { it.copy(gestures = it.gestures.with(g, ref)) } },
+        )
+    }
+}

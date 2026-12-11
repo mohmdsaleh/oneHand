@@ -1,0 +1,111 @@
+package com.appname.onehand.core.model
+
+import kotlinx.serialization.Serializable
+
+/**
+ * Everything that makes up the pie of one handle: its slices, outer ring, sliders, theme and size.
+ * Every handle has its own profile, so two handles can open completely different pies.
+ */
+@Serializable
+data class PieProfile(
+    val slices: List<SliceConfig> = Defaults.slices,
+    val rings: List<RingConfig> = Defaults.rings,
+    val outerRingEnabled: Boolean = true,
+    val ringStyle: RingStyle = RingStyle.FILLED,
+    val ringButtons: List<ActionRef> = Defaults.ringButtons,
+    val slidersEnabled: Boolean = true,
+    val sliderLayout: SliderLayout = SliderLayout.SPLIT,
+    val sliderLengthPercent: Int = 20,
+    val sliderButtons: Boolean = false,
+    val sliderStepPercent: Int = 10,
+    val sliderStyle: SliderStyle = SliderStyle.ARC,
+    val sliderLineLengthPercent: Int = 100,
+    val sliderThicknessPercent: Int = 100,
+    val topSlider: SliderTarget = SliderTarget.BRIGHTNESS,
+    val bottomSlider: SliderTarget = SliderTarget.MEDIA_VOLUME,
+    val pieTheme: PieThemeId = PieThemeId.EXPRESSIVE,
+    val themeCustomizations: Map<PieThemeId, ThemeCustomization> = emptyMap(),
+    /** Radius of the pie, in the settings' size unit. */
+    val pieSizeDp: Int = 170,
+    val fillEdge: Boolean = false,
+    val centerContent: CenterContent = CenterContent.CLOCK,
+    val centerCustomText: String = "",
+    /** Keep this handle's pie open after an action; tap outside to close. */
+    val stickyMode: Boolean = false,
+    /** With [stickyMode]: close the pie once the final action ran. */
+    val closePieAfterAction: Boolean = false,
+)
+
+/**
+ * One handle on a screen edge: where it is, how it looks, and the pie it opens ([profile]).
+ * Lengths are in the settings' size unit.
+ */
+/** Phone screen, a connected external display (DeX, HDMI, cast screen), or both. */
+@Serializable
+enum class HandleDisplay {
+    PHONE, EXTERNAL, BOTH;
+
+    fun shownOn(isDefaultDisplay: Boolean) = when (this) {
+        PHONE -> isDefaultDisplay
+        EXTERNAL -> !isDefaultDisplay
+        BOTH -> true
+    }
+}
+
+/** Where windows such as notifications, notes and the app drawer open. */
+@Serializable
+enum class PanelDisplay { ACTIVE, PHONE, EXTERNAL }
+
+@Serializable
+data class HandleConfig(
+    val id: String,
+    val name: String,
+    val enabled: Boolean = true,
+    val edge: Edge = Edge.RIGHT,
+    val lengthDp: Int = 120,
+    val thicknessDp: Int = 6,
+    /** Vertical position of the handle center, percent of screen height. */
+    val positionPercent: Int = 55,
+    val shape: HandleShape = HandleShape.PILL,
+    val colorMode: HandleColorMode = HandleColorMode.THEME,
+    val customColor: Long = 0xFFA8D1FF,
+    val opacity: Int = 60,
+    val profile: PieProfile = PieProfile(),
+    /** App package to preset id: while that app is in front this handle opens the preset's pie instead. */
+    val appProfiles: Map<String, String> = emptyMap(),
+    val gestures: HandleGestures = HandleGestures(),
+    /** Which screen this handle lives on. */
+    val display: HandleDisplay = HandleDisplay.PHONE,
+    /** Position and size for particular display resolutions ([DisplayKey]); the plain fields apply to the rest. */
+    val layouts: Map<String, HandleLayout> = emptyMap(),
+) {
+    fun layoutFor(displayKey: String): HandleLayout =
+        layouts[displayKey] ?: HandleLayout(positionPercent, lengthDp, thicknessDp)
+
+    fun sanitized(): HandleConfig = copy(
+        layouts = layouts.entries.take(12).associate { (k, v) ->
+            k.take(20) to HandleLayout(v.positionPercent.coerceIn(0, 100), v.lengthDp.coerceIn(5, 5000), v.thicknessDp.coerceIn(1, 500))
+        },
+        name = name.take(40),
+        appProfiles = appProfiles.entries.take(200).associate { it.key.take(200) to it.value.take(64) },
+        lengthDp = lengthDp.coerceIn(5, 5000),
+        thicknessDp = thicknessDp.coerceIn(1, 500),
+        positionPercent = positionPercent.coerceIn(0, 100),
+        opacity = opacity.coerceIn(0, 100),
+        profile = profile.copy(
+            slices = profile.slices.take(AppSettings.MAX_SLICES),
+            ringButtons = profile.ringButtons.take(AppSettings.MAX_RING_BUTTONS),
+            sliderLengthPercent = profile.sliderLengthPercent.coerceIn(5, 60),
+            sliderStepPercent = profile.sliderStepPercent.coerceIn(1, 50),
+            sliderLineLengthPercent = profile.sliderLineLengthPercent.coerceIn(20, 400),
+            sliderThicknessPercent = profile.sliderThicknessPercent.coerceIn(20, 300),
+            pieSizeDp = profile.pieSizeDp.coerceIn(20, 5000),
+        ),
+    )
+}
+
+object HandleIds {
+    const val RIGHT = "h_right"
+    const val LEFT = "h_left"
+    const val MAX_HANDLES = 8
+}

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tile_label">الدائرة الجانبية</string>
+    <string name="tile_on">يعمل</string>
+    <string name="tile_paused">متوقف مؤقتًا</string>
+    <string name="shortcut_show_pie">إظهار الدائرة</string>
+    <string name="shortcut_show_pie_long">افتح الدائرة</string>
+    <string name="shortcut_service_off">فعّل خدمة إمكانية الوصول أولًا</string>
+
+</resources>

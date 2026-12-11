@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_master_on">%1$s is on</string>
+    <string name="home_master_paused">%1$s is paused</string>
+    <string name="home_master_on_sub">The handles are active</string>
+    <string name="home_master_paused_sub">The handles are hidden</string>
+    <plurals name="home_attention">
+        <item quantity="one">%1$d thing needs attention</item>
+        <item quantity="other">%1$d things need attention</item>
+    </plurals>
+    <string name="att_accessibility_title">Accessibility service</string>
+    <string name="att_accessibility_sub">The handles can\'t appear without it</string>
+    <string name="att_write_title">Modify system settings</string>
+    <string name="att_write_sub">Brightness needs it</string>
+    <string name="att_battery_title">Unrestricted battery</string>
+    <string name="att_battery_sub">Android may close %1$s to save battery</string>
+    <string name="att_notif_title">Notification access</string>
+    <string name="att_notif_sub">Clear notifications and Now playing need it</string>
+    <string name="att_dnd_title">Do Not Disturb access</string>
+    <string name="att_dnd_sub">Do Not Disturb and Sound mode need it</string>
+    <string name="att_shizuku_title">Shizuku permission</string>
+    <string name="att_shizuku_sub">Actions marked Needs Shizuku need it</string>
+    <string name="practice">Practice</string>
+    <string name="tile_slices">Slices</string>
+    <string name="tile_rings">Rings</string>
+    <string name="tile_sliders">Sliders</string>
+    <string name="tile_sliders_off">Off</string>
+    <string name="tile_handle">Handle</string>
+    <plurals name="in_the_pie">
+        <item quantity="one">%1$d in the pie</item>
+        <item quantity="other">%1$d in the pie</item>
+    </plurals>
+    <string name="sliders_and">%1$s and %2$s</string>
+    <string name="handle_both">Both edges</string>
+    <string name="handle_left">Left edge</string>
+    <string name="handle_right">Right edge</string>
+    <string name="handle_none">No edge</string>
+    <string name="practice_title">Practice</string>
+    <string name="practice_step1">Swipe in from either edge</string>
+    <string name="practice_step2">Slide onto a slice without lifting your finger</string>
+    <string name="practice_step3">Let go to pick %1$s</string>
+    <string name="practice_hold">Hold action: %1$s</string>
+    <string name="practice_picked">You picked %1$s. Nothing ran — this is practice.</string>
+    <string name="practice_cancelled">Cancelled. Slide back to the edge any time to cancel.</string>
+    <string name="practice_ring">Ring button: %1$s</string>
+    <string name="practice_slider">%1$s set to %2$d%%</string>
+    <string name="practice_hint">Actions don\'t run here</string>
+    <plurals name="handles_on">
+        <item quantity="one">%1$d handle</item>
+        <item quantity="other">%1$d handles</item>
+    </plurals>
+    <string name="quick_tools">Quick tools</string>
+    <string name="qt_new_note">New note</string>
+    <string name="qt_note_clipboard">Note from clipboard</string>
+    <string name="qt_notifications">Notifications</string>
+    <string name="qt_mouse">Mouse pad</string>
+    <string name="qt_keyboard">Keyboard</string>
+</resources>

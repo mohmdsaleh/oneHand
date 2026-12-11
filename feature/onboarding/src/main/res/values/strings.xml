@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="welcome_body">%1$s puts Back, Home, Notifications and anything else you like in a pie that opens right under your thumb. No more stretching to the top of the screen.</string>
+    <string name="how_title">How it works</string>
+    <string name="how_1">Swipe in from the left or right edge, over the handle.</string>
+    <string name="how_2">Without lifting your finger, slide onto a slice.</string>
+    <string name="how_3">Let go to run it. Slide back to the edge to cancel.</string>
+    <string name="a11y_title">Turn on the service</string>
+    <string name="a11y_body">%1$s uses an accessibility service to draw the handles over other apps and to press Back, Home and Recents for you.</string>
+    <string name="a11y_privacy">Nothing you see or type is stored or sent anywhere. There\'s no internet permission.</string>
+    <string name="a11y_row">Accessibility service</string>
+    <string name="a11y_steps">On the next screen, open Installed or Downloaded apps, pick %1$s and turn it on.</string>
+    <string name="status_on">On</string>
+    <string name="status_off">Off</string>
+    <string name="turn_on">Turn on</string>
+    <string name="optional_title">A few optional extras</string>
+    <string name="optional_body">Allow only what you want. You can do this later from Home.</string>
+    <string name="opt_write">Modify system settings</string>
+    <string name="opt_write_sub">For the brightness slider and rotation</string>
+    <string name="opt_battery">Unrestricted battery</string>
+    <string name="opt_battery_sub">So Android doesn\'t close %1$s</string>
+    <string name="opt_notif">Notification access</string>
+    <string name="opt_notif_sub">Clear notifications and Now playing</string>
+    <string name="opt_dnd">Do Not Disturb access</string>
+    <string name="opt_dnd_sub">Do Not Disturb and Sound mode</string>
+    <string name="back">Back</string>
+    <string name="skip">Skip</string>
+    <string name="next">Next</string>
+    <string name="start">Start</string>
+</resources>

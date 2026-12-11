@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="welcome_body">يضع %1$s الرجوع والرئيسية والإشعارات وأي شيء آخر تريده في دائرة تُفتح تحت إبهامك مباشرة. لا حاجة بعد الآن لمدّ يدك إلى أعلى الشاشة.</string>
+    <string name="how_title">كيف يعمل</string>
+    <string name="how_1">اسحب من الحافة اليسرى أو اليمنى فوق المقبض.</string>
+    <string name="how_2">دون رفع إصبعك، انزلق إلى إحدى الشرائح.</string>
+    <string name="how_3">ارفع إصبعك لتنفيذها. ارجع إلى الحافة للإلغاء.</string>
+    <string name="a11y_title">فعّل الخدمة</string>
+    <string name="a11y_body">يستخدم %1$s خدمة إمكانية الوصول لرسم المقابض فوق التطبيقات الأخرى ولضغط الرجوع والرئيسية والتطبيقات الأخيرة نيابةً عنك.</string>
+    <string name="a11y_privacy">لا يُخزَّن أو يُرسَل أي شيء تراه أو تكتبه. لا يوجد إذن للإنترنت.</string>
+    <string name="a11y_row">خدمة إمكانية الوصول</string>
+    <string name="a11y_steps">في الشاشة التالية افتح التطبيقات المثبّتة أو المنزّلة، واختر %1$s ثم فعّله.</string>
+    <string name="status_on">يعمل</string>
+    <string name="status_off">متوقف</string>
+    <string name="turn_on">تفعيل</string>
+    <string name="optional_title">بعض الإضافات الاختيارية</string>
+    <string name="optional_body">اسمح فقط بما تريد. يمكنك فعل ذلك لاحقًا من الرئيسية.</string>
+    <string name="opt_write">تعديل إعدادات النظام</string>
+    <string name="opt_write_sub">لمنزلق السطوع والتدوير</string>
+    <string name="opt_battery">بطارية غير مقيّدة</string>
+    <string name="opt_battery_sub">حتى لا يغلق أندرويد %1$s</string>
+    <string name="opt_notif">الوصول إلى الإشعارات</string>
+    <string name="opt_notif_sub">مسح الإشعارات وقيد التشغيل</string>
+    <string name="opt_dnd">الوصول إلى عدم الإزعاج</string>
+    <string name="opt_dnd_sub">عدم الإزعاج ووضع الصوت</string>
+    <string name="back">رجوع</string>
+    <string name="skip">تخطي</string>
+    <string name="next">التالي</string>
+    <string name="start">ابدأ</string>
+
+</resources>

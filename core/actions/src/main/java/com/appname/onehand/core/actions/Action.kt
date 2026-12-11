@@ -1,0 +1,111 @@
+package com.appname.onehand.core.actions
+
+import android.content.Context
+import android.content.Intent
+import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.Toast
+import androidx.annotation.StringRes
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+
+enum class ActionCategory(@StringRes val labelRes: Int) {
+    NAVIGATION(R.string.cat_navigation),
+    DEVICE(R.string.cat_device),
+    MEDIA(R.string.cat_media),
+    TEXT(R.string.cat_text),
+    OPEN(R.string.cat_open),
+    DEVELOPER(R.string.cat_developer),
+}
+
+/** Icon of an item shown in the pie: a vector or an app icon bitmap. */
+sealed interface PieIcon {
+    data class Vector(val image: ImageVector) : PieIcon
+    data class Bitmap(val image: ImageBitmap) : PieIcon
+
+    /** Short text used instead of an icon. */
+    data class Text(val text: String) : PieIcon
+}
+
+/**
+ * Capabilities of the running accessibility service that actions need.
+ * Implemented by the overlay service; null while the service is not running.
+ */
+interface ActionHost {
+    val foregroundPackage: String?
+
+    /** Package of the window that is active right now, read live (not from remembered events). */
+    fun activePackage(): String?
+    fun performGlobal(action: Int): Boolean
+    fun rootNode(): AccessibilityNodeInfo?
+    fun scroll(forward: Boolean, toEnd: Boolean): Boolean
+    fun switchToNextKeyboard(): Boolean
+    fun showModule(moduleId: String)
+    fun openRing(ringId: String)
+    fun showAppDrawer()
+
+    /** Opens the mouse pad (or closes it when it is open). */
+    fun showMousePad()
+
+    /** Opens the floating keyboard that sends real key events (or closes it when it is open). */
+    fun showKeyboard()
+
+    /** Opens the notes window on a new note; with [fromClipboard] the note starts with the last copied text. */
+    fun newNote(fromClipboard: Boolean)
+
+    /** Pastes the last copied item into the focused field. @return false when nothing could be pasted. */
+    fun pasteClipboard(): Boolean
+
+    /** Backspace, Enter, arrows … in the focused field through accessibility (no Shizuku needed). */
+    fun editText(op: com.appname.onehand.core.model.TextEdit): Boolean
+
+    /** Opens the pie at the handle without a swipe (used by hardware-keyboard shortcuts). */
+    fun showPie()
+
+    /** Types [text] into the focused field (Arabic and any other script), like pasting it. @return false when no field has focus. */
+    fun insertText(text: String): Boolean
+
+    /** Swipes along the bottom edge, which is how gesture navigation switches to the previous app. */
+    fun swipeAlongBottom(rightward: Boolean): Boolean
+}
+
+/** Everything an action may use while executing. */
+class ActionContext(
+    val context: Context,
+    val host: ActionHost?,
+    val shell: ShizukuShell,
+    val controls: SystemControls,
+    val recents: RecentApps,
+) {
+    fun start(intent: Intent): Boolean = runCatching {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
+        true
+    }.getOrDefault(false)
+
+    fun startFirst(vararg intents: Intent): Boolean = intents.any { start(it) }
+
+    fun toast(@StringRes res: Int, vararg args: Any) {
+        Toast.makeText(context, context.getString(res, *args), Toast.LENGTH_SHORT).show()
+    }
+
+    fun toast(text: String) {
+        Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+    }
+
+    fun requireHost(): ActionHost? {
+        if (host == null) toast(R.string.toast_service_off)
+        return host
+    }
+}
+
+/** A built-in action. Every catalog entry is an instance of a class implementing this. */
+interface Action {
+    val id: String
+    @get:StringRes val titleRes: Int
+    @get:StringRes val subtitleRes: Int
+    val category: ActionCategory
+    val icon: ImageVector
+    val requirements: List<Requirement>
+    val minSdk: Int
+    suspend fun execute(ctx: ActionContext): Boolean
+}

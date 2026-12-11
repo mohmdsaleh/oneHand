@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tile_label">Edge pie</string>
+    <string name="tile_on">On</string>
+    <string name="tile_paused">Paused</string>
+    <string name="shortcut_show_pie">Show pie</string>
+    <string name="shortcut_show_pie_long">Open the pie</string>
+    <string name="shortcut_service_off">Turn on the accessibility service first</string>
+</resources>

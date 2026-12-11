@@ -1,0 +1,167 @@
+package com.appname.onehand.core.model
+
+import kotlinx.serialization.Serializable
+
+/** What kind of target an [ActionRef] points to. */
+@Serializable
+enum class ActionKind {
+    /** Nothing assigned. */
+    NONE,
+
+    /** A built-in action from the action registry, [ActionRef.id] is the action id. */
+    ACTION,
+
+    /** Launch an installed app. [ActionRef.id] = package name, [ActionRef.extra] = activity class (optional). */
+    APP,
+
+    /** A shortcut created through an app's shortcut flow. [ActionRef.extra] = intent URI. */
+    SHORTCUT,
+
+    /** Custom intent or URL. [ActionRef.extra] = intent URI or http(s) link. */
+    INTENT,
+
+    /** Opens another ring of items. [ActionRef.id] = ring id. */
+    RING,
+
+    /** Opens a module panel (Now playing, Clock …). [ActionRef.id] = module id. */
+    MODULE,
+
+    /** Shell command through Shizuku. [ActionRef.extra] = command. */
+    SHELL,
+
+    /** Key event. [ActionRef.extra] = key code as decimal string. */
+    KEYCODE,
+
+    /** Several actions in a row. [ActionRef.extra] = [MacroSpec] as JSON. */
+    MACRO,
+
+    /** One action or another depending on a condition. [ActionRef.extra] = [ConditionalSpec] as JSON. */
+    CONDITIONAL,
+}
+
+/**
+ * Serializable pointer to "something that can run". Stored in settings for slices,
+ * outer-ring buttons and ring items.
+ */
+@Serializable
+data class ActionRef(
+    val kind: ActionKind = ActionKind.NONE,
+    val id: String = "",
+    val label: String? = null,
+    val extra: String? = null,
+    /** Name of an icon from the icon library, overrides the default icon. */
+    val icon: String? = null,
+    /** Short text drawn instead of an icon (for example "9" or "Apps"). Wins over [icon]. */
+    val iconText: String? = null,
+) {
+    fun withIcon(icon: String?, text: String?) = copy(icon = icon, iconText = text?.takeIf { it.isNotBlank() })
+    val hasCustomIcon: Boolean get() = !icon.isNullOrBlank() || !iconText.isNullOrBlank()
+
+    /** Stable key used to detect duplicates ("In your pie"). */
+    val key: String get() = "${kind.name}:$id:${extra.orEmpty()}"
+
+    val isNone: Boolean get() = kind == ActionKind.NONE
+
+    companion object {
+        val None = ActionRef()
+        fun action(id: String) = ActionRef(ActionKind.ACTION, id)
+        fun app(packageName: String, activity: String? = null, label: String? = null) =
+            ActionRef(ActionKind.APP, packageName, label, activity)
+
+        fun ring(ringId: String, label: String? = null) = ActionRef(ActionKind.RING, ringId, label)
+        fun module(moduleId: String) = ActionRef(ActionKind.MODULE, moduleId)
+        fun intent(uri: String, label: String?) = ActionRef(ActionKind.INTENT, uri.hashCode().toString(), label, uri)
+        fun intent(spec: IntentSpec, label: String?, icon: String? = null, iconText: String? = null): ActionRef {
+            val json = spec.toJson()
+            return ActionRef(ActionKind.INTENT, json.hashCode().toString(), label, json, icon, iconText?.takeIf { it.isNotBlank() })
+        }
+        fun shortcut(uri: String, label: String?) =
+            ActionRef(ActionKind.SHORTCUT, uri.hashCode().toString(), label, uri)
+
+        fun shell(command: String, label: String?) =
+            ActionRef(ActionKind.SHELL, command.hashCode().toString(), label, command)
+
+        fun macro(spec: MacroSpec, label: String?) = ActionRef(ActionKind.MACRO, spec.toJson().hashCode().toString(), label, spec.toJson())
+        fun conditional(spec: ConditionalSpec, label: String?) =
+            ActionRef(ActionKind.CONDITIONAL, spec.toJson().hashCode().toString(), label, spec.toJson())
+
+        fun keyCode(code: Int, label: String?) = ActionRef(ActionKind.KEYCODE, code.toString(), label, code.toString())
+    }
+}
+
+/** Where an intent is delivered. */
+@Serializable
+enum class IntentTarget { ACTIVITY, BROADCAST, SERVICE, FOREGROUND_SERVICE }
+
+@Serializable
+enum class ExtraType { STRING, INT, LONG, FLOAT, DOUBLE, BOOLEAN }
+
+@Serializable
+data class IntentExtra(val key: String = "", val value: String = "", val type: ExtraType = ExtraType.STRING)
+
+/**
+ * Everything a custom intent can carry. Stored as JSON in [ActionRef.extra].
+ * When [rawUri] is not blank it is parsed with Intent.parseUri and the other fields only add to it.
+ */
+@Serializable
+data class IntentSpec(
+    val target: IntentTarget = IntentTarget.ACTIVITY,
+    val action: String = "",
+    val data: String = "",
+    val mimeType: String = "",
+    val packageName: String = "",
+    val className: String = "",
+    val categories: List<String> = emptyList(),
+    val extras: List<IntentExtra> = emptyList(),
+    val rawUri: String = "",
+    val newTask: Boolean = true,
+) {
+    fun toJson(): String = specJson.encodeToString(serializer(), this)
+
+    /** One-line description for lists. */
+    fun summary(): String = when {
+        rawUri.isNotBlank() -> rawUri
+        action.isNotBlank() -> action + if (data.isNotBlank()) " · $data" else ""
+        data.isNotBlank() -> data
+        className.isNotBlank() -> "$packageName/$className"
+        else -> packageName
+    }
+
+    companion object {
+        private val specJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        fun fromJson(raw: String?): IntentSpec? {
+            if (raw.isNullOrBlank() || !raw.trimStart().startsWith("{")) return null
+            return runCatching { specJson.decodeFromString(serializer(), raw) }.getOrNull()
+        }
+    }
+}
+
+/** A slice of the pie: a tap action plus an optional hold action. */
+@Serializable
+data class SliceConfig(
+    val id: String,
+    val tap: ActionRef,
+    val hold: ActionRef = ActionRef.None,
+)
+
+/** A named ring of items that a slice can open as a sub-ring. */
+@Serializable
+enum class RingSource { ITEMS, RECENT_APPS }
+
+@Serializable
+data class RingConfig(
+    val id: String,
+    val name: String,
+    val items: List<ActionRef>,
+    /** Where the items come from: the list below, or the apps used most recently. */
+    val source: RingSource = RingSource.ITEMS,
+    /** Hovering the slice fans the items out as an extension; releasing on the slice still opens the panel. */
+    val extend: Boolean = true,
+)
+
+/** Rings that always exist. */
+object BuiltinRings {
+    const val RECENT_ID = "ring_recent_apps"
+    val recent = RingConfig(RECENT_ID, "Recent apps", emptyList(), RingSource.RECENT_APPS, extend = true)
+    val all: List<RingConfig> = listOf(recent)
+}

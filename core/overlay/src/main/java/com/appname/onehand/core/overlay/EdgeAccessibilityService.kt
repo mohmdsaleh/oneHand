@@ -1,0 +1,478 @@
+package com.appname.onehand.core.overlay
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.app.KeyguardManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.Path
+import android.graphics.Rect
+import android.os.Build
+import android.provider.Settings
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
+import android.view.inputmethod.InputMethodManager
+import androidx.core.content.ContextCompat
+import com.appname.onehand.core.actions.ActionExecutor
+import com.appname.onehand.core.actions.ActionHost
+import com.appname.onehand.core.actions.ActionResolver
+import com.appname.onehand.core.actions.Feedback
+import com.appname.onehand.core.actions.InstalledApps
+import com.appname.onehand.core.actions.MouseInjector
+import com.appname.onehand.core.actions.PermissionChecker
+import com.appname.onehand.core.actions.RecentApps
+import com.appname.onehand.core.actions.SystemControls
+import com.appname.onehand.core.data.AppLog
+import com.appname.onehand.core.data.ServiceStatus
+import com.appname.onehand.core.data.SettingsRepository
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/**
+ * Core of the app: draws the edge handles and the pie in TYPE_ACCESSIBILITY_OVERLAY windows,
+ * runs global actions, and watches the foreground window to pause where it shouldn't work.
+ */
+@AndroidEntryPoint
+class EdgeAccessibilityService : AccessibilityService(), ActionHost {
+    @Inject lateinit var repository: SettingsRepository
+    @Inject lateinit var executor: ActionExecutor
+    @Inject lateinit var resolver: ActionResolver
+    @Inject lateinit var controls: SystemControls
+    @Inject lateinit var feedback: Feedback
+    @Inject lateinit var apps: InstalledApps
+    @Inject lateinit var permissions: PermissionChecker
+    @Inject lateinit var recents: RecentApps
+    @Inject lateinit var mouse: MouseInjector
+
+    private var scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var overlay: OverlayGroup? = null
+    private var inputs = PauseInputs()
+    private var currentPackage: String? = null
+    private var launcherPackage: String? = null
+    private var imePackage: String? = null
+
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_SCREEN_OFF) overlay?.closeSticky()
+            updateKeyguard()
+            reevaluate()
+        }
+    }
+
+    /** Hardware-keyboard shortcuts: a matching Ctrl/Alt/Win/F-key combination runs its action and is swallowed. */
+    override fun onKeyEvent(event: android.view.KeyEvent): Boolean {
+        val list = repository.settings.value.keyShortcuts
+        if (list.isEmpty()) return false
+        val hit = com.appname.onehand.core.model.KeyShortcuts.find(list, event.keyCode, event.metaState) ?: return false
+        if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            scope.launch { executor.execute(hit.action, this@EdgeAccessibilityService) }
+        }
+        return true
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        AppLog.init(this)
+        AppLog.log("Service", "Connected")
+        scope.cancel()
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        launcherPackage = resolveLauncher()
+        imePackage = currentImePackage()
+        val now = System.currentTimeMillis()
+        ServiceStatus.update { it.copy(running = true, startedAt = now, lastHeartbeat = now) }
+
+        overlay = OverlayGroup(
+            this, scope,
+            OverlayDeps(executor, resolver, controls, feedback, apps, permissions, recents, mouse),
+            this,
+        )
+        ContextCompat.registerReceiver(
+            this, screenReceiver,
+            IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_USER_PRESENT)
+            },
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        updateKeyguard()
+        inputs = inputs.copy(landscape = isLandscape())
+
+        scope.launch {
+            // Dragging a slider in the app changes settings dozens of times a second; applying once per 40 ms is enough.
+            @OptIn(kotlinx.coroutines.FlowPreview::class)
+            combine(repository.settings, ServiceStatus.suppressed, repository.loaded) { _, sup, loaded -> sup to loaded }
+                .debounce(40)
+                .collectLatest { (sup, loaded) ->
+                    inputs = inputs.copy(suppressed = sup)
+                    if (loaded) reevaluate()
+                }
+        }
+        scope.launch {
+            ServiceStatus.commands.collect { cmd ->
+                when (cmd) {
+                    ServiceStatus.Command.RESTART_OVERLAYS -> {
+                        AppLog.log("Service", "Restarting overlays")
+                        overlay?.rebuild()
+                        reevaluate()
+                    }
+
+                    ServiceStatus.Command.SHOW_PIE -> overlay?.showFromShortcut()
+                    ServiceStatus.Command.TOGGLE_MOUSE_PAD -> overlay?.toggleMousePad()
+                    ServiceStatus.Command.TOGGLE_KEYBOARD -> overlay?.toggleKeyboard()
+                    ServiceStatus.Command.NEW_NOTE -> overlay?.newNote(false)
+                    ServiceStatus.Command.NEW_NOTE_PASTE -> overlay?.newNote(true)
+                    ServiceStatus.Command.SHOW_NOTIFICATIONS -> overlay?.showModule(com.appname.onehand.core.model.ModuleIds.NOTIFICATION_LIST)
+                }
+            }
+        }
+        // Heartbeat + watchdog.
+        scope.launch {
+            while (isActive) {
+                delay(HEARTBEAT_MS)
+                ServiceStatus.update { it.copy(lastHeartbeat = System.currentTimeMillis()) }
+                if (repository.settings.value.watchdog) {
+                    val ok = overlay?.verify() ?: true
+                    if (!ok) ServiceStatus.update { it.copy(recoveries = it.recoveries + 1) }
+                }
+            }
+        }
+        permissions.refresh()
+        recents.scheduleReload()
+    }
+
+    private fun reevaluate() {
+        if (!repository.loaded.value) return
+        val s = repository.settings.value
+        val reason = PauseEvaluator.reason(s, inputs)
+        overlay?.apply(s, reason == null)
+        ServiceStatus.update { it.copy(pauseReason = reason, foregroundPackage = currentPackage) }
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        event ?: return
+        when (event.eventType) {
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
+                // Whatever window changed (an app, the launcher, Recents), the system's list may have moved.
+                recents.scheduleReload()
+                val pkg = event.packageName?.toString()
+                if (pkg != null && pkg != packageName && pkg != imePackage && pkg != "com.android.systemui") {
+                    if (pkg != currentPackage) {
+                        currentPackage = pkg
+                        inputs = inputs.copy(
+                            foregroundPackage = pkg,
+                            foregroundIsGame = apps.isGame(pkg),
+                            isLauncher = pkg == launcherPackage,
+                        )
+                    }
+                }
+                updateWindows()
+                updateKeyguard()
+                reevaluate()
+            }
+
+            AccessibilityEvent.TYPE_WINDOWS_CHANGED -> {
+                updateWindows()
+                reevaluate()
+            }
+        }
+    }
+
+    /** Reads IME position and whether the foreground app is fullscreen (no status bar visible). */
+    private fun updateWindows() {
+        val list = runCatching { windows }.getOrNull() ?: return
+        var imeTop: Int? = null
+        var statusBarVisible = false
+        val rect = Rect()
+        val screenH = resources.displayMetrics.heightPixels
+        for (w in list) {
+            w.getBoundsInScreen(rect)
+            when (w.type) {
+                AccessibilityWindowInfo.TYPE_INPUT_METHOD -> if (rect.height() > 0) imeTop = rect.top
+                AccessibilityWindowInfo.TYPE_SYSTEM ->
+                    if (rect.top <= 0 && rect.height() in 1..(screenH / 8) && rect.width() > rect.height() * 3) statusBarVisible = true
+            }
+        }
+        overlay?.setImeTop(imeTop)
+        val activeIsApp = list.any { it.isActive && it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+        inputs = inputs.copy(fullscreen = activeIsApp && !statusBarVisible)
+    }
+
+    private fun updateKeyguard() {
+        val km = getSystemService(KeyguardManager::class.java)
+        inputs = inputs.copy(keyguardLocked = km?.isKeyguardLocked == true)
+    }
+
+    private fun isLandscape() = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        inputs = inputs.copy(landscape = newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE)
+        overlay?.onConfigurationChanged()
+        reevaluate()
+    }
+
+    override fun onInterrupt() = Unit
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        teardown("Unbound")
+        return super.onUnbind(intent)
+    }
+
+    override fun onDestroy() {
+        teardown("Destroyed")
+        super.onDestroy()
+    }
+
+    private fun teardown(reason: String) {
+        if (overlay == null) return
+        AppLog.log("Service", reason)
+        runCatching { unregisterReceiver(screenReceiver) }
+        overlay?.destroy()
+        overlay = null
+        scope.cancel()
+        ServiceStatus.update { it.copy(running = false, handlesVisible = false) }
+    }
+
+    private fun resolveLauncher(): String? = runCatching {
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+    }.getOrNull()
+
+    private fun currentImePackage(): String? =
+        Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)?.substringBefore('/')
+
+    // ------------------------------------------------------------------ ActionHost
+
+    override val foregroundPackage: String? get() = currentPackage
+
+    override fun activePackage(): String? {
+        val pkg = runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull() ?: return null
+        return pkg.takeIf { it != "com.android.systemui" && it != imePackage }
+    }
+
+    override fun performGlobal(action: Int): Boolean = performGlobalAction(action)
+
+    override fun rootNode(): AccessibilityNodeInfo? = rootInActiveWindow
+
+    override fun scroll(forward: Boolean, toEnd: Boolean): Boolean {
+        val node = findScrollable(rootInActiveWindow)
+        val action = if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+        if (node == null) return swipeScroll(forward, toEnd)
+        if (!toEnd) return node.performAction(action)
+        scope.launch {
+            repeat(MAX_SCROLL_STEPS) {
+                if (!node.performAction(action)) return@launch
+                delay(60)
+            }
+        }
+        return true
+    }
+
+    private fun findScrollable(root: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+        root ?: return null
+        var best: AccessibilityNodeInfo? = null
+        var bestArea = 0
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        val r = Rect()
+        var visited = 0
+        while (queue.isNotEmpty() && visited < 600) {
+            val n = queue.removeFirst()
+            visited++
+            if (n.isScrollable && n.isVisibleToUser) {
+                n.getBoundsInScreen(r)
+                val area = r.width() * r.height()
+                if (area > bestArea) {
+                    bestArea = area
+                    best = n
+                }
+            }
+            for (i in 0 until n.childCount) n.getChild(i)?.let { queue.add(it) }
+        }
+        return best
+    }
+
+    private fun swipeScroll(forward: Boolean, toEnd: Boolean): Boolean {
+        val m = resources.displayMetrics
+        val x = m.widthPixels / 2f
+        val top = m.heightPixels * 0.25f
+        val bottom = m.heightPixels * 0.75f
+        val path = Path().apply {
+            if (forward) { moveTo(x, bottom); lineTo(x, top) } else { moveTo(x, top); lineTo(x, bottom) }
+        }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0, if (toEnd) 60 else 250))
+            .build()
+        return dispatchGesture(gesture, null, null)
+    }
+
+    override fun swipeAlongBottom(rightward: Boolean): Boolean {
+        val bounds = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            getSystemService(android.view.WindowManager::class.java).maximumWindowMetrics.bounds
+        } else {
+            Rect(0, 0, resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels)
+        }
+        val d = resources.displayMetrics.density
+        val y = bounds.bottom - 6f * d
+        val from = bounds.left + bounds.width() * if (rightward) 0.22f else 0.78f
+        val to = bounds.left + bounds.width() * if (rightward) 0.80f else 0.20f
+        val path = Path().apply { moveTo(from, y); lineTo(to, y) }
+        // A short, quick swipe: the system treats it like a finger on the gesture bar.
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0, 90))
+            .build()
+        return dispatchGesture(gesture, null, null)
+    }
+
+    override fun switchToNextKeyboard(): Boolean {
+        val imm = getSystemService(InputMethodManager::class.java) ?: return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val enabled = imm.enabledInputMethodList.map { it.id }
+            if (enabled.size < 2) return false
+            val current = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+            val next = enabled[(enabled.indexOf(current) + 1).mod(enabled.size)]
+            return softKeyboardController.switchToInputMethod(next)
+        }
+        imm.showInputMethodPicker()
+        return true
+    }
+
+    override fun showModule(moduleId: String) {
+        overlay?.showModule(moduleId)
+    }
+
+    override fun openRing(ringId: String) {
+        overlay?.openRing(ringId)
+    }
+
+    override fun showMousePad() {
+        overlay?.toggleMousePad()
+    }
+
+    override fun insertText(text: String): Boolean {
+        val node = runCatching { rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) }.getOrNull()
+        if (node != null && node.isEditable) {
+            val current = node.text?.toString().orEmpty()
+            // A hint is reported as the text of an empty field; treat it as empty.
+            val shown = if (node.isShowingHintText) "" else current
+            val a = (node.textSelectionStart.takeIf { it >= 0 } ?: shown.length).coerceIn(0, shown.length)
+            val b = (node.textSelectionEnd.takeIf { it >= 0 } ?: a).coerceIn(0, shown.length)
+            val from = minOf(a, b)
+            val to = maxOf(a, b)
+            val args = android.os.Bundle().apply {
+                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, shown.substring(0, from) + text + shown.substring(to))
+            }
+            if (node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
+                val caret = android.os.Bundle().apply {
+                    putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, from + text.length)
+                    putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, from + text.length)
+                }
+                node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, caret)
+                return true
+            }
+        }
+        // Fallback: put the text on the clipboard and paste it with a real Ctrl+V.
+        if (!mouse.available) return false
+        val cm = getSystemService(android.content.ClipboardManager::class.java)
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("text", text))
+        mouse.key(com.appname.onehand.core.model.Keys.CTRL_LEFT, true, 0x1000 or 0x2000)
+        mouse.key(com.appname.onehand.core.model.Keys.letter('v'), true, 0x1000 or 0x2000)
+        mouse.key(com.appname.onehand.core.model.Keys.letter('v'), false, 0x1000 or 0x2000)
+        mouse.key(com.appname.onehand.core.model.Keys.CTRL_LEFT, false, 0)
+        return true
+    }
+
+    override fun newNote(fromClipboard: Boolean) {
+        overlay?.newNote(fromClipboard)
+    }
+
+    override fun editText(op: com.appname.onehand.core.model.TextEdit): Boolean {
+        val node = runCatching { rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) }.getOrNull() ?: return false
+        if (!node.isEditable) return false
+        val shown = if (node.isShowingHintText) "" else node.text?.toString().orEmpty()
+        val a = (node.textSelectionStart.takeIf { it >= 0 } ?: shown.length).coerceIn(0, shown.length)
+        val b = (node.textSelectionEnd.takeIf { it >= 0 } ?: a).coerceIn(0, shown.length)
+        val from = minOf(a, b)
+        val to = maxOf(a, b)
+        fun setText(t: String, caret: Int): Boolean {
+            val args = android.os.Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, t) }
+            if (!node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return false
+            return select(node, caret)
+        }
+        return when (op) {
+            com.appname.onehand.core.model.TextEdit.BACKSPACE -> when {
+                to > from -> setText(shown.removeRange(from, to), from)
+                from > 0 -> {
+                    // Remove a whole emoji / surrogate pair, not half of it.
+                    val start = if (Character.isLowSurrogate(shown[from - 1]) && from > 1) from - 2 else from - 1
+                    setText(shown.removeRange(start, from), start)
+                }
+                else -> true
+            }
+            com.appname.onehand.core.model.TextEdit.DELETE -> when {
+                to > from -> setText(shown.removeRange(from, to), from)
+                to < shown.length -> setText(shown.removeRange(to, to + 1), to)
+                else -> true
+            }
+            com.appname.onehand.core.model.TextEdit.ENTER ->
+                if (android.os.Build.VERSION.SDK_INT >= 30 && node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)) true
+                else insertText("\n")
+            com.appname.onehand.core.model.TextEdit.LEFT -> select(node, if (to > from) from else (from - 1).coerceAtLeast(0))
+            com.appname.onehand.core.model.TextEdit.RIGHT -> select(node, if (to > from) to else (to + 1).coerceAtMost(shown.length))
+            com.appname.onehand.core.model.TextEdit.HOME -> select(node, shown.lastIndexOf('\n', (from - 1).coerceAtLeast(0)).let { if (it < 0 || from == 0) 0 else it + 1 })
+            com.appname.onehand.core.model.TextEdit.END -> select(node, shown.indexOf('\n', to).let { if (it < 0) shown.length else it })
+        }
+    }
+
+    private fun select(node: AccessibilityNodeInfo, caret: Int): Boolean {
+        val args = android.os.Bundle().apply {
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, caret)
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, caret)
+        }
+        return node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, args)
+    }
+
+    override fun pasteClipboard(): Boolean {
+        val node = runCatching { rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) }.getOrNull()
+        if (node != null && node.isEditable && node.performAction(AccessibilityNodeInfo.ACTION_PASTE)) return true
+        if (!mouse.available) return false
+        mouse.key(com.appname.onehand.core.model.Keys.CTRL_LEFT, true, 0x1000 or 0x2000)
+        mouse.key(com.appname.onehand.core.model.Keys.letter('v'), true, 0x1000 or 0x2000)
+        mouse.key(com.appname.onehand.core.model.Keys.letter('v'), false, 0x1000 or 0x2000)
+        mouse.key(com.appname.onehand.core.model.Keys.CTRL_LEFT, false, 0)
+        return true
+    }
+
+    override fun showPie() {
+        overlay?.showFromShortcut()
+    }
+
+    override fun showKeyboard() {
+        overlay?.toggleKeyboard()
+    }
+
+    override fun showAppDrawer() {
+        overlay?.showAppDrawer()
+    }
+
+    companion object {
+        private const val HEARTBEAT_MS = 30_000L
+        private const val MAX_SCROLL_STEPS = 40
+    }
+}

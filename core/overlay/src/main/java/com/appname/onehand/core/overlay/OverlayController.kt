@@ -1,0 +1,1140 @@
+package com.appname.onehand.core.overlay
+
+import android.accessibilityservice.AccessibilityService
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.PixelFormat
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.widget.Toast
+import android.widget.FrameLayout
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import com.appname.onehand.core.actions.ActionExecutor
+import com.appname.onehand.core.actions.ActionHost
+import com.appname.onehand.core.actions.ActionResolver
+import com.appname.onehand.core.actions.Feedback
+import com.appname.onehand.core.actions.InstalledApps
+import com.appname.onehand.core.actions.MouseInjector
+import com.appname.onehand.core.actions.NowPlayingBridge
+import com.appname.onehand.core.actions.PermissionChecker
+import com.appname.onehand.core.actions.RecentApps
+import com.appname.onehand.core.actions.Requirement
+import com.appname.onehand.core.actions.SystemControls
+import com.appname.onehand.core.data.AppLog
+import com.appname.onehand.core.data.ServiceStatus
+import com.appname.onehand.core.model.ActionIds
+import com.appname.onehand.core.model.ActionKind
+import com.appname.onehand.core.model.ActionRef
+import com.appname.onehand.core.model.ModuleIds
+import com.appname.onehand.core.model.RingSource
+import com.appname.onehand.core.model.SizeContext
+import com.appname.onehand.core.model.AppSettings
+import com.appname.onehand.core.model.Edge
+import com.appname.onehand.core.model.GestureEngine
+import com.appname.onehand.core.model.HandleGesture
+import com.appname.onehand.core.model.HandleGestureClassifier
+import com.appname.onehand.core.model.HandleGestures
+import com.appname.onehand.core.model.GestureListener
+import com.appname.onehand.core.model.GestureResult
+import com.appname.onehand.core.model.HandleColorMode
+import com.appname.onehand.core.model.PieLayout
+import com.appname.onehand.core.model.PieHit
+import com.appname.onehand.core.ui.pie.CenterText
+import com.appname.onehand.core.ui.pie.ExtensionUi
+import com.appname.onehand.core.ui.pie.PieDimensions
+import com.appname.onehand.core.ui.pie.PieItemUi
+import com.appname.onehand.core.ui.pie.toPieItem
+import com.appname.onehand.core.ui.pie.PieRenderState
+import com.appname.onehand.core.ui.pie.PieStyle
+import com.appname.onehand.core.ui.pie.SliderUi
+import com.appname.onehand.core.ui.pie.SliderVisuals
+import com.appname.onehand.core.ui.pie.handleColor
+import com.appname.onehand.core.ui.pie.resolvePieStyle
+import com.appname.onehand.core.ui.theme.AppShapes
+import com.appname.onehand.core.ui.theme.AppTypography
+import com.appname.onehand.core.ui.theme.appColorScheme
+import com.appname.onehand.core.ui.theme.isDark
+import com.appname.onehand.core.ui.theme.systemIsDark
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlin.math.max
+
+class OverlayDeps(
+    val executor: ActionExecutor,
+    val resolver: ActionResolver,
+    val controls: SystemControls,
+    val feedback: Feedback,
+    val apps: InstalledApps,
+    val permissions: PermissionChecker,
+    val recents: RecentApps,
+    val mouse: MouseInjector,
+)
+
+/**
+ * Owns every overlay window: the two edge handles, the (non-touchable) pie window and the
+ * touchable panel window used by modules, sub-rings and the app drawer.
+ */
+class OverlayController(
+    private val service: AccessibilityService,
+    private val scope: CoroutineScope,
+    private val deps: OverlayDeps,
+    private val host: ActionHost,
+    /** The display this controller draws on; every display has its own handles, pie and panels. */
+    private val displayId: Int = android.view.Display.DEFAULT_DISPLAY,
+    /** Context whose windows land on [displayId] (the service itself for the phone screen). */
+    private val ui: android.content.Context = service,
+    /** Called when a handle of this display is touched, so "the active screen" is known. */
+    private val onTouched: (Int) -> Unit = {},
+) {
+    private val isDefault = displayId == android.view.Display.DEFAULT_DISPLAY
+    private fun mine(h: com.appname.onehand.core.model.HandleConfig) = h.display.shownOn(isDefault)
+    private val wm: WindowManager = ui.getSystemService(WindowManager::class.java)
+    private val main = Handler(Looper.getMainLooper())
+    private val density: Float get() = ui.resources.displayMetrics.density
+    private val lifecycle = OverlayLifecycleOwner().also { it.start() }
+
+    // One window per handle, by handle id.
+    private val handles = mutableMapOf<String, EdgeHandleView>()
+    private val handleParams = mutableMapOf<String, WindowManager.LayoutParams>()
+
+    private var pieView: ComposeView? = null
+    private var pieParams: WindowManager.LayoutParams? = null
+    private val pieHolder = PieOverlayHolder()
+    private val pieOffset = IntArray(2)
+
+    private var panelFrame: FrameLayout? = null
+    private val panelHolder = PanelHolder()
+    private val themeState = mutableStateOf(AppSettings())
+
+    /** Everything as stored, with all handles. */
+    private var global: AppSettings = AppSettings().normalized()
+
+    /** The handle whose pie is the one in use: set when a handle is touched. */
+    private var activeHandleId: String? = null
+
+    /** The settings seen through the active handle: its pie in the flat fields, the rest shared. */
+    var settings: AppSettings = global.view()
+        private set
+
+    private val mouse by lazy {
+        MouseController(
+            service, wm, deps.mouse,
+            settings = { settings }, scheme = { scheme() }, sizes = { sizes() },
+            screen = { screenSize() }, params = { w, h, f -> baseParams(w, h, f) },
+            toggleKeyboard = { toggleKeyboard() }, keyMeta = { keyboard.meta },
+            currentPackage = { currentPackage() }, onSwipe = { systemSwipe(it) },
+            savedPos = { positions.getPoint(displayKeyNow(), "mousepad") },
+            savePos = { x, y -> positions.putPoint(displayKeyNow(), "mousepad", x, y) },
+        )
+    }
+
+    private val positions by lazy { WindowPositions(ui) }
+    private fun displayKeyNow() = screenSize().let { (w, h) -> com.appname.onehand.core.model.DisplayKey.of(w, h) }
+
+    private val keyboard by lazy {
+        KeyboardController(
+            ui, wm, deps.mouse,
+            settings = { settings }, scheme = { scheme() }, screen = { screenSize() },
+            params = { w, h, f -> baseParams(w, h, f) }, lifecycle = lifecycle,
+            currentPackage = { currentPackage() }, insertText = { host.insertText(it) },
+            savedPos = { positions.getPoint(displayKeyNow(), "keyboard") },
+            savePos = { x, y -> positions.putPoint(displayKeyNow(), "keyboard", x, y) },
+            savedScale = { positions.getPoint(displayKeyNow(), "keyboard_scale")?.first },
+            saveScale = { positions.putPoint(displayKeyNow(), "keyboard_scale", it, 0) },
+            edit = { host.editText(it) }, pasteLast = { host.pasteClipboard() },
+            noShizukuNotice = { ui.getString(R.string.kb_no_shizuku) },
+        )
+    }
+
+
+    private val floating by lazy {
+        FloatingWindows(
+            ui, wm, scheme = { scheme() }, screen = { screenSize() },
+            displayKey = { displayKeyNow() },
+            params = { w, h, f -> baseParams(w, h, f) }, lifecycle = lifecycle, positions = positions,
+            titleOf = { id -> com.appname.onehand.core.actions.Modules[id]?.let { ui.getString(it.titleRes) } ?: id },
+        ) { id, close ->
+            ModulePanelBody(
+                id = id, controls = deps.controls, apps = deps.apps, recents = deps.recents,
+                foreground = host.activePackage() ?: host.foregroundPackage,
+                onCloseApp = { pkg -> closeRecent(pkg) },
+                onGrantUsage = { close(); deps.permissions.request(Requirement.USAGE_ACCESS) },
+                onClose = close,
+                onRun = { ref -> run(ref) },
+                onGrantNotifications = { close(); deps.permissions.request(Requirement.NOTIFICATION_ACCESS) },
+            )
+        }
+    }
+
+    /** Three-finger swipes on the mouse pad. */
+    private fun systemSwipe(dir: com.appname.onehand.core.model.SwipeDir) {
+        when (dir) {
+            com.appname.onehand.core.model.SwipeDir.LEFT -> host.swipeAlongBottom(false)
+            com.appname.onehand.core.model.SwipeDir.RIGHT -> host.swipeAlongBottom(true)
+            com.appname.onehand.core.model.SwipeDir.UP -> host.performGlobal(AccessibilityService.GLOBAL_ACTION_RECENTS)
+            com.appname.onehand.core.model.SwipeDir.DOWN -> host.performGlobal(AccessibilityService.GLOBAL_ACTION_HOME)
+        }
+    }
+
+    /** Opens the floating keyboard, or closes it when it is open. */
+    fun toggleKeyboard() {
+        if (!deps.mouse.available && !keyboard.isShown) {
+            Toast.makeText(service, service.getString(R.string.mouse_needs_shizuku), Toast.LENGTH_SHORT).show()
+            deps.permissions.request(Requirement.SHIZUKU)
+            return
+        }
+        keyboard.toggle()
+    }
+
+    /** Opens the mouse pad, or closes it when it is open. */
+    fun toggleMousePad() {
+        if (!deps.mouse.available && !mouse.isShown) {
+            Toast.makeText(service, service.getString(R.string.mouse_needs_shizuku), Toast.LENGTH_SHORT).show()
+            deps.permissions.request(Requirement.SHIZUKU)
+            return
+        }
+        mouse.toggle()
+    }
+    private var active = false
+    private var imeTop: Int? = null
+
+    private var items: List<PieItemUi> = emptyList()
+    private var ringItems: List<PieItemUi> = emptyList()
+    private var style: PieStyle? = null
+    private var topValue = 0f
+    private var bottomValue = 0f
+    private var lastGeometry: PieLayout? = null
+    private var centerCache: Pair<String?, String?> = null to null
+    private var extRefs: List<List<ActionRef>> = emptyList()
+    private var extUi: List<List<PieItemUi>> = emptyList()
+    private var extRecent: List<Boolean> = emptyList()
+
+    // Sticky mode: the pie stays open after the finger lifts.
+    private var stickyOpen = false
+    private var stickyGeo: PieLayout? = null
+    private var stickyEdge: Edge = Edge.RIGHT
+    private var stickyExt: Int? = null
+    private var stickyTracking = false
+    private var keepOpenOnClose = false
+    private var stepJob: Job? = null
+    private var lastWrittenTop = -1
+    private var lastWrittenBottom = -1
+
+    private val holdCheck: Runnable = Runnable {
+        if (engine.onTick(android.os.SystemClock.uptimeMillis())) pushRender()
+    }
+
+    private val listener: GestureListener = object : GestureListener {
+        override fun onOpen(geometry: PieLayout) {
+            resetSticky()
+            showPie(geometry)
+        }
+
+        override fun onHitChanged(hit: PieHit, previous: PieHit) {
+            if (hit is PieHit.SliderStep) startStepRepeat(hit.top, hit.plus) else stopStepRepeat()
+            if (hit != PieHit.None && hit !is PieHit.SliderStep) deps.feedback.tick()
+            main.removeCallbacks(holdCheck)
+            if (hit is PieHit.Slice) main.postDelayed(holdCheck, settings.holdDelayMs.toLong() + 5)
+        }
+
+        override fun onHoldEngaged(sliceIndex: Int) {
+            deps.feedback.hold()
+        }
+
+        override fun onSliderChanged(top: Boolean, value: Float) {
+            val target = if (top) settings.topSlider else settings.bottomSlider
+            if (top) topValue = value else bottomValue = value
+            // Only touch system settings when the value moved by at least 1%.
+            val percent = (value * 100).toInt()
+            if (percent == (if (top) lastWrittenTop else lastWrittenBottom)) return
+            if (top) lastWrittenTop = percent else lastWrittenBottom = percent
+            if (!deps.controls.writeSlider(target, value) &&
+                target == com.appname.onehand.core.model.SliderTarget.BRIGHTNESS && !deps.controls.canWriteSettings()
+            ) {
+                // Brightness needs "Modify system settings"; ask once the gesture ends.
+                pendingRequirement = Requirement.WRITE_SETTINGS
+            }
+        }
+
+        override fun onClose() {
+            if (!keepOpenOnClose) hidePie()
+        }
+    }
+
+    private var pendingRequirement: Requirement? = null
+
+    private val engine: GestureEngine = GestureEngine(
+        activationPx = 14f * ui.resources.displayMetrics.density,
+        geometryFactory = { edge, y -> buildGeometry(edge, y) },
+        hasHoldAction = { i -> settings.slices.getOrNull(i)?.hold?.isNone == false },
+        holdDelayMs = { settings.holdDelayMs.toLong() },
+        listener = listener,
+        extensionCount = { extRefs.getOrNull(it)?.size ?: 0 },
+        extensionHold = { extRecent.getOrNull(it) == true },
+    )
+
+    // ------------------------------------------------------------------ public API
+
+    fun apply(newSettings: AppSettings, shouldBeActive: Boolean) {
+        val norm = newSettings.normalized()
+        global = norm
+        NotificationPrefsBridge.set(norm.notificationPrefs)
+        // Keep using the handle that is active; if it is gone, fall back to the first one that is on.
+        val id = activeHandleId?.takeIf { want -> norm.handles.any { it.id == want && mine(it) } }
+            ?: norm.handles.firstOrNull { it.enabled && mine(it) }?.id ?: norm.handles.firstOrNull()?.id
+        activeHandleId = id
+        val view = norm.viewFor(id, currentPackage())
+        activePresetId = norm.appPresetId(id, currentPackage())
+        val changed = view != settings
+        val itemsChanged = view.slices != settings.slices || view.ringButtons != settings.ringButtons ||
+            view.rings != settings.rings || items.isEmpty()
+        settings = view
+        themeState.value = norm
+        if (itemsChanged) { resolveItems(); buildExtensions() }
+        if (stickyOpen && (changed || !shouldBeActive)) closePie()
+        style = buildStyle()
+        active = shouldBeActive && (isDefault || norm.handles.any { it.enabled && mine(it) })
+        if (active) {
+            ensurePieWindow()
+            layoutHandles()
+        } else {
+            engine.cancel()
+            removeAllHandles()
+            removePieWindow()
+        }
+        reportVisible()
+    }
+
+    private fun reportVisible() {
+        visibleByDisplay[displayId] = active && handles.isNotEmpty()
+        ServiceStatus.update { it.copy(handlesVisible = visibleByDisplay.values.any { v -> v }) }
+    }
+
+    /** Makes [id] the handle in use: its slices, rings, theme and size are what the pie shows from now on. */
+    /** The app in front, used to pick a per-app pie. */
+    private fun currentPackage(): String? = host.activePackage() ?: host.foregroundPackage
+
+    private var activePresetId: String? = null
+
+    private fun activateHandle(id: String) {
+        val pkg = currentPackage()
+        val presetId = global.appPresetId(id, pkg)
+        if (activeHandleId == id && settings.selectedHandleId == id && presetId == activePresetId) return
+        activeHandleId = id
+        activePresetId = presetId
+        settings = global.viewFor(id, pkg)
+        resolveItems()
+        buildExtensions()
+        style = buildStyle()
+    }
+
+    fun setImeTop(top: Int?) {
+        if (top == imeTop) return
+        imeTop = top
+        if (active) layoutHandles()
+    }
+
+    fun onConfigurationChanged() {
+        engine.cancel()
+        mouse.hide()
+        style = buildStyle()
+        if (active) layoutHandles()
+    }
+
+    /** Watchdog: re-adds windows the system dropped. */
+    fun verify(): Boolean {
+        if (!active) return true
+        var ok = true
+        for ((id, view) in handles) {
+            if (!view.isAttachedToWindow) {
+                ok = false
+                AppLog.log("Watchdog", "Handle $id was detached, re-adding")
+            }
+        }
+        if (!ok) {
+            removeAllHandles()
+            layoutHandles()
+        }
+        return ok
+    }
+
+    /** Closes the pie if it is being kept open (sticky mode). */
+    fun closeSticky() {
+        if (stickyOpen) closePie()
+    }
+
+    fun rebuild() {
+        engine.cancel()
+        resetSticky()
+        removeAllHandles()
+        removePieWindow()
+        closePanel()
+        floating.reclamp()
+        if (active) {
+            ensurePieWindow()
+            layoutHandles()
+        }
+    }
+
+    fun destroy() {
+        main.removeCallbacksAndMessages(null)
+        mouse.hide()
+        keyboard.hide()
+        floating.closeAll()
+        removeAllHandles()
+        removePieWindow()
+        closePanel()
+        lifecycle.stop()
+        visibleByDisplay.remove(displayId)
+        reportVisible()
+    }
+
+    fun showModule(id: String) {
+        // Floating windows are for panels you want to keep next to your work; Recent apps is a one-shot picker.
+        if (settings.floatingWindows && id != ModuleIds.RECENT_APPS) floating.toggle(id) else showPanel(PanelContent.Module(id))
+    }
+
+    /** Opens the notes window (if it is not open yet) and asks it for a fresh note. */
+    fun newNote(fromClipboard: Boolean) {
+        com.appname.onehand.core.actions.NoteStore.requestNew(fromClipboard)
+        if (settings.floatingWindows) {
+            if (!floating.isOpen(ModuleIds.NOTES)) floating.show(ModuleIds.NOTES)
+        } else if ((panelHolder.content as? PanelContent.Module)?.id != ModuleIds.NOTES) {
+            showPanel(PanelContent.Module(ModuleIds.NOTES))
+        }
+    }
+
+    fun showAppDrawer() = showPanel(PanelContent.AppDrawer)
+
+    fun openRing(ringId: String) {
+        val ring = settings.ring(ringId) ?: return
+        if (ring.source == RingSource.RECENT_APPS) {
+            showModule(ModuleIds.RECENT_APPS)
+            return
+        }
+        val st = style ?: return
+        val geo = lastGeometry
+        val (sw, sh) = screenSize()
+        val refs = ring.items
+        val ringItemsUi = refs.map { r -> deps.resolver.resolve(r, settings.rings).toPieItem() }
+        showPanel(
+            PanelContent.SubRing(
+                title = ring.name,
+                side = geo?.side ?: Edge.RIGHT,
+                rawCenterX = geo?.centerX ?: sw.toFloat(),
+                rawCenterY = geo?.centerY ?: sh / 2f,
+                radius = (style?.pieSizeDp ?: sizes().dp(settings.pieSizeDp)) * density,
+                holeFraction = st.holeFraction,
+                items = ringItemsUi,
+                refs = refs,
+                style = st,
+            ),
+        )
+    }
+
+    // ------------------------------------------------------------------ gestures
+
+    private fun onHandleTouch(handleId: String, edge: Edge, e: MotionEvent) {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> if (active) {
+                onTouched(displayId)
+                // Touching a handle while another one's pie is kept open closes that pie first.
+                if (stickyOpen) closePie()
+                activateHandle(handleId)
+                refreshStyleIfScheduleFlipped()
+                engine.onDown(edge, e.rawX, e.rawY, e.eventTime)
+                refreshRecents()
+                beginHandleTouch(handleId, e)
+            }
+
+            MotionEvent.ACTION_MOVE -> {
+                if (engine.onMove(e.rawX, e.rawY, e.eventTime)) pushRender()
+                if (engine.phase == GestureEngine.Phase.ACTIVE) cancelHandleLongPress()
+            }
+            MotionEvent.ACTION_UP -> {
+                main.removeCallbacks(holdCheck)
+                stopStepRepeat()
+                val wasActive = engine.phase == GestureEngine.Phase.ACTIVE
+                if (!wasActive) {
+                    endHandleTouch(e)
+                    engine.cancel()
+                    return
+                }
+                // Sticky mode: the action fires as usual, but the pie stays open afterwards.
+                keepOpenOnClose = settings.stickyMode && wasActive
+                val geo = engine.geometry
+                val owner = engine.extOwner
+                val result = engine.onUp(e.rawX, e.rawY, e.eventTime)
+                if (keepOpenOnClose && geo != null) {
+                    keepOpenOnClose = false
+                    pendingRequirement?.let { pendingRequirement = null; deps.permissions.request(it) }
+                    enterSticky(geo, engine.edge, owner)
+                    afterStickyUp(result)
+                } else {
+                    keepOpenOnClose = false
+                    handleResult(result)
+                }
+            }
+
+            MotionEvent.ACTION_CANCEL -> {
+                cancelHandleLongPress()
+                main.removeCallbacks(holdCheck)
+                stopStepRepeat()
+                engine.cancel()
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ gestures on the handle itself
+
+    private var touchHandleId: String? = null
+    private var touchDownX = 0f
+    private var touchDownY = 0f
+    private var touchDownTime = 0L
+    private var longPressFired = false
+    private var lastTapUp: Long? = null
+    private var pendingTap: Runnable? = null
+    private val longPressRunnable = Runnable {
+        val g = gesturesOf(touchHandleId)?.longPress
+        if (g != null && !g.isNone && engine.phase != GestureEngine.Phase.ACTIVE) {
+            longPressFired = true
+            deps.feedback.tick()
+            run(g)
+        }
+    }
+
+    private fun gesturesOf(id: String?): HandleGestures? = global.handles.firstOrNull { it.id == id }?.gestures
+
+    private fun beginHandleTouch(handleId: String, e: MotionEvent) {
+        touchHandleId = handleId
+        touchDownX = e.rawX
+        touchDownY = e.rawY
+        touchDownTime = e.eventTime
+        longPressFired = false
+        if (gesturesOf(handleId)?.longPress?.isNone == false) {
+            main.postDelayed(longPressRunnable, HandleGestureClassifier.LONG_PRESS_MS)
+        }
+    }
+
+    private fun cancelHandleLongPress() = main.removeCallbacks(longPressRunnable)
+
+    /** A touch that never became a pie swipe: tap, double tap, long press or a vertical swipe. */
+    private fun endHandleTouch(e: MotionEvent) {
+        cancelHandleLongPress()
+        val g = gesturesOf(touchHandleId) ?: return
+        if (longPressFired) return
+        val slop = 14f * density
+        val gesture = HandleGestureClassifier.classify(e.rawX - touchDownX, e.rawY - touchDownY, e.eventTime - touchDownTime, slop) ?: return
+        when (gesture) {
+            HandleGesture.SWIPE_UP -> if (!g.swipeUp.isNone) run(g.swipeUp)
+            HandleGesture.SWIPE_DOWN -> if (!g.swipeDown.isNone) run(g.swipeDown)
+            HandleGesture.LONG_PRESS -> if (!g.longPress.isNone) run(g.longPress)
+            HandleGesture.DOUBLE_TAP, HandleGesture.TAP -> onHandleTap(g, e.eventTime)
+        }
+    }
+
+    private fun onHandleTap(g: HandleGestures, upTime: Long) {
+        if (g.doubleTap.isNone) {
+            if (!g.tap.isNone) run(g.tap)
+            return
+        }
+        if (HandleGestureClassifier.isDoubleTap(lastTapUp, upTime)) {
+            pendingTap?.let { main.removeCallbacks(it) }
+            pendingTap = null
+            lastTapUp = null
+            run(g.doubleTap)
+            return
+        }
+        lastTapUp = upTime
+        if (!g.tap.isNone) {
+            val r = Runnable { pendingTap = null; run(g.tap) }
+            pendingTap = r
+            main.postDelayed(r, HandleGestureClassifier.DOUBLE_TAP_MS)
+        }
+    }
+
+    private fun handleResult(result: GestureResult) {
+        pendingRequirement?.let {
+            pendingRequirement = null
+            deps.permissions.request(it)
+        }
+        when (result) {
+            is GestureResult.Slice -> runSlice(result)
+            is GestureResult.RingButton -> settings.ringButtons.getOrNull(result.index)?.let { run(it) }
+            is GestureResult.Extension -> runExtension(result)
+            is GestureResult.ExtensionClose -> runExtensionClose(result)
+            is GestureResult.SliderReleased, GestureResult.Cancelled, GestureResult.None -> Unit
+        }
+    }
+
+    private fun sliceRef(result: GestureResult.Slice): ActionRef? {
+        val slice = settings.slices.getOrNull(result.index) ?: return null
+        return if (result.hold && !slice.hold.isNone) slice.hold else slice.tap
+    }
+
+    private fun runSlice(result: GestureResult.Slice) {
+        sliceRef(result)?.let { run(it) }
+    }
+
+    /** Opening a ring, an extension or a module is not the final action; everything else is. */
+    private fun isFinal(ref: ActionRef?): Boolean =
+        ref != null && ref.kind != ActionKind.RING && ref.kind != ActionKind.MODULE
+
+    /** Sticky mode with "close after action" on: shut the pie once [ref], a final action, ran. */
+    private fun closeIfFinal(ref: ActionRef?) {
+        if (stickyOpen && settings.closePieAfterAction && isFinal(ref)) closePie()
+    }
+
+    private fun startStepRepeat(top: Boolean, plus: Boolean) {
+        stopStepRepeat()
+        stepSlider(top, plus)
+        stepJob = scope.launch {
+            delay(STEP_REPEAT_DELAY_MS)
+            while (isActive) {
+                stepSlider(top, plus)
+                delay(STEP_REPEAT_MS)
+            }
+        }
+    }
+
+    private fun stopStepRepeat() {
+        stepJob?.cancel()
+        stepJob = null
+    }
+
+    /** One press of a slider's + or -; also what repeats while the finger rests on the button. */
+    private fun stepSlider(top: Boolean, plus: Boolean) {
+        val target = if (top) settings.topSlider else settings.bottomSlider
+        val next = deps.controls.stepSlider(target, plus, settings.sliderStepPercent)
+        if (next == null) {
+            pendingRequirement = Requirement.WRITE_SETTINGS
+            stopStepRepeat()
+            return
+        }
+        if (top) topValue = next else bottomValue = next
+        deps.feedback.tick()
+        pushRender()
+    }
+
+    /** Runs an extension tile. Holding a recent app closes it instead. @return true when the pie should stay open. */
+    private fun runExtension(result: GestureResult.Extension): Boolean {
+        val ref = extRefs.getOrNull(result.owner)?.getOrNull(result.index) ?: return false
+        if (result.hold && extRecent.getOrNull(result.owner) == true) {
+            scope.launch {
+                if (closeRecent(ref.id)) {
+                    buildExtensions()
+                    if (stickyOpen) pushRender()
+                }
+            }
+            return true
+        }
+        run(ref)
+        return false
+    }
+
+    /** The X on a recent app in the list: closes it, and keeps the pie open so several can be closed. */
+    private fun runExtensionClose(result: GestureResult.ExtensionClose): Boolean {
+        val ref = extRefs.getOrNull(result.owner)?.getOrNull(result.index) ?: return false
+        scope.launch {
+            if (closeRecent(ref.id)) {
+                buildExtensions()
+                if (stickyOpen) pushRender()
+            }
+        }
+        return true
+    }
+
+    private suspend fun closeRecent(packageName: String): Boolean {
+        if (!deps.permissions.refresh().shizukuGranted) {
+            Toast.makeText(service, service.getString(R.string.panel_close_needs_shizuku), Toast.LENGTH_SHORT).show()
+            deps.permissions.request(Requirement.SHIZUKU)
+            return false
+        }
+        return deps.recents.close(packageName)
+    }
+
+    private fun refreshRecents() {
+        if (extRecent.none { it } && settings.slices.none { s -> s.tap.kind == ActionKind.RING && settings.ring(s.tap.id)?.source == RingSource.RECENT_APPS }) return
+        scope.launch {
+            deps.recents.reload()
+            buildExtensions()
+            if (engine.phase == GestureEngine.Phase.ACTIVE || stickyOpen) pushRender()
+        }
+    }
+
+    // ------------------------------------------------------------------ sticky mode
+
+    private fun enterSticky(geo: PieLayout, edge: Edge, owner: Int?) {
+        stickyOpen = true
+        stickyGeo = geo
+        stickyEdge = edge
+        stickyExt = owner
+        setPieTouchable(true)
+        pushRender()
+    }
+
+    private fun resetSticky() {
+        stickyOpen = false
+        stickyGeo = null
+        stickyExt = null
+        stickyTracking = false
+        setPieTouchable(false)
+    }
+
+    private fun closePie() {
+        resetSticky()
+        engine.cancel()
+        hidePie()
+    }
+
+    /** Blurs what is behind the pie window (glass theme). Only while the pie is visible, Android 12+. */
+    private fun applyPieBlur(radiusPx: Int) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val view = pieView ?: return
+        val lp = pieParams ?: return
+        val on = radiusPx > 0 && runCatching { wm.isCrossWindowBlurEnabled }.getOrDefault(false)
+        val flags = if (on) lp.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND else lp.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()
+        val radius = if (on) radiusPx else 0
+        if (flags == lp.flags && lp.blurBehindRadius == radius) return
+        lp.flags = flags
+        lp.blurBehindRadius = radius
+        runCatching { wm.updateViewLayout(view, lp) }
+    }
+
+    private fun setPieTouchable(touchable: Boolean) {
+        val view = pieView ?: return
+        val lp = pieParams ?: return
+        val flags = if (touchable) lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+        else lp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        if (flags == lp.flags) return
+        lp.flags = flags
+        runCatching { wm.updateViewLayout(view, lp) }
+    }
+
+    private fun insidePie(g: PieLayout, x: Float, y: Float): Boolean = g.contains(x, y, 16f * density)
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun onStickyTouch(e: MotionEvent): Boolean {
+        if (!stickyOpen) return false
+        val g = stickyGeo ?: return false
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                if (!insidePie(g, e.rawX, e.rawY)) {
+                    closePie()
+                    return true
+                }
+                stickyTracking = true
+                engine.resume(stickyEdge, g, stickyExt, e.rawX, e.rawY, e.eventTime)
+                pushRender()
+                main.postDelayed(holdCheck, settings.holdDelayMs.toLong() + 5)
+            }
+
+            MotionEvent.ACTION_MOVE -> if (stickyTracking && engine.onMove(e.rawX, e.rawY, e.eventTime)) pushRender()
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (stickyTracking) {
+                stickyTracking = false
+                main.removeCallbacks(holdCheck)
+                stopStepRepeat()
+                keepOpenOnClose = true
+                val result = if (e.actionMasked == MotionEvent.ACTION_UP) engine.onUp(e.rawX, e.rawY, e.eventTime)
+                else GestureResult.Cancelled.also { engine.cancel() }
+                keepOpenOnClose = false
+                afterStickyUp(result)
+            }
+        }
+        return true
+    }
+
+    /**
+     * Sticky mode: fire what was picked. The pie then stays open for the next pick, or closes when
+     * "Close after an action" is on and the action was a final one (not a ring, extension or module).
+     */
+    private fun afterStickyUp(result: GestureResult) {
+        when (result) {
+            is GestureResult.Slice -> {
+                val hasExt = (extRefs.getOrNull(result.index)?.size ?: 0) > 0
+                if (hasExt && !result.hold) {
+                    // A slice with an extension opens it instead of running, so the tiles can be picked.
+                    stickyExt = result.index
+                } else {
+                    stickyExt = null
+                    val ref = sliceRef(result)
+                    runSlice(result)
+                    closeIfFinal(ref)
+                }
+            }
+
+            is GestureResult.RingButton -> {
+                stickyExt = null
+                val ref = settings.ringButtons.getOrNull(result.index)
+                ref?.let { run(it) }
+                closeIfFinal(ref)
+            }
+
+            is GestureResult.Extension -> {
+                stickyExt = result.owner
+                val ref = extRefs.getOrNull(result.owner)?.getOrNull(result.index)
+                val staysOpen = runExtension(result)
+                // Closing a recent app keeps the pie open so several can be closed in a row.
+                if (!staysOpen) closeIfFinal(ref)
+            }
+
+            is GestureResult.ExtensionClose -> {
+                stickyExt = result.owner
+                runExtensionClose(result)
+            }
+
+            is GestureResult.SliderReleased, GestureResult.Cancelled, GestureResult.None -> Unit
+        }
+        if (stickyOpen) pushRender()
+    }
+
+    /** Opens the pie without a swipe (home-screen shortcut), anchored at the handle, and keeps it open. */
+    fun showFromShortcut() {
+        val handle = global.handles.firstOrNull { it.enabled } ?: global.handles.firstOrNull() ?: return
+        if (stickyOpen) closePie()
+        activateHandle(handle.id)
+        if (resolveItemsNeeded()) resolveItems()
+        ensurePieWindow()
+        engine.cancel()
+        resetSticky()
+        val (_, sh) = screenSize()
+        val geo = buildGeometry(handle.edge, sh * handle.positionPercent / 100f)
+        showPie(geo)
+        enterSticky(geo, handle.edge, null)
+        refreshRecents()
+    }
+
+    private fun resolveItemsNeeded() = items.isEmpty()
+
+    private fun run(ref: ActionRef) {
+        scope.launch { deps.executor.execute(ref, host) }
+    }
+
+    private fun buildGeometry(edge: Edge, touchY: Float): PieLayout {
+        val (sw, sh) = screenSize()
+        val st = style ?: buildStyle().also { style = it }
+        return PieDimensions.anchored(settings, st, edge, touchY, sw.toFloat(), sh.toFloat(), density, 24f * density)
+    }
+
+    private fun showPie(geometry: PieLayout) {
+        lastGeometry = geometry
+        buildExtensions()
+        pieView?.getLocationOnScreen(pieOffset)
+        if (settings.slidersShown || style?.listMode == true) {
+            topValue = deps.controls.readSlider(settings.topSlider)
+            bottomValue = deps.controls.readSlider(settings.bottomSlider)
+        }
+        centerCache = CenterText.compute(service, settings, NowPlayingBridge.state.value)
+        lastWrittenTop = -1
+        lastWrittenBottom = -1
+        applyPieBlur(((style?.windowBlurDp ?: 0f) * density).toInt())
+        pieView?.visibility = View.VISIBLE
+        pieHolder.animSpeed = style?.animSpeed ?: 1f
+        pushRender()
+        pieHolder.visible = true
+        pieHolder.openToken++
+    }
+
+    private fun hidePie() {
+        main.removeCallbacks(holdCheck)
+        stopStepRepeat()
+        applyPieBlur(0)
+        pieHolder.visible = false
+    }
+
+    private fun pushRender() {
+        val active = engine.phase == GestureEngine.Phase.ACTIVE
+        val g = (if (active) engine.geometry else stickyGeo) ?: return
+        val st = style ?: return
+        val local = g.translated(-pieOffset[0].toFloat(), -pieOffset[1].toFloat())
+        val ringOn = PieDimensions.ringButtonsVisible(settings, st)
+        val slidersOn = PieDimensions.slidersVisible(settings, st)
+        val hit = if (active) engine.hit else PieHit.None
+        val holdActive = active && engine.holdActive
+        val owner = if (active) engine.extOwner else stickyExt
+        val holdLabel = when (hit) {
+            is PieHit.Slice -> settings.slices.getOrNull(hit.index)?.hold?.takeIf { !it.isNone }
+                ?.let { deps.resolver.resolve(it, settings.rings).title }
+
+            is PieHit.Ext -> if (owner != null && extRecent.getOrNull(owner) == true) {
+                extUi.getOrNull(owner)?.getOrNull(hit.index)?.let { service.getString(R.string.ext_close_app, it.label) }
+            } else null
+
+            is PieHit.ExtClose -> owner?.let { o -> extUi.getOrNull(o)?.getOrNull(hit.index)?.let { service.getString(R.string.ext_close_app, it.label) } }
+
+            else -> null
+        }
+        val center = centerCache
+        pieHolder.render = PieRenderState(
+            geometry = local,
+            items = items,
+            style = st,
+            ringItems = if (ringOn) ringItems else emptyList(),
+            hit = hit,
+            holdActive = holdActive,
+            holdLabel = holdLabel,
+            topSlider = if (slidersOn && settings.topSlider != com.appname.onehand.core.model.SliderTarget.NONE) SliderUi(service.getString(SliderVisuals.labelRes(settings.topSlider)), SliderVisuals.icon(settings.topSlider), topValue) else null,
+            bottomSlider = if (slidersOn && settings.bottomSlider != com.appname.onehand.core.model.SliderTarget.NONE) SliderUi(service.getString(SliderVisuals.labelRes(settings.bottomSlider)), SliderVisuals.icon(settings.bottomSlider), bottomValue) else null,
+            centerTitle = center.first,
+            centerSubtitle = center.second,
+            ringStyle = settings.ringStyle,
+            drawScrim = true,
+            ext = owner?.let { o -> extUi.getOrNull(o)?.takeIf { it.isNotEmpty() }?.let { ExtensionUi(o, it, closable = extRecent.getOrNull(o) == true) } },
+        )
+    }
+
+    /** Resolves what every slice's extension shows (ring items, or the recent apps). */
+    private fun buildExtensions() {
+        val refs = ArrayList<List<ActionRef>>()
+        val ui = ArrayList<List<PieItemUi>>()
+        val recent = ArrayList<Boolean>()
+        for (slice in settings.slices) {
+            val ring = if (slice.tap.kind == ActionKind.RING) settings.ring(slice.tap.id) else null
+            if (ring == null || !ring.extend) {
+                refs += emptyList<ActionRef>(); ui += emptyList<PieItemUi>(); recent += false
+                continue
+            }
+            val list = if (ring.source == RingSource.RECENT_APPS) {
+                deps.recents.view(deps.recents.excludeFor(host.activePackage() ?: host.foregroundPackage))
+                    .map { ActionRef.app(it.packageName, it.activity, it.label) }
+            } else {
+                ring.items.take(RecentApps.MAX_ITEMS)
+            }
+            refs += list
+            ui += list.map { r -> deps.resolver.resolve(r, settings.rings).toPieItem() }
+            recent += ring.source == RingSource.RECENT_APPS
+        }
+        extRefs = refs
+        extUi = ui
+        extRecent = recent
+    }
+
+    // ------------------------------------------------------------------ windows
+
+    /** Resolves the stored lengths (dp or percent of the screen) for the display being drawn on now. */
+    private fun sizes(): SizeContext {
+        val (w, h) = screenSize()
+        return SizeContext.of(settings, w, h, density)
+    }
+
+    private var lastDark: Boolean? = null
+
+    /** "Night" mode changes the pie's colors at the set times without anything else touching the settings. */
+    private fun refreshStyleIfScheduleFlipped() {
+        if (settings.themeMode != com.appname.onehand.core.model.ThemeMode.SCHEDULE) { lastDark = null; return }
+        val dark = isDark(settings, systemIsDark(service))
+        if (lastDark != null && lastDark != dark) style = buildStyle()
+        lastDark = dark
+    }
+
+    private fun buildStyle(): PieStyle =
+        resolvePieStyle(settings.pieTheme, settings.customization(), scheme(), sizes(), settings.pieSizeDp)
+
+    private fun scheme() = appColorScheme(service, settings, isDark(settings, systemIsDark(service)))
+
+    private fun resolveItems() {
+        items = settings.slices.map { s -> deps.resolver.resolve(s.tap, settings.rings).toPieItem() }
+        ringItems = settings.ringButtons.map { b -> deps.resolver.resolve(b, settings.rings).toPieItem() }
+    }
+
+    private fun screenSize(): Pair<Int, Int> {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching { wm.currentWindowMetrics.bounds }.getOrNull()?.let { return it.width() to it.height() }
+        }
+        val display = service.getSystemService(android.hardware.display.DisplayManager::class.java)
+            ?.getDisplay(displayId)
+        val point = android.graphics.Point()
+        @Suppress("DEPRECATION")
+        display?.getRealSize(point)
+        if (point.x > 0 && point.y > 0) return point.x to point.y
+        val m = ui.resources.displayMetrics
+        return m.widthPixels to m.heightPixels
+    }
+
+    private fun baseParams(width: Int, height: Int, flags: Int): WindowManager.LayoutParams =
+        WindowManager.LayoutParams(
+            width, height,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            flags,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                fitInsetsTypes = 0
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
+
+    private fun layoutHandles() {
+        val (sw, sh) = screenSize()
+        val scheme = scheme()
+        val sizes = sizes()
+        val wanted = if (active) global.handles.filter { it.enabled && mine(it) } else emptyList()
+        // Handles that were turned off or deleted lose their window.
+        handles.keys.filter { id -> wanted.none { it.id == id } }.forEach { removeHandle(it) }
+        for (h in wanted) {
+            // A handle moved to the other edge needs a new window: the edge is fixed for a view.
+            if (handles[h.id]?.edge?.let { it != h.edge } == true) removeHandle(h.id)
+            val lay = h.layoutFor(com.appname.onehand.core.model.DisplayKey.of(sw, sh))
+            val lengthPx = (sizes.edgeLengthDp(lay.lengthDp) * density).toInt().coerceIn(1, sh)
+            val thicknessPx = max(1f, sizes.dp(lay.thicknessDp) * density)
+            val touchWidth = max(thicknessPx * 3.6f, 22f * density).toInt()
+            var y = (sh * lay.positionPercent / 100f - lengthPx / 2f).toInt().coerceIn(0, max(0, sh - lengthPx))
+            val ime = imeTop
+            if (settings.stayAboveKeyboard && ime != null && y + lengthPx > ime) {
+                y = (ime - lengthPx - (8 * density).toInt()).coerceAtLeast(0)
+            }
+            val view = handles.getOrPut(h.id) { EdgeHandleView(ui, h.id, h.edge, ::onHandleTouch) }
+            view.shape = h.shape
+            view.color = handleColor(h, scheme)
+            view.contrastOutline = h.colorMode == HandleColorMode.CONTRAST
+            view.thicknessPx = thicknessPx
+            view.handleAlpha = h.opacity / 100f
+            val lp = handleParams.getOrPut(h.id) {
+                baseParams(
+                    touchWidth, lengthPx,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                        WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                ).apply { gravity = Gravity.TOP or (if (h.edge == Edge.LEFT) Gravity.LEFT else Gravity.RIGHT) }
+            }
+            lp.width = touchWidth
+            lp.height = lengthPx
+            lp.x = 0
+            lp.y = y
+            runCatching {
+                if (view.isAttachedToWindow || view.parent != null) wm.updateViewLayout(view, lp) else wm.addView(view, lp)
+            }.onFailure { AppLog.log("Overlay", "Handle ${h.name} failed: ${it.message}") }
+            view.refresh()
+        }
+        reportVisible()
+    }
+
+    private fun removeHandle(id: String) {
+        val v = handles.remove(id) ?: return
+        handleParams.remove(id)
+        runCatching { wm.removeViewImmediate(v) }
+    }
+
+    private fun removeAllHandles() {
+        handles.keys.toList().forEach { removeHandle(it) }
+    }
+
+    private fun ensurePieWindow() {
+        if (pieView != null) return
+        val view = ComposeView(ui).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+            setContent { PieOverlayContent(pieHolder) }
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        }
+        lifecycle.attach(view)
+        view.setOnTouchListener { _, e -> onStickyTouch(e) }
+        val lp = baseParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+        ).apply { gravity = Gravity.TOP or Gravity.LEFT }
+        runCatching { wm.addView(view, lp); pieView = view; pieParams = lp }
+            .onFailure { AppLog.log("Overlay", "Pie window failed: ${it.message}") }
+    }
+
+    private fun removePieWindow() {
+        val v = pieView ?: return
+        pieView = null
+        pieParams = null
+        stickyOpen = false
+        stickyGeo = null
+        pieHolder.render = null
+        pieHolder.visible = false
+        runCatching { wm.removeViewImmediate(v) }
+    }
+
+    @SuppressLint("ViewConstructor")
+    private class PanelFrame(context: Context, private val onBack: () -> Unit) : FrameLayout(context) {
+        override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+            if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+                if (event.action == KeyEvent.ACTION_UP) onBack()
+                return true
+            }
+            return super.dispatchKeyEvent(event)
+        }
+    }
+
+    private fun showPanel(content: PanelContent) {
+        panelHolder.content = content
+        if (panelFrame != null) return
+        val frame = PanelFrame(ui) { closePanel() }
+        val compose = ComposeView(ui).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+            setContent {
+                val s by themeState
+                MaterialTheme(
+                    colorScheme = appColorScheme(service, s, isDark(s, systemIsDark(service))),
+                    typography = AppTypography,
+                    shapes = AppShapes,
+                ) {
+                    PanelRoot(
+                        holder = panelHolder,
+                        controls = deps.controls,
+                        apps = deps.apps,
+                        recents = deps.recents,
+                        foreground = host.activePackage() ?: host.foregroundPackage,
+                        onCloseApp = { pkg -> closeRecent(pkg) },
+                        onGrantUsage = {
+                            closePanel()
+                            deps.permissions.request(Requirement.USAGE_ACCESS)
+                        },
+                        onClose = { closePanel() },
+                        onRun = { ref -> run(ref); closeIfFinal(ref) },
+                        onGrantNotifications = {
+                            closePanel()
+                            deps.permissions.request(Requirement.NOTIFICATION_ACCESS)
+                        },
+                    )
+                }
+            }
+        }
+        frame.addView(compose, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        lifecycle.attach(frame)
+        val lp = baseParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.LEFT
+            @Suppress("DEPRECATION")
+            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        }
+        runCatching { wm.addView(frame, lp); panelFrame = frame }
+            .onFailure { AppLog.log("Overlay", "Panel failed: ${it.message}") }
+    }
+
+    private fun closePanel() {
+        val f = panelFrame ?: return
+        panelFrame = null
+        panelHolder.content = null
+        runCatching { wm.removeViewImmediate(f) }
+    }
+}
+
+private val visibleByDisplay = java.util.concurrent.ConcurrentHashMap<Int, Boolean>()
+
+private const val STEP_REPEAT_DELAY_MS = 380L
+private const val STEP_REPEAT_MS = 110L

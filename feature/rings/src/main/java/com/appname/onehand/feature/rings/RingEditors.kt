@@ -1,0 +1,249 @@
+package com.appname.onehand.feature.rings
+
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.appname.onehand.core.model.ActionRef
+import com.appname.onehand.core.model.AppSettings
+import com.appname.onehand.core.model.RingSource
+import com.appname.onehand.core.ui.SettingsEditorViewModel
+import com.appname.onehand.core.ui.components.PieIconCircle
+import com.appname.onehand.core.ui.components.ReorderableColumn
+import com.appname.onehand.core.ui.components.ScreenHeader
+import com.appname.onehand.core.ui.components.ScreenList
+import com.appname.onehand.core.ui.components.SectionHeader
+import com.appname.onehand.core.ui.components.SettingRow
+import com.appname.onehand.core.ui.components.SwitchRow
+import com.appname.onehand.core.ui.picker.IconPickerDialog
+import com.appname.onehand.core.ui.picker.ActionPickerSheet
+import com.appname.onehand.core.ui.pie.LivePiePreview
+import com.appname.onehand.core.ui.rememberUiDeps
+
+/** Wrapper giving each list entry a stable key even when the same action appears twice. */
+private data class Keyed(val key: Int, val ref: ActionRef)
+
+private sealed interface EditTarget {
+    data class Replace(val index: Int) : EditTarget
+    data object Add : EditTarget
+}
+
+/** Add, remove and reorder the outer-ring buttons. */
+@Composable
+fun RingButtonsScreen(onBack: () -> Unit, viewModel: SettingsEditorViewModel = hiltViewModel()) {
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    var target by remember { mutableStateOf<EditTarget?>(null) }
+    ActionListEditor(
+        title = stringResource(R.string.buttons_title),
+        subtitle = stringResource(R.string.buttons_subtitle, AppSettings.MAX_RING_BUTTONS),
+        settings = settings,
+        refs = settings.ringButtons,
+        max = AppSettings.MAX_RING_BUTTONS,
+        onBack = onBack,
+        onChange = { list -> viewModel.edit { it.copy(ringButtons = list) } },
+        target = target,
+        onTarget = { target = it },
+        preview = { LivePiePreview(settings, showRing = true) },
+    )
+}
+
+/** Edit a sub-ring: its name and items. */
+@Composable
+fun RingEditorScreen(ringId: String, onBack: () -> Unit, viewModel: SettingsEditorViewModel = hiltViewModel()) {
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val ring = settings.ring(ringId)
+    var target by remember { mutableStateOf<EditTarget?>(null) }
+    if (ring == null) {
+        ScreenList { item { ScreenHeader(stringResource(R.string.ring_missing), "", onBack) } }
+        return
+    }
+    if (ring.source == RingSource.RECENT_APPS) {
+        ScreenList {
+            item { ScreenHeader(ring.name, stringResource(R.string.ring_recent_info_sub), onBack) }
+            item {
+                SettingRow(
+                    title = stringResource(R.string.ring_recent_info_title),
+                    subtitle = stringResource(R.string.ring_recent_info_body),
+                    icon = Icons.Rounded.History,
+                )
+            }
+        }
+        return
+    }
+    var name by remember(ringId) { mutableStateOf(ring.name) }
+    ActionListEditor(
+        title = ring.name.ifBlank { stringResource(R.string.new_ring_name) },
+        subtitle = stringResource(R.string.ring_editor_subtitle),
+        settings = settings,
+        refs = ring.items,
+        max = AppSettings.MAX_SLICES,
+        onBack = onBack,
+        onChange = { list ->
+            viewModel.edit { s -> s.copy(rings = s.rings.map { if (it.id == ringId) it.copy(items = list) else it }) }
+        },
+        target = target,
+        onTarget = { target = it },
+        excludeRingId = ringId,
+        header = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { v ->
+                    name = v
+                    viewModel.edit { s -> s.copy(rings = s.rings.map { if (it.id == ringId) it.copy(name = v) else it }) }
+                },
+                label = { Text(stringResource(R.string.ring_name)) },
+                singleLine = true,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        footer = {
+            SwitchRow(
+                title = stringResource(R.string.ring_extend),
+                subtitle = stringResource(R.string.ring_extend_sub),
+                checked = ring.extend,
+                onCheckedChange = { v ->
+                    viewModel.edit { s -> s.copy(rings = s.rings.map { if (it.id == ringId) it.copy(extend = v) else it }) }
+                },
+            )
+            Spacer(Modifier.height(8.dp))
+            TextButton(onClick = {
+                viewModel.edit { s ->
+                    s.copy(
+                        rings = s.rings.filterNot { it.id == ringId },
+                        slices = s.slices.filterNot { it.tap.kind == com.appname.onehand.core.model.ActionKind.RING && it.tap.id == ringId },
+                    )
+                }
+                onBack()
+            }) {
+                Icon(Icons.Rounded.Delete, null)
+                Text(stringResource(R.string.delete_ring), modifier = Modifier.padding(start = 6.dp))
+            }
+        },
+    )
+}
+
+@Composable
+private fun ActionListEditor(
+    title: String,
+    subtitle: String,
+    settings: AppSettings,
+    refs: List<ActionRef>,
+    max: Int,
+    onBack: () -> Unit,
+    onChange: (List<ActionRef>) -> Unit,
+    target: EditTarget?,
+    onTarget: (EditTarget?) -> Unit,
+    excludeRingId: String? = null,
+    preview: (@Composable () -> Unit)? = null,
+    header: (@Composable () -> Unit)? = null,
+    footer: (@Composable () -> Unit)? = null,
+) {
+    val deps = rememberUiDeps()
+    val resolver = deps.resolver()
+    val keyed = refs.mapIndexed { i, r -> Keyed(i * 31 + r.key.hashCode(), r) }
+    var iconIndex by remember { mutableStateOf<Int?>(null) }
+
+    ScreenList {
+        item { ScreenHeader(title, subtitle, onBack) }
+        if (preview != null) item { preview() }
+        if (header != null) item { Spacer(Modifier.height(8.dp)); header() }
+        item { SectionHeader(stringResource(R.string.items_section), stringResource(R.string.items_count, refs.size, max)) }
+        if (refs.isEmpty()) {
+            item { Text(stringResource(R.string.items_empty), modifier = Modifier.padding(8.dp)) }
+        }
+        item {
+            ReorderableColumn(
+                items = keyed,
+                keyOf = { it.key },
+                onCommit = { list -> onChange(list.map { it.ref }) },
+            ) { entry, index, pos, handle ->
+                val r = resolver.resolve(entry.ref, settings.rings)
+                SettingRow(
+                    title = r.title,
+                    subtitle = r.category.ifBlank { r.subtitle },
+                    pos = pos,
+                    onClick = { onTarget(EditTarget.Replace(index)) },
+                    leading = { PieIconCircle(r.icon) },
+                    trailing = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { iconIndex = index }) {
+                                Icon(Icons.Rounded.Palette, stringResource(R.string.change_icon))
+                            }
+                            IconButton(onClick = { onChange(refs.filterIndexed { i, _ -> i != index }) }) {
+                                Icon(Icons.Rounded.Delete, stringResource(R.string.remove_item))
+                            }
+                            handle()
+                        }
+                    },
+                )
+            }
+        }
+        if (refs.size < max) {
+            item { Spacer(Modifier.height(3.dp)) }
+            item {
+                SettingRow(
+                    title = stringResource(R.string.add_item),
+                    icon = Icons.Rounded.Add,
+                    onClick = { onTarget(EditTarget.Add) },
+                )
+            }
+        }
+        if (footer != null) item { Spacer(Modifier.height(16.dp)); footer() }
+    }
+
+    iconIndex?.let { idx ->
+        val ref = refs.getOrNull(idx)
+        if (ref != null) {
+            IconPickerDialog(
+                currentIcon = ref.icon,
+                currentText = ref.iconText,
+                onDismiss = { iconIndex = null },
+                onPick = { icon, text -> onChange(refs.mapIndexed { i, r -> if (i == idx) r.withIcon(icon, text) else r }) },
+            )
+        } else iconIndex = null
+    }
+
+    target?.let { t ->
+        val current = (t as? EditTarget.Replace)?.let { refs.getOrNull(it.index) }
+        val name = current?.let { resolver.resolve(it, settings.rings).title }.orEmpty()
+        ActionPickerSheet(
+            title = if (current != null) stringResource(R.string.replace_item, name) else stringResource(R.string.add_item),
+            subtitle = stringResource(R.string.pick_item_subtitle),
+            usedKeys = refs.map { it.key }.toSet(),
+            rings = settings.rings,
+            current = current,
+            excludeRingId = excludeRingId,
+            onDismiss = { onTarget(null) },
+            onPick = { ref ->
+                when (t) {
+                    is EditTarget.Replace -> onChange(refs.mapIndexed { i, r -> if (i == t.index) ref else r })
+                    EditTarget.Add -> if (refs.size < max) onChange(refs + ref)
+                }
+            },
+        )
+    }
+}

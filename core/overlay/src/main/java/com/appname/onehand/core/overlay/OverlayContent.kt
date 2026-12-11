@@ -1,0 +1,503 @@
+package com.appname.onehand.core.overlay
+
+import android.app.AlarmManager
+import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioManager
+import android.os.BatteryManager
+import android.text.format.DateFormat
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.appname.onehand.core.actions.AppEntry
+import com.appname.onehand.core.actions.InstalledApps
+import com.appname.onehand.core.actions.NowPlayingBridge
+import com.appname.onehand.core.actions.RecentApps
+import com.appname.onehand.core.actions.SystemControls
+import com.appname.onehand.core.model.ActionRef
+import com.appname.onehand.core.model.Edge
+import com.appname.onehand.core.model.ModuleIds
+import com.appname.onehand.core.model.PieGeometry
+import com.appname.onehand.core.model.PieHit
+import com.appname.onehand.core.ui.pie.PieItemUi
+import com.appname.onehand.core.ui.pie.PieRenderState
+import com.appname.onehand.core.ui.pie.PieStyle
+import com.appname.onehand.core.ui.pie.PieView
+import com.appname.onehand.core.ui.pie.SliderVisuals
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.util.Date
+import java.util.Locale
+import kotlin.math.roundToInt
+
+/** Observable state of the gesture pie window. */
+class PieOverlayHolder {
+    var render by mutableStateOf<PieRenderState?>(null)
+    var visible by mutableStateOf(false)
+    var openToken by mutableIntStateOf(0)
+    var animSpeed by mutableFloatStateOf(1f)
+}
+
+@Composable
+fun PieOverlayContent(holder: PieOverlayHolder) {
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(holder.openToken, holder.visible) {
+        if (holder.visible) {
+            progress.snapTo(0f)
+            progress.animateTo(1f, tween((240f / holder.animSpeed).roundToInt(), easing = FastOutSlowInEasing))
+        } else {
+            progress.animateTo(0f, tween(100))
+            holder.render = null
+        }
+    }
+    holder.render?.let { PieView(it, Modifier.fillMaxSize(), progress.value) }
+}
+
+sealed interface PanelContent {
+    data class Module(val id: String) : PanelContent
+    data class SubRing(
+        val title: String,
+        val side: Edge,
+        val rawCenterX: Float,
+        val rawCenterY: Float,
+        val radius: Float,
+        val holeFraction: Float,
+        val items: List<PieItemUi>,
+        val refs: List<ActionRef>,
+        val style: PieStyle,
+    ) : PanelContent
+
+    data object AppDrawer : PanelContent
+}
+
+class PanelHolder {
+    var content by mutableStateOf<PanelContent?>(null)
+}
+
+/** Root of the touchable panel window: scrim + the current panel. Tapping outside closes it. */
+@Composable
+fun PanelRoot(
+    holder: PanelHolder,
+    controls: SystemControls,
+    apps: InstalledApps,
+    recents: RecentApps,
+    foreground: String?,
+    onCloseApp: suspend (String) -> Boolean,
+    onGrantUsage: () -> Unit,
+    onClose: () -> Unit,
+    onRun: (ActionRef) -> Unit,
+    onGrantNotifications: () -> Unit,
+) {
+    val content = holder.content ?: return
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.45f))
+            .pointerInput(content) { detectTapGestures { onClose() } },
+        contentAlignment = Alignment.Center,
+    ) {
+        when (content) {
+            is PanelContent.Module -> PanelCard(wide = content.id == ModuleIds.NOTIFICATION_LIST || content.id == ModuleIds.NOTES, maxWidthDp = if (content.id == ModuleIds.NOTIFICATION_LIST) NotificationPrefsBridge.prefs.value.panelWidth.maxDp else null) {
+                ModulePanelBody(content.id, controls, apps, recents, foreground, onCloseApp, onGrantUsage, onClose, onRun, onGrantNotifications)
+            }
+
+            is PanelContent.SubRing -> SubRingPanel(content, onClose, onRun)
+            PanelContent.AppDrawer -> PanelCard(wide = true) { AppDrawerPanel(apps) { onRun(it); onClose() } }
+        }
+    }
+}
+
+/** The inside of a module panel. Shared by the centred dialog and the floating windows. */
+@Composable
+fun ModulePanelBody(
+    id: String,
+    controls: SystemControls,
+    apps: InstalledApps,
+    recents: RecentApps,
+    foreground: String?,
+    onCloseApp: suspend (String) -> Boolean,
+    onGrantUsage: () -> Unit,
+    onClose: () -> Unit,
+    onRun: (ActionRef) -> Unit,
+    onGrantNotifications: () -> Unit,
+) {
+        when (id) {
+            ModuleIds.NOW_PLAYING -> NowPlayingPanel(onGrantNotifications)
+            ModuleIds.RECENT_APPS -> RecentAppsPanel(recents, apps, foreground, onCloseApp, onGrantUsage) { onRun(it); onClose() }
+            ModuleIds.CLIPBOARD -> ClipboardPanel(onClose)
+            ModuleIds.NOTIFICATION_LIST -> NotificationsPanel(apps, onGrantNotifications, onClose)
+            ModuleIds.NOTES -> NoteEditorPanel()
+            ModuleIds.TIMER -> TimerPanel()
+            ModuleIds.CALCULATOR -> CalculatorPanel()
+            ModuleIds.CLOCK -> ClockPanel()
+            ModuleIds.BATTERY -> BatteryPanel()
+            ModuleIds.BRIGHTNESS -> SliderPanel(controls, listOf(com.appname.onehand.core.model.SliderTarget.BRIGHTNESS))
+            ModuleIds.VOLUMES -> SliderPanel(
+                controls,
+                listOf(
+                    com.appname.onehand.core.model.SliderTarget.MEDIA_VOLUME,
+                    com.appname.onehand.core.model.SliderTarget.RING_VOLUME,
+                    com.appname.onehand.core.model.SliderTarget.NOTIFICATION_VOLUME,
+                    com.appname.onehand.core.model.SliderTarget.ALARM_VOLUME,
+                    com.appname.onehand.core.model.SliderTarget.CALL_VOLUME,
+                ),
+            )
+        }
+}
+
+@Composable
+private fun PanelCard(wide: Boolean = false, maxWidthDp: Int? = null, content: @Composable () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        tonalElevation = 6.dp,
+        modifier = Modifier
+            .padding(20.dp)
+            .widthIn(max = (maxWidthDp ?: if (wide) 560 else 400).dp)
+            .fillMaxWidth()
+            // Swallow taps so they don't close the panel.
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
+    ) {
+        Box(Modifier.padding(20.dp)) { content() }
+    }
+}
+
+private fun formatMs(ms: Long): String {
+    val s = (ms / 1000).coerceAtLeast(0)
+    return "%d:%02d".format(s / 60, s % 60)
+}
+
+@Composable
+private fun NowPlayingPanel(onGrant: () -> Unit) {
+    val state by NowPlayingBridge.state.collectAsStateWithLifecycle()
+    var now by remember { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(500)
+            now = android.os.SystemClock.elapsedRealtime()
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(stringRes(R.string.panel_now_playing), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+        if (!NowPlayingBridge.connected) {
+            Text(stringRes(R.string.panel_needs_notifications))
+            TextButton(onClick = onGrant) { Text(stringRes(R.string.panel_allow)) }
+        } else if (!state.active) {
+            Text(stringRes(R.string.panel_nothing_playing), style = MaterialTheme.typography.bodyLarge)
+        } else {
+            NowPlayingBody(state, now)
+        }
+    }
+}
+
+@Composable
+private fun NowPlayingBody(state: com.appname.onehand.core.actions.NowPlayingState, now: Long) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val art = state.art
+            if (art != null) {
+                Image(art.asImageBitmap(), null, Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)))
+                Spacer(Modifier.width(14.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text(state.title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (state.artist.isNotBlank()) Text(state.artist, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            }
+        }
+        if (state.durationMs > 0) {
+            val pos = state.currentPosition(now)
+            Slider(
+                value = pos.toFloat().coerceIn(0f, state.durationMs.toFloat()),
+                onValueChange = { NowPlayingBridge.seekTo(it.toLong()) },
+                valueRange = 0f..state.durationMs.toFloat(),
+            )
+            Row {
+                Text(formatMs(pos), style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+                Text(formatMs(state.durationMs), style = MaterialTheme.typography.labelMedium)
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { NowPlayingBridge.previous() }) { Icon(Icons.Rounded.SkipPrevious, stringRes(R.string.cd_previous)) }
+            FilledIconButton(onClick = { NowPlayingBridge.playPause() }, modifier = Modifier.size(64.dp)) {
+                Icon(if (state.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, stringRes(R.string.cd_play_pause), Modifier.size(32.dp))
+            }
+            IconButton(onClick = { NowPlayingBridge.next() }) { Icon(Icons.Rounded.SkipNext, stringRes(R.string.cd_next)) }
+        }
+    }
+}
+
+@Composable
+private fun RecentAppsPanel(
+    recents: RecentApps,
+    apps: InstalledApps,
+    foreground: String?,
+    onCloseApp: suspend (String) -> Boolean,
+    onGrantUsage: () -> Unit,
+    onOpen: (ActionRef) -> Unit,
+) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var list by remember { mutableStateOf(recents.view(recents.excludeFor(foreground))) }
+    var loaded by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        list = recents.refresh(recents.excludeFor(foreground))
+        loaded = true
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringRes(R.string.panel_recent_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+        if (list.isEmpty()) {
+            Text(stringRes(if (loaded) R.string.panel_recent_empty else R.string.panel_recent_loading))
+            if (loaded) TextButton(onClick = onGrantUsage) { Text(stringRes(R.string.panel_allow)) }
+        }
+        androidx.compose.foundation.lazy.LazyColumn(
+            Modifier.heightIn(max = 460.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            items(list.size, key = { list[it].packageName }) { i ->
+                val app = list[i]
+                val icon = remember(app.packageName) { apps.icon(app.packageName) }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .clickable { onOpen(ActionRef.app(app.packageName, app.activity, app.label)) }
+                        .padding(start = 8.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (icon != null) Image(icon, null, Modifier.size(40.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Text(app.label, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    IconButton(onClick = {
+                        scope.launch { if (onCloseApp(app.packageName)) list = list.filterNot { it.packageName == app.packageName } }
+                    }) { Icon(Icons.Rounded.Close, stringRes(R.string.cd_close_app, app.label)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClockPanel() {
+    val context = LocalContext.current
+    val now by produceState(System.currentTimeMillis()) {
+        while (true) {
+            delay(1000)
+            value = System.currentTimeMillis()
+        }
+    }
+    val pattern = if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm"
+    val time = java.text.SimpleDateFormat(pattern, Locale.getDefault()).format(Date(now))
+    val date = java.text.SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(Date(now))
+    val next = remember { context.getSystemService(AlarmManager::class.java)?.nextAlarmClock?.triggerTime }
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+        Text(time, fontSize = 72.sp, fontWeight = FontWeight.Bold)
+        Text(date, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (next != null) {
+            Spacer(Modifier.height(12.dp))
+            val alarm = java.text.SimpleDateFormat("EEE $pattern", Locale.getDefault()).format(Date(next))
+            Text(stringRes(R.string.panel_next_alarm, alarm), color = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
+@Composable
+private fun BatteryPanel() {
+    val context = LocalContext.current
+    val info by produceState(0 to false) {
+        while (true) {
+            val i = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val level = i?.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) ?: 0
+            val scale = i?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+            val status = i?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+            value = (if (scale > 0) level * 100 / scale else 0) to
+                (status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL)
+            delay(5000)
+        }
+    }
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+        Box(contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(progress = { info.first / 100f }, modifier = Modifier.size(140.dp), strokeWidth = 12.dp)
+            Text("${info.first}%", fontSize = 36.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(stringRes(if (info.second) R.string.panel_charging else R.string.panel_on_battery), style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+@Composable
+private fun SliderPanel(controls: SystemControls, targets: List<com.appname.onehand.core.model.SliderTarget>) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        targets.forEach { target ->
+            var value by remember { mutableFloatStateOf(controls.readSlider(target)) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(SliderVisuals.icon(target), null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Row {
+                        Text(stringRes(SliderVisuals.labelRes(target)), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                        Text("${(value * 100).roundToInt()}%", style = MaterialTheme.typography.labelLarge)
+                    }
+                    Slider(value = value, onValueChange = { value = it; controls.writeSlider(target, it) })
+                }
+            }
+        }
+        if (targets.size > 1) {
+            TextButton(onClick = { controls.adjustVolume(AudioManager.ADJUST_SAME) }) { Text(stringRes(R.string.panel_system_volume)) }
+        }
+    }
+}
+
+@Composable
+private fun SubRingPanel(content: PanelContent.SubRing, onClose: () -> Unit, onRun: (ActionRef) -> Unit) {
+    val view = LocalView.current
+    val loc = remember { IntArray(2) }
+    view.getLocationOnScreen(loc)
+    var hit by remember { mutableStateOf<PieHit>(PieHit.None) }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val w = constraints.maxWidth.toFloat()
+        val h = constraints.maxHeight.toFloat()
+        val density = LocalDensity.current.density
+        val radius = content.radius
+        val cy = (content.rawCenterY - loc[1]).coerceIn(radius + 24f * density, h - radius - 24f * density)
+        val geo = PieGeometry(
+            side = content.side,
+            centerX = if (content.side == Edge.RIGHT) w else 0f,
+            centerY = cy,
+            radius = radius,
+            holeFraction = content.holeFraction,
+            sliceCount = content.items.size,
+            fillEdge = true,
+            flick = false,
+        )
+        PieView(
+            PieRenderState(
+                geometry = geo,
+                items = content.items,
+                style = content.style,
+                hit = hit,
+                centerTitle = content.title,
+                showChip = true,
+            ),
+            Modifier
+                .fillMaxSize()
+                .pointerInput(geo) {
+                    detectTapGestures(
+                        onPress = { o ->
+                            hit = geo.hitTest(o.x, o.y)
+                            tryAwaitRelease()
+                            hit = PieHit.None
+                        },
+                        onTap = { o ->
+                            val target = geo.hitTest(o.x, o.y)
+                            if (target is PieHit.Slice) content.refs.getOrNull(target.index)?.let(onRun)
+                            onClose()
+                        },
+                    )
+                },
+        )
+    }
+}
+
+@Composable
+private fun AppDrawerPanel(apps: InstalledApps, onLaunch: (ActionRef) -> Unit) {
+    var query by remember { mutableStateOf("") }
+    val all by produceState(emptyList<AppEntry>()) { value = apps.launchable() }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedTextField(
+            value = query, onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text(stringRes(R.string.panel_search_apps)) },
+            leadingIcon = { Icon(Icons.Rounded.Search, null) },
+            singleLine = true, shape = CircleShape,
+        )
+        val q = query.trim().lowercase()
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(76.dp),
+            modifier = Modifier.heightIn(max = 460.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(all.filter { q.isEmpty() || it.label.lowercase().contains(q) }, key = { it.packageName + it.activity }) { app ->
+                val icon = remember(app.packageName) { apps.icon(app.packageName) }
+                Column(
+                    Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { onLaunch(ActionRef.app(app.packageName, app.activity, app.label)) }
+                        .padding(6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    if (icon != null) Image(icon, null, Modifier.size(48.dp))
+                    Text(app.label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun stringRes(id: Int, vararg args: Any): String = androidx.compose.ui.res.stringResource(id, *args)

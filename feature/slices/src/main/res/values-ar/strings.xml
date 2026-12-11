@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="slices_title">الشرائح</string>
+    <string name="slices_subtitle">حتى 7 شرائح من الأعلى إلى الأسفل</string>
+    <string name="slices_section">في الدائرة من الأعلى إلى الأسفل</string>
+    <string name="slices_count">%1$d من %2$d</string>
+    <string name="add_slice">إضافة شريحة</string>
+    <string name="add_slice_sub">متسع لـ %1$d أخرى</string>
+    <string name="more_section">المزيد</string>
+    <string name="open_rings">الحلقة الخارجية والحلقات</string>
+    <string name="open_rings_sub">أزرار حول الشرائح وحلقات فرعية</string>
+    <string name="replace_title">استبدال %1$s</string>
+    <string name="replace_subtitle">اختر ما تفعله هذه الشريحة بدلًا من ذلك</string>
+    <string name="hold_title">الضغط المطوّل على %1$s</string>
+    <string name="hold_subtitle">اختر ما يحدث عند إبقاء إصبعك عليها</string>
+    <string name="new_title">إضافة شريحة</string>
+    <string name="new_subtitle">اختر ما تفعله الشريحة الجديدة</string>
+    <string name="row_tap">نقرة</string>
+    <string name="row_hold">ضغط مطوّل</string>
+    <string name="hold_none">لا شيء بعد</string>
+    <string name="clear_hold">مسح إجراء الضغط المطوّل</string>
+    <string name="hold_hint">أبقِ إصبعك على الشريحة %1$d مللي ثانية للتبديل إلى إجراء الضغط المطوّل.</string>
+    <string name="remove_slice">إزالة الشريحة</string>
+    <string name="row_icon">الأيقونة</string>
+    <string name="icon_default_summary">الأيقونة الافتراضية. اختر أيقونة أو اكتب نصًا</string>
+    <string name="icon_text_summary">النص: %1$s</string>
+    <string name="slices_empty">لا توجد شرائح. يمكن أن تحتوي الدائرة على أي عدد من صفر إلى 7. بدون شرائح تُعرض الحلقة الخارجية والمنزلقات فقط، وإذا أُوقفت هي أيضًا فلن يفتح السحب من المقبض شيئًا.</string>
+
+</resources>
