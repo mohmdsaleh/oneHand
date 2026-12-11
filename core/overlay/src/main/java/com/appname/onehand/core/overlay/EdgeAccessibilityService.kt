@@ -66,6 +66,17 @@ class EdgeAccessibilityService : AccessibilityService(), ActionHost {
     private var launcherPackage: String? = null
     private var imePackage: String? = null
 
+    private val snippets by lazy {
+        SnippetEngine(
+            ownPackage = packageName,
+            settings = { repository.settings.value },
+            focused = { runCatching { rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) }.getOrNull() },
+            showOptions = { t, opts, pick -> overlay?.showSnippetOptions(t, opts, pick) },
+            closeOptions = { overlay?.closeSnippetOptions() },
+            title = { getString(R.string.snippet_pick_title) },
+        )
+    }
+
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action == Intent.ACTION_SCREEN_OFF) overlay?.closeSticky()
@@ -185,6 +196,8 @@ class EdgeAccessibilityService : AccessibilityService(), ActionHost {
                 updateKeyguard()
                 reevaluate()
             }
+
+            AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> snippets.onTextChanged(event)
 
             AccessibilityEvent.TYPE_WINDOWS_CHANGED -> {
                 updateWindows()
@@ -396,6 +409,10 @@ class EdgeAccessibilityService : AccessibilityService(), ActionHost {
         mouse.key(com.appname.onehand.core.model.Keys.letter('v'), false, 0x1000 or 0x2000)
         mouse.key(com.appname.onehand.core.model.Keys.CTRL_LEFT, false, 0)
         return true
+    }
+
+    override fun showButtonPanel(spec: com.appname.onehand.core.model.PanelSpec) {
+        overlay?.showButtonPanel(spec)
     }
 
     override fun newNote(fromClipboard: Boolean) {

@@ -16,6 +16,9 @@ import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.CallSplit
 import com.appname.onehand.core.model.MacroSpec
+import com.appname.onehand.core.model.PanelSpec
+import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.rounded.Dashboard
 import com.appname.onehand.core.model.ActionKind
 import com.appname.onehand.core.model.ActionRef
 import com.appname.onehand.core.model.BuiltinRings
@@ -153,6 +156,21 @@ class ActionResolver @Inject constructor(
                 ref, ref.label ?: s(R.string.kind_conditional), s(R.string.kind_conditional_sub), s(R.string.cat_developer),
                 PieIcon.Vector(Icons.Rounded.CallSplit), emptyList(),
             )
+
+            ActionKind.TEXT -> ResolvedAction(
+                ref, ref.label ?: ref.extra.orEmpty().lineSequence().firstOrNull().orEmpty().take(20).ifBlank { s(R.string.kind_text) },
+                ref.extra.orEmpty().replace('\n', ' ').take(60), s(R.string.cat_text),
+                PieIcon.Vector(Icons.Rounded.TextFields), emptyList(),
+            )
+
+            ActionKind.PANEL -> {
+                val spec = PanelSpec.fromJson(ref.extra)
+                ResolvedAction(
+                    ref, ref.label ?: spec?.title?.ifBlank { null } ?: s(R.string.kind_panel),
+                    context.getString(R.string.kind_panel_sub, spec?.buttons?.size ?: 0), s(R.string.cat_text),
+                    PieIcon.Vector(Icons.Rounded.Dashboard), emptyList(),
+                )
+            }
 
             ActionKind.KEYCODE -> ResolvedAction(
                 ref, ref.label ?: s(R.string.kind_keycode), context.getString(R.string.kind_keycode_sub, ref.extra.orEmpty()),

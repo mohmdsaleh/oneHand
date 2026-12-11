@@ -10,6 +10,7 @@ import com.appname.onehand.core.model.ActionRef
 import kotlinx.coroutines.delay
 import com.appname.onehand.core.model.ConditionalSpec
 import com.appname.onehand.core.model.MacroSpec
+import com.appname.onehand.core.model.PanelSpec
 import com.appname.onehand.core.model.IntentSpec
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -87,6 +88,17 @@ class ActionExecutor @Inject constructor(
             val spec = ConditionalSpec.fromJson(ref.extra)
             val chosen = spec?.pick(ConditionProbe.read(context, host))
             if (chosen == null || chosen.isNone || depth >= MacroSpec.MAX_DEPTH) false else execute(chosen, host, depth + 1)
+        }
+
+        ActionKind.TEXT -> {
+            val text = ref.extra.orEmpty()
+            if (text.isEmpty() || host == null) false
+            else host.insertText(text).also { if (!it) ctx.toast(R.string.toast_no_text_field) }
+        }
+
+        ActionKind.PANEL -> {
+            val spec = PanelSpec.fromJson(ref.extra)
+            if (spec == null || host == null) false else { host.showButtonPanel(spec); true }
         }
 
         ActionKind.KEYCODE -> {

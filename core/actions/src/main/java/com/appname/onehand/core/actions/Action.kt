@@ -64,6 +64,9 @@ interface ActionHost {
     /** Types [text] into the focused field (Arabic and any other script), like pasting it. @return false when no field has focus. */
     fun insertText(text: String): Boolean
 
+    /** Opens (or closes, when already open) a floating window of user-defined buttons. */
+    fun showButtonPanel(spec: com.appname.onehand.core.model.PanelSpec)
+
     /** Swipes along the bottom edge, which is how gesture navigation switches to the previous app. */
     fun swipeAlongBottom(rightward: Boolean): Boolean
 }

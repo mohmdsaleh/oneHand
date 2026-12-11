@@ -252,4 +252,8 @@
     <string name="a_new_note_paste_sub">يفتح ملاحظة جديدة تبدأ بآخر عنصر نسخته</string>
     <string name="a_paste_last">لصق آخر عنصر منسوخ</string>
     <string name="a_paste_last_sub">يلصق آخر ما نسخته في الحقل الذي تكتب فيه</string>
+    <string name="toast_no_text_field">انقر على مربع نص أولاً</string>
+    <string name="kind_text">إدخال نص</string>
+    <string name="kind_panel">نافذة أزرار</string>
+    <string name="kind_panel_sub">%1$d أزرار</string>
 </resources>

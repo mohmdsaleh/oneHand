@@ -340,4 +340,24 @@
     <string name="kb_mode_phone">Phone</string>
     <string name="kb_mode_pc">PC</string>
     <string name="kb_mode_sub">Phone: big keys, four rows. PC: the full keyboard with Tab, Caps and brackets. Automatic uses Phone on small screens. You can switch any time from the ⋯ menu on the keyboard.</string>
+    <string name="snip_title">Text shortcuts</string>
+    <string name="snip_sub">Type a short trigger in any text field and get a ready text</string>
+    <string name="snip_enable">Text shortcuts</string>
+    <string name="snip_enable_sub">Watches what you type in other apps (never in password fields)</string>
+    <string name="snip_add">Add a text shortcut</string>
+    <string name="snip_edit">Text shortcut</string>
+    <string name="snip_empty">No text shortcuts yet. Add one, for example the trigger /ty with the text Thank you.</string>
+    <string name="snip_options_count">%1$d texts to pick from</string>
+    <string name="snip_trigger">Trigger</string>
+    <string name="snip_trigger_hint">Any word or symbols, no spaces, for example /ty or ي1</string>
+    <string name="snip_clash">Another shortcut already uses this trigger</string>
+    <string name="snip_mode_choose">Show options</string>
+    <string name="snip_mode_direct">Fill at once</string>
+    <string name="snip_direct_hint">The trigger is replaced by the text as soon as you type it.</string>
+    <string name="snip_choose_hint">A small window lists your texts; tap one to replace the trigger with it.</string>
+    <string name="snip_text_n">Text %1$d</string>
+    <string name="snip_add_text">Add another text</string>
+    <string name="snip_save">Save</string>
+    <string name="snip_cancel">Cancel</string>
+    <string name="snip_note">Only the trigger is replaced; the rest of the field stays as it is. A trigger works when it starts the text or follows a space. Fields that do not allow accessibility editing (some games and custom fields) will not work.</string>
 </resources>

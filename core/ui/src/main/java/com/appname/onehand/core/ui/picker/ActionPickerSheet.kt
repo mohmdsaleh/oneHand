@@ -27,6 +27,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.FlashOn
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Code
@@ -90,7 +92,7 @@ enum class PickerTab(val labelRes: Int, val icon: ImageVector) {
     SHORTCUTS(R.string.tab_shortcuts, Icons.Rounded.Link),
 }
 
-private enum class DevDialog { NONE, INTENT, LINK, SHELL, KEYCODE, MACRO, CONDITIONAL }
+private enum class DevDialog { NONE, INTENT, LINK, SHELL, KEYCODE, MACRO, CONDITIONAL, TEXT, PANEL }
 
 /**
  * "Replace <slice>" sheet: search, filter chips and every action, module, ring, app and shortcut.
@@ -214,6 +216,12 @@ fun ActionPickerSheet(
                                 }
                             }
                             item(key = "h_dev") { PickerHeader(stringResource(R.string.cat_developer_header)) }
+                            item(key = "dev_text") {
+                                SimpleRow(Icons.Rounded.TextFields, stringResource(R.string.text_title), stringResource(R.string.text_desc)) { devDialog = DevDialog.TEXT }
+                            }
+                            item(key = "dev_panel") {
+                                SimpleRow(Icons.Rounded.Dashboard, stringResource(R.string.panel_title), stringResource(R.string.panel_desc)) { devDialog = DevDialog.PANEL }
+                            }
                             item(key = "dev_intent") {
                                 SimpleRow(Icons.Rounded.Link, stringResource(R.string.dev_intent_title), stringResource(R.string.dev_intent_desc)) { devDialog = DevDialog.INTENT }
                             }
@@ -334,6 +342,18 @@ fun ActionPickerSheet(
             stringResource(R.string.dev_shell_title), stringResource(R.string.field_label), stringResource(R.string.field_command),
             onDismiss = { devDialog = DevDialog.NONE },
         ) { label, cmd -> selected = ActionRef.shell(cmd, label.ifBlank { null }); devDialog = DevDialog.NONE }
+
+        DevDialog.TEXT -> TextActionDialog(
+            initial = null,
+            onDismiss = { devDialog = DevDialog.NONE },
+            onSave = { ref -> selected = ref },
+        )
+
+        DevDialog.PANEL -> PanelEditorDialog(
+            initial = null, rings = rings,
+            onDismiss = { devDialog = DevDialog.NONE },
+            onSave = { ref -> selected = ref },
+        )
 
         DevDialog.MACRO -> MacroEditorDialog(
             initial = null, rings = rings,

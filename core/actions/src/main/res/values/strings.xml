@@ -247,4 +247,8 @@
     <string name="a_new_note_paste_sub">Opens a new note that starts with the last item you copied</string>
     <string name="a_paste_last">Paste last copied item</string>
     <string name="a_paste_last_sub">Pastes what you copied last into the field you are typing in</string>
+    <string name="toast_no_text_field">Tap a text field first</string>
+    <string name="kind_text">Insert text</string>
+    <string name="kind_panel">Button window</string>
+    <string name="kind_panel_sub">%1$d buttons</string>
 </resources>

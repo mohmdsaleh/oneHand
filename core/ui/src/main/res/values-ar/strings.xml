@@ -211,4 +211,16 @@
     <string name="cond_nothing">لا شيء</string>
     <string name="cond_clear">مسح</string>
 
+    <string name="text_title">إدخال نص</string>
+    <string name="text_desc">يكتب نصاً من تأليفك عند المؤشر</string>
+    <string name="text_sub">يُكتب عند مكان المؤشر دون مسح ما هو موجود في الحقل.</string>
+    <string name="text_field">النص المراد كتابته</string>
+    <string name="text_hint">يحتاج مربع نص فيه المؤشر.</string>
+    <string name="panel_title">نافذة أزرار</string>
+    <string name="panel_desc">نافذة عائمة بأزرارك الخاصة</string>
+    <string name="panel_sub">كل زر ينفّذ عملاً خاصاً به. النافذة تطفو فوق تطبيقك.</string>
+    <string name="panel_columns">عدد الأزرار في الصف</string>
+    <string name="panel_buttons">الأزرار</string>
+    <string name="panel_link">اختر العمل</string>
+    <string name="panel_add">إضافة زر</string>
 </resources>

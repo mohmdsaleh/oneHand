@@ -180,6 +180,34 @@ class OverlayController(
         }
     }
 
+    /** Shows the options of a snippet near the lower middle of the screen without taking focus from the text field. */
+    fun showSnippetOptions(title: String, options: List<String>, onPick: (String) -> Unit) {
+        val rows = options.size.coerceAtMost(6)
+        floating.showCustom(
+            SNIPPET_ID,
+            FloatingWindows.Custom(title, 300, 96 + rows * 50, remember = false) { close ->
+                SnippetOptionsBody(options) { t -> close(); onPick(t) }
+            },
+        )
+    }
+
+    fun closeSnippetOptions() = floating.close(SNIPPET_ID)
+
+    /** Opens the user's button window, or closes it when it is already open. */
+    fun showButtonPanel(spec: com.appname.onehand.core.model.PanelSpec) {
+        val id = "panel:" + spec.toJson().hashCode()
+        if (floating.isOpen(id)) { floating.close(id); return }
+        val buttons = spec.runnable().map { b -> b to (b.label.ifBlank { deps.resolver.resolve(b.action, settings.rings).title }) }
+        val cols = spec.columns.coerceIn(1, 4)
+        val rows = (buttons.size + cols - 1) / cols
+        floating.showCustom(
+            id,
+            FloatingWindows.Custom(spec.title.ifBlank { ui.getString(R.string.panel_default_title) }, 120 + cols * 110, 90 + rows * 56, remember = true) {
+                ButtonPanelBody(buttons, cols) { b -> run(b.action) }
+            },
+        )
+    }
+
     /** Three-finger swipes on the mouse pad. */
     private fun systemSwipe(dir: com.appname.onehand.core.model.SwipeDir) {
         when (dir) {
@@ -1138,3 +1166,5 @@ private val visibleByDisplay = java.util.concurrent.ConcurrentHashMap<Int, Boole
 
 private const val STEP_REPEAT_DELAY_MS = 380L
 private const val STEP_REPEAT_MS = 110L
+
+private const val SNIPPET_ID = "snippet_options"

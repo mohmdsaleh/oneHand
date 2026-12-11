@@ -377,3 +377,11 @@ Honest limits: none of this has been run on a device or on DeX; injected keys fo
 
 - A modifier now reacts the moment the finger lands (not when it lifts) and ignores small finger drift, so taps are no longer lost.
 - **Tap** arms it for the next key, **two quick taps** lock it, another tap clears it. **Holding** it (about 0.3 s) presses the real key until the finger lifts, so Shift held with one finger types several capitals, and Alt held with Tab keeps the app switcher open. Holding with one finger while typing with another works.
+- **Fix**: the lit/unlit state of Ctrl, Alt, Win and Shift is now read from a copy of the engine state taken on every change. Before, only Shift refreshed the keys (an unused parameter does not trigger recomposition), so the other modifiers lit up late, together with the next Shift tap.
+
+## Text shortcuts, "Insert text" and button windows
+
+- **Text shortcuts** (Settings → Advanced input → Text shortcuts): type a trigger such as `/ty` or `ي1` in any text field. Each shortcut either fills its text at once or shows a small window with several texts to pick from. Only the trigger is replaced; the rest of the field is untouched. A trigger counts when it starts the text or follows whitespace. Password fields are ignored. Needs the accessibility service (now also listens to `typeViewTextChanged`; re-enable the service once after updating if it does not pick this up).
+- **Insert text action** (action picker → Developer section): types a text you wrote at the caret. Works in slices, ring items, macros and shortcuts; use it in a ring to make a "text ring".
+- **Button window action**: a floating window of your own buttons, each linked to any action (including Insert text). It does not take keyboard focus, so the field you were typing in keeps its cursor.
+- Code: `core/model/Snippets.kt` (matcher + `PanelSpec`), `core/overlay/SnippetEngine.kt`, `CustomWindows.kt`, `FloatingWindows.showCustom`, `core/ui/picker/PanelEditor.kt`, `feature/settings/SnippetSettings.kt`.

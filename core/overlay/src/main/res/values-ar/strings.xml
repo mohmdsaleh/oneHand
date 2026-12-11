@@ -110,4 +110,6 @@
     <string name="panel_filter_ongoing">الدائمة</string>
     <string name="panel_filters_active">الفلاتر مفعّلة</string>
     <string name="kb_no_shizuku">Shizuku متوقف: الحروف والمسح وEnter والأسهم تعمل، لكن اختصارات Ctrl ومفاتيح F تحتاج Shizuku.</string>
+    <string name="panel_default_title">أزرار سريعة</string>
+    <string name="snippet_pick_title">اختر نصاً</string>
 </resources>

@@ -37,6 +37,12 @@ enum class ActionKind {
 
     /** One action or another depending on a condition. [ActionRef.extra] = [ConditionalSpec] as JSON. */
     CONDITIONAL,
+
+    /** Types text at the caret. [ActionRef.extra] = the text. */
+    TEXT,
+
+    /** Floating window of buttons. [ActionRef.extra] = [PanelSpec] as JSON. */
+    PANEL,
 }
 
 /**
@@ -84,6 +90,9 @@ data class ActionRef(
         fun macro(spec: MacroSpec, label: String?) = ActionRef(ActionKind.MACRO, spec.toJson().hashCode().toString(), label, spec.toJson())
         fun conditional(spec: ConditionalSpec, label: String?) =
             ActionRef(ActionKind.CONDITIONAL, spec.toJson().hashCode().toString(), label, spec.toJson())
+
+        fun text(text: String, label: String?) = ActionRef(ActionKind.TEXT, text.hashCode().toString(), label, text)
+        fun panel(spec: PanelSpec, label: String?) = ActionRef(ActionKind.PANEL, spec.toJson().hashCode().toString(), label, spec.toJson())
 
         fun keyCode(code: Int, label: String?) = ActionRef(ActionKind.KEYCODE, code.toString(), label, code.toString())
     }

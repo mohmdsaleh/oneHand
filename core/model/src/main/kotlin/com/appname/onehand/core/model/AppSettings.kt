@@ -159,6 +159,10 @@ data class AppSettings(
     /** Module panels open as separate movable, resizable windows instead of one modal panel. */
     val floatingWindows: Boolean = false,
 
+    /** Text snippets: typing a trigger in any field offers or inserts a ready text. */
+    val snippetsEnabled: Boolean = true,
+    val snippets: List<Snippet> = emptyList(),
+
     // Screens
     /** Where notifications, notes and other windows open: the screen last used, or always one of them. */
     val panelDisplay: PanelDisplay = PanelDisplay.ACTIVE,
@@ -288,6 +292,7 @@ data class AppSettings(
         return copy(
             handles = unique.ifEmpty { handles.take(1).map { it.sanitized() } },
             holdDelayMs = holdDelayMs.coerceIn(HOLD_MIN, HOLD_MAX),
+            snippets = SnippetMatcher.sanitize(snippets),
             notificationPrefs = notificationPrefs.sanitized(),
             keyboardScalePercent = keyboardScalePercent.coerceIn(60, 140),
             keyboardWidthPercent = if (keyboardWidthPercent == 0) 0 else keyboardWidthPercent.coerceIn(40, 100),

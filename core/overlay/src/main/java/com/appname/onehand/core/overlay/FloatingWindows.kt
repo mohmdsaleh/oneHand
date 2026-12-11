@@ -74,6 +74,10 @@ class FloatingWindows(
         var ox = 0; var oy = 0; var ow = 0; var oh = 0
     }
 
+    /** A window whose content is given by the caller (snippet options, user button panels) instead of a module. */
+    class Custom(val title: String, val widthDp: Int, val heightDp: Int, val remember: Boolean, val body: @Composable (close: () -> Unit) -> Unit)
+
+    private val customs = HashMap<String, Custom>()
     private val open = LinkedHashMap<String, Entry>()
     private val density: Float get() = ui.resources.displayMetrics.density
     private fun dp(v: Int) = (v * density).toInt()
@@ -83,15 +87,29 @@ class FloatingWindows(
     /** Opening a module that is already open closes it again. */
     fun toggle(id: String) = if (isOpen(id)) close(id) else show(id)
 
+    /** Opens (or replaces) a window with caller-provided content. Never takes keyboard focus. */
+    fun showCustom(id: String, custom: Custom) {
+        if (isOpen(id)) close(id)
+        customs[id] = custom
+        show(id)
+    }
+
     fun show(id: String) {
         if (isOpen(id)) return
         val (sw, sh) = screen()
+        val custom = customs[id]
         val wide = id == ModuleIds.NOTES || id == ModuleIds.NOTIFICATION_LIST
-        val defW = dp(if (wide) 380 else 320)
-        val defH = dp(if (wide) 460 else 400)
+        val defW = dp(custom?.widthDp ?: if (wide) 380 else 320)
+        val defH = dp(custom?.heightDp ?: if (wide) 460 else 400)
         val n = open.size
-        val start = WindowRect((sw - defW) / 2 + dp(36) * n, dp(72) + dp(36) * n, defW, defH)
-        val rect = (positions.get(displayKey(), id)?.takeIf { it.w > 0 } ?: start).clamp(sw, sh, dp(MIN_W_DP), dp(MIN_H_DP))
+        val start = if (custom != null && !custom.remember) {
+            // Option lists sit low on the screen, near where the keyboard and the text being typed usually are.
+            WindowRect((sw - defW) / 2, (sh * 0.45f).toInt(), defW, defH)
+        } else {
+            WindowRect((sw - defW) / 2 + dp(36) * n, dp(72) + dp(36) * n, defW, defH)
+        }
+        val saved = if (custom == null || custom.remember) positions.get(displayKey(), id)?.takeIf { it.w > 0 } else null
+        val rect = (saved ?: start).clamp(sw, sh, dp(MIN_W_DP), dp(MIN_H_DP))
         // Only text windows may take focus, so the on-screen keyboard works there while everything else leaves the app underneath alone.
         val focusable = id == ModuleIds.NOTES
         var flags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
@@ -110,14 +128,14 @@ class FloatingWindows(
             setContent {
                 MaterialTheme(colorScheme = scheme()) {
                     Frame(
-                        title = titleOf(id),
+                        title = custom?.title ?: titleOf(id),
                         raw = { Offset(rawX, rawY) },
                         onStart = { begin(id) },
                         onMove = { dx, dy -> move(id, dx, dy) },
                         onResize = { dx, dy -> resize(id, dx, dy) },
                         onCommit = { save(id) },
                         onClose = { close(id) },
-                    ) { content(id) { close(id) } }
+                    ) { if (custom != null) custom.body { close(id) } else content(id) { close(id) } }
                 }
             }
         }
@@ -128,6 +146,7 @@ class FloatingWindows(
 
     fun close(id: String) {
         val e = open.remove(id) ?: return
+        customs.remove(id)
         runCatching { wm.removeViewImmediate(e.view) }
     }
 
@@ -170,6 +189,7 @@ class FloatingWindows(
 
     private fun save(id: String) {
         val e = open[id] ?: return
+        if (customs[id]?.remember == false) return
         positions.put(displayKey(), id, WindowRect(e.lp.x, e.lp.y, e.lp.width, e.lp.height))
     }
 

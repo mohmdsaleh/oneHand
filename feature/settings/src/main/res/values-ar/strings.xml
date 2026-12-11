@@ -343,4 +343,24 @@
     <string name="kb_mode_phone">جوال</string>
     <string name="kb_mode_pc">كمبيوتر</string>
     <string name="kb_mode_sub">جوال: مفاتيح كبيرة وأربعة صفوف. كمبيوتر: لوحة كاملة فيها Tab وCaps والأقواس. التلقائي يختار الجوال على الشاشات الصغيرة. يمكنك التبديل في أي وقت من قائمة ⋯ على الكيبورد.</string>
+    <string name="snip_title">اختصارات نصية</string>
+    <string name="snip_sub">اكتب اختصاراً قصيراً في أي مربع نص ليتحول إلى نص جاهز</string>
+    <string name="snip_enable">الاختصارات النصية</string>
+    <string name="snip_enable_sub">تراقب ما تكتبه في التطبيقات الأخرى (ولا تعمل في حقول كلمات المرور)</string>
+    <string name="snip_add">إضافة اختصار نصي</string>
+    <string name="snip_edit">اختصار نصي</string>
+    <string name="snip_empty">لا توجد اختصارات بعد. أضف واحداً، مثلاً الاختصار /ش مع النص شكراً لك.</string>
+    <string name="snip_options_count">%1$d نصوص للاختيار</string>
+    <string name="snip_trigger">الاختصار</string>
+    <string name="snip_trigger_hint">أي كلمة أو رموز بدون مسافات، مثل /ش أو ي1</string>
+    <string name="snip_clash">اختصار آخر يستخدم هذا الاختصار</string>
+    <string name="snip_mode_choose">عرض خيارات</string>
+    <string name="snip_mode_direct">تعبئة مباشرة</string>
+    <string name="snip_direct_hint">يُستبدل الاختصار بالنص فور كتابته.</string>
+    <string name="snip_choose_hint">تظهر نافذة صغيرة بنصوصك؛ انقر نصاً ليحل محل الاختصار.</string>
+    <string name="snip_text_n">النص %1$d</string>
+    <string name="snip_add_text">إضافة نص آخر</string>
+    <string name="snip_save">حفظ</string>
+    <string name="snip_cancel">إلغاء</string>
+    <string name="snip_note">يُستبدل الاختصار فقط وباقي الحقل يبقى كما هو. يعمل الاختصار إذا كان في بداية النص أو بعد مسافة. الحقول التي لا تسمح بالتعديل عبر الوصول (بعض الألعاب والحقول المخصصة) لن تعمل.</string>
 </resources>

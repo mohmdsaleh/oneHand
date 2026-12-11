@@ -112,6 +112,9 @@ class OverlayGroup(
     fun newNote(fromClipboard: Boolean) = target().newNote(fromClipboard)
     fun showAppDrawer() = target().showAppDrawer()
     fun openRing(ringId: String) = (controllers[lastTouched] ?: default).openRing(ringId)
+    fun showSnippetOptions(title: String, options: List<String>, onPick: (String) -> Unit) = target().showSnippetOptions(title, options, onPick)
+    fun closeSnippetOptions() = controllers.values.forEach { it.closeSnippetOptions() }
+    fun showButtonPanel(spec: com.appname.onehand.core.model.PanelSpec) = target().showButtonPanel(spec)
     fun toggleMousePad() = default.toggleMousePad()
     fun toggleKeyboard() = default.toggleKeyboard()
     fun showFromShortcut() = default.showFromShortcut()

@@ -57,6 +57,7 @@ import com.appname.onehand.feature.settings.InputExtrasScreen
 import com.appname.onehand.feature.settings.InputProfileAppsScreen
 import com.appname.onehand.feature.settings.InputProfilesScreen
 import com.appname.onehand.feature.settings.KeyShortcutsScreen
+import com.appname.onehand.feature.settings.SnippetsScreen
 import com.appname.onehand.feature.settings.NotificationShareTargetScreen
 import com.appname.onehand.feature.settings.NotificationSettingsScreen
 import com.appname.onehand.feature.settings.IntentTutorialScreen
@@ -86,6 +87,7 @@ object Routes {
     const val PROFILES = "input_profiles"
     const val PROFILE_APPS = "input_profile_apps/{id}"
     const val SHORTCUTS = "key_shortcuts"
+    const val SNIPPETS = "text_snippets"
     const val TUTORIAL = "tutorial"
     const val PRACTICE = "practice"
     const val ONBOARDING = "onboarding"
@@ -194,12 +196,14 @@ fun AppRoot(onboardingDone: Boolean) {
                         onBack = { nav.popBackStack() },
                         onProfiles = { nav.navigate(Routes.PROFILES) },
                         onShortcuts = { nav.navigate(Routes.SHORTCUTS) },
+                        onSnippets = { nav.navigate(Routes.SNIPPETS) },
                     )
                 }
                 composable(Routes.PROFILES) { InputProfilesScreen(onBack = { nav.popBackStack() }, onApps = { nav.navigate("input_profile_apps/$it") }) }
                 composable(Routes.PROFILE_APPS) { entry ->
                     InputProfileAppsScreen(entry.arguments?.getString("id").orEmpty(), onBack = { nav.popBackStack() })
                 }
+                composable(Routes.SNIPPETS) { SnippetsScreen(onBack = { nav.popBackStack() }) }
                 composable(Routes.SHORTCUTS) { KeyShortcutsScreen(onBack = { nav.popBackStack() }) }
                 composable(Routes.RELIABILITY) { ReliabilityScreen(onBack = { nav.popBackStack() }) }
                 composable(Routes.EXCLUDED) { ExcludedAppsScreen(onBack = { nav.popBackStack() }) }

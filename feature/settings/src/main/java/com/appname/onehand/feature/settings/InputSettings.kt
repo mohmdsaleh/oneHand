@@ -75,10 +75,17 @@ private fun layoutNames() = listOf("English", "العربية", "123")
 
 /** Cursor look, extra pad gestures and the default keyboard layout, plus the way into profiles and shortcuts. */
 @Composable
-fun InputExtrasScreen(onBack: () -> Unit, onProfiles: () -> Unit, onShortcuts: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
+fun InputExtrasScreen(onBack: () -> Unit, onProfiles: () -> Unit, onShortcuts: () -> Unit, onSnippets: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
     val s by viewModel.settings.collectAsStateWithLifecycle()
     ScreenList {
         item { ScreenHeader(stringResource(R.string.input_title), stringResource(R.string.input_sub), onBack) }
+
+        item {
+            SettingRow(
+                title = stringResource(R.string.snip_title), subtitle = stringResource(R.string.snip_sub),
+                icon = Icons.Rounded.Keyboard, pos = GroupPos.SINGLE, onClick = onSnippets,
+            )
+        }
 
         item { SectionHeader(stringResource(R.string.input_cursor)) }
         item {

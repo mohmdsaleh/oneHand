@@ -109,4 +109,6 @@
     <string name="panel_filter_ongoing">Ongoing</string>
     <string name="panel_filters_active">Filters are on</string>
     <string name="kb_no_shizuku">Shizuku is off: letters, Backspace, Enter and arrows still work, but Ctrl shortcuts and function keys need Shizuku.</string>
+    <string name="panel_default_title">Quick buttons</string>
+    <string name="snippet_pick_title">Pick a text</string>
 </resources>

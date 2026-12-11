@@ -262,4 +262,16 @@
     <string name="cond_choose">Choose an action</string>
     <string name="cond_nothing">Nothing</string>
     <string name="cond_clear">Clear</string>
+    <string name="text_title">Insert text</string>
+    <string name="text_desc">Types a text you wrote at the cursor</string>
+    <string name="text_sub">Typed where the cursor is; nothing already in the field is erased.</string>
+    <string name="text_field">Text to type</string>
+    <string name="text_hint">Needs a text field with the cursor in it.</string>
+    <string name="panel_title">Button window</string>
+    <string name="panel_desc">A floating window of your own buttons</string>
+    <string name="panel_sub">Each button runs its own action. The window floats over your app.</string>
+    <string name="panel_columns">Buttons per row</string>
+    <string name="panel_buttons">Buttons</string>
+    <string name="panel_link">Choose action</string>
+    <string name="panel_add">Add button</string>
 </resources>

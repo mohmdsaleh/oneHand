@@ -341,7 +341,9 @@ private fun KeyboardUi(
     onKey: (KeyDef, Boolean, Int) -> Unit, onModDown: (com.appname.onehand.core.model.Mod) -> Unit, onModUp: (com.appname.onehand.core.model.Mod) -> Unit,
     onCombo: (KeyCombo) -> Unit, onDragStart: () -> Unit, onMove: (Float, Float) -> Unit, onClose: () -> Unit,
 ) {
-    @Suppress("UNUSED_EXPRESSION") tick // read so engine changes recompose
+    // The engine is plain Kotlin, so Compose cannot see its changes. Every change bumps [tick]; the states are copied
+    // out keyed on it, and every key reads these copies (an unused parameter would not trigger recomposition).
+    val mods = remember(tick) { com.appname.onehand.core.model.Mod.entries.associateWith { engine.state(it) } }
     var showTools by remember { mutableStateOf(false) }
     var showFn by remember { mutableStateOf(style.showFn) }
     var showNav by remember { mutableStateOf(style.showNav) }
@@ -351,7 +353,7 @@ private fun KeyboardUi(
     var typed by remember { mutableStateOf("") }
     val clips by com.appname.onehand.core.actions.ClipboardHistory.items.collectAsStateWithLifecycle()
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
-    val shift = engine.state(com.appname.onehand.core.model.Mod.SHIFT) != ModState.OFF
+    val shift = mods[com.appname.onehand.core.model.Mod.SHIFT] != ModState.OFF
     val keyH = (style.keyHeightDp * scale).dp
     val fs = (13 * scale).sp
     val c = MaterialTheme.colorScheme
@@ -425,9 +427,9 @@ private fun KeyboardUi(
                 enabled = typed.isNotEmpty(),
             ) { Text("Send") }
         }
-        if (showFn) KeyRow(tick, KeyboardLayout.functionRow, shift, engine, keyH, fs, style, onKey, onModDown, onModUp, onSpecial)
-        KeyboardLayout.rowsFor(layout, compact).forEach { row -> KeyRow(tick, row, shift, engine, keyH, fs, style, onKey, onModDown, onModUp, onSpecial) }
-        if (showNav) KeyRow(tick, KeyboardLayout.navRow, shift, engine, keyH, fs, style, onKey, onModDown, onModUp, onSpecial)
+        if (showFn) KeyRow(KeyboardLayout.functionRow, shift, mods, keyH, fs, style, onKey, onModDown, onModUp, onSpecial)
+        KeyboardLayout.rowsFor(layout, compact).forEach { row -> KeyRow(row, shift, mods, keyH, fs, style, onKey, onModDown, onModUp, onSpecial) }
+        if (showNav) KeyRow(KeyboardLayout.navRow, shift, mods, keyH, fs, style, onKey, onModDown, onModUp, onSpecial)
         // Grip in the bottom corner: drag to make the whole keyboard bigger or smaller.
         if (!docked) Box(Modifier.fillMaxWidth().height(20.dp), contentAlignment = Alignment.CenterEnd) {
             Box(
@@ -464,14 +466,14 @@ private fun Toggle(label: String, on: Boolean, fs: TextUnit, onClick: () -> Unit
 
 @Composable
 private fun KeyRow(
-    tick: Int, keys: List<KeyDef>, shift: Boolean, engine: KeyboardEngine, h: Dp, fs: TextUnit, style: KbStyle,
+    keys: List<KeyDef>, shift: Boolean, mods: Map<com.appname.onehand.core.model.Mod, ModState>, h: Dp, fs: TextUnit, style: KbStyle,
     onKey: (KeyDef, Boolean, Int) -> Unit, onModDown: (com.appname.onehand.core.model.Mod) -> Unit, onModUp: (com.appname.onehand.core.model.Mod) -> Unit,
     onSpecial: (com.appname.onehand.core.model.KeySpecial) -> Unit,
 ) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         keys.forEach { def ->
             if (def.special == com.appname.onehand.core.model.KeySpecial.SPACER) Spacer(Modifier.weight(def.weight).height(h))
-            else Keycap(def, shift, def.mod?.let { engine.state(it) } ?: ModState.OFF, h, fs, style, Modifier.weight(def.weight), onKey, onModDown, onModUp, onSpecial)
+            else Keycap(def, shift, def.mod?.let { mods[it] } ?: ModState.OFF, h, fs, style, Modifier.weight(def.weight), onKey, onModDown, onModUp, onSpecial)
         }
     }
 }
