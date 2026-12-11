@@ -19,8 +19,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      # Optional: add these repository secrets to sign the release APK with your own key.
-      # Without them the release APK is signed with the CI debug key (installable, not for Play).
+      # Optional: add these repository secrets to sign the APK with your own key.
+      # Without them the APK is signed with the CI debug key (installable, not for Play).
       KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
       SIGNING_KEYSTORE_PASSWORD: ${{ secrets.SIGNING_KEYSTORE_PASSWORD }}
       SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
@@ -38,6 +38,9 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          # Only main writes the cache, so branches and PRs reuse it without polluting it.
+          cache-read-only: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/master' }}
 
       - name: Make Gradle wrapper executable
         run: chmod +x gradlew
@@ -63,12 +66,14 @@ jobs:
             core/*/build/reports/tests
           if-no-files-found: ignore
 
+      # Lint is slow and only produces a report: run it by hand (Run workflow) or on version tags.
       - name: Android lint (report only)
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
         continue-on-error: true
         run: ./gradlew lintDebug --stacktrace
 
       - name: Upload lint report
-        if: always()
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@v5
         with:
           name: lint-report
@@ -76,8 +81,8 @@ jobs:
             app/build/reports/lint-results-debug.html
           if-no-files-found: ignore
 
-      - name: Build debug and release APKs
-        run: ./gradlew assembleDebug assembleRelease --stacktrace
+      - name: Build debug APK
+        run: ./gradlew assembleDebug --stacktrace
 
       - name: Upload APKs
         uses: actions/upload-artifact@v5
@@ -85,7 +90,6 @@ jobs:
           name: apks
           path: |
             app/build/outputs/apk/debug/*.apk
-            app/build/outputs/apk/release/*.apk
           if-no-files-found: error
 
       - name: Attach APKs to the GitHub release (tags only)
@@ -93,5 +97,4 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            app/build/outputs/apk/release/*.apk
             app/build/outputs/apk/debug/*.apk

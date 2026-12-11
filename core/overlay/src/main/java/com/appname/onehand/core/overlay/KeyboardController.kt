@@ -93,6 +93,8 @@ class KeyboardController(
     private val pasteLast: () -> Boolean = { false },
     /** Shown above the keys when typing has to go through accessibility. */
     private val noShizukuNotice: () -> String = { "" },
+    /** Shift became armed or was let go: the service uses it to select text between two taps. */
+    private val onShiftArmed: (Boolean) -> Unit = {},
 ) {
     private val engine = KeyboardEngine()
     private var view: TrackingComposeView? = null
@@ -118,6 +120,18 @@ class KeyboardController(
         for (c in cmds) runCatching { injector.key(c.keyCode, c.down, c.meta, c.repeat) }
         injector.meta = engine.meta
         tick.intValue++
+        notifyShift()
+    }
+
+    private var shiftReported = false
+    private fun notifyShift() {
+        val armed = engine.state(com.appname.onehand.core.model.Mod.SHIFT) != ModState.OFF
+        if (armed != shiftReported) { shiftReported = armed; onShiftArmed(armed) }
+    }
+
+    /** The service used the armed Shift (it selected text): let it go like after a typed key. */
+    fun consumeShift() {
+        engine.textTyped(); injector.meta = engine.meta; tick.intValue++; notifyShift()
     }
 
     fun show() {
@@ -188,6 +202,11 @@ class KeyboardController(
      * (Shizuku is off) letters, Backspace, Enter and the arrows still work through accessibility.
      */
     private fun onKey(def: KeyDef, down: Boolean, repeat: Int) {
+        if (def.code == com.appname.onehand.core.model.Keys.CAPS_LOCK) {
+            // Caps Lock works without Shizuku: it locks Shift for letters and symbols.
+            if (down && repeat == 0) { engine.toggleLock(com.appname.onehand.core.model.Mod.SHIFT); injector.meta = engine.meta; tick.intValue++; notifyShift() }
+            return
+        }
         val shortcut = engine.meta and (0x1000 or 0x2 or 0x10000) != 0
         val viaText = def.text != null && !shortcut
         val viaAccessibility = !viaText && !shortcut && !injector.available
@@ -206,7 +225,7 @@ class KeyboardController(
             }
         } else {
             // Nothing was pressed for real, so only the one-shot modifiers need using up.
-            engine.textTyped(); injector.meta = engine.meta; tick.intValue++
+            engine.textTyped(); injector.meta = engine.meta; tick.intValue++; notifyShift()
         }
     }
 
@@ -348,6 +367,7 @@ private fun KeyboardUi(
     var showFn by remember { mutableStateOf(style.showFn) }
     var showNav by remember { mutableStateOf(style.showNav) }
     var showShortcuts by remember { mutableStateOf(false) }
+    var opacity by remember { mutableStateOf(style.opacity) }
     var showClips by remember { mutableStateOf(false) }
     var showText by remember { mutableStateOf(false) }
     var typed by remember { mutableStateOf("") }
@@ -360,7 +380,7 @@ private fun KeyboardUi(
 
     val shape = RoundedCornerShape(style.cornerDp.dp)
     Column(
-        Modifier.graphicsLayer { alpha = style.opacity }.clip(shape).background(c.surfaceContainer).border(1.dp, c.outlineVariant, shape).padding(6.dp),
+        Modifier.graphicsLayer { alpha = opacity }.clip(shape).background(c.surfaceContainer).border(1.dp, c.outlineVariant, shape).padding(6.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         // Top bar: pages, tools, a handle to move the window, close.
@@ -399,6 +419,7 @@ private fun KeyboardUi(
             Toggle("Clip", showClips, fs) { showClips = !showClips }
             Toggle("Fn", showFn, fs) { showFn = !showFn }
             Toggle("Nav", showNav, fs) { showNav = !showNav }
+            Toggle("◐ ${(opacity * 100).toInt()}%", false, fs) { opacity = when { opacity > 0.85f -> 0.8f; opacity > 0.65f -> 0.6f; opacity > 0.45f -> 0.4f; else -> 1f } }
             Toggle("Ctrl+…", showShortcuts, fs) { showShortcuts = !showShortcuts }
             Toggle("Aa", showText, fs) { showText = !showText; if (!showText) { focus.clearFocus(); onFocusable(false) } }
         }
@@ -473,7 +494,7 @@ private fun KeyRow(
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         keys.forEach { def ->
             if (def.special == com.appname.onehand.core.model.KeySpecial.SPACER) Spacer(Modifier.weight(def.weight).height(h))
-            else Keycap(def, shift, def.mod?.let { mods[it] } ?: ModState.OFF, h, fs, style, Modifier.weight(def.weight), onKey, onModDown, onModUp, onSpecial)
+            else Keycap(def, shift, def.mod?.let { mods[it] } ?: if (def.code == Keys.CAPS_LOCK) mods[com.appname.onehand.core.model.Mod.SHIFT] ?: ModState.OFF else ModState.OFF, h, fs, style, Modifier.weight(def.weight), onKey, onModDown, onModUp, onSpecial)
         }
     }
 }
@@ -490,6 +511,7 @@ private fun Keycap(
     val isLetter = def.mod == null && def.special == null && def.code in Keys.A..(Keys.A + 25)
     val (bg, fg) = when {
         def.mod != null && mod == ModState.LOCKED -> c.tertiary to c.onTertiary
+        def.code == Keys.CAPS_LOCK && mod == ModState.LOCKED -> c.tertiary to c.onTertiary
         def.mod != null && mod == ModState.ONCE -> c.primary to c.onPrimary
         pressed -> c.primary to c.onPrimary
         def.mod != null || def.special != null -> c.secondaryContainer to c.onSecondaryContainer
@@ -550,6 +572,12 @@ private fun Keycap(
             },
         contentAlignment = Alignment.Center,
     ) {
+        // The other character of the key (what Shift types) as a small hint in the corner, so you know what you will get.
+        val alt = if (!shift && def.mod == null && def.special == null && !isLetter) altHint(def) else null
+        if (alt != null) Text(
+            alt, color = fg.copy(alpha = 0.55f), fontSize = (fs.value * 0.62f).sp, maxLines = 1,
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = 1.dp, end = 3.dp),
+        )
         Text(label, color = fg, fontSize = if (def.label.length > 3 && def.text == null) (fs.value * 0.8f).sp else fs, fontWeight = if (def.mod != null) FontWeight.SemiBold else FontWeight.Normal, textAlign = TextAlign.Center, maxLines = 1)
     }
 }
@@ -559,3 +587,11 @@ internal data class KbStyle(
     val keyHeightDp: Int, val opacity: Float, val cornerDp: Int, val haptics: Boolean, val repeatDelayMs: Long,
     val showFn: Boolean, val showNav: Boolean,
 )
+
+/** What Shift types on this key, shown small on the key; null when it adds nothing. */
+private fun altHint(def: KeyDef): String? {
+    val raw = def.shiftedText ?: def.shifted ?: return null
+    if (raw.isEmpty() || raw == def.label || raw.length > 2) return null
+    // A lone combining mark (Arabic diacritics) needs a base to be visible.
+    return if (Character.getType(raw[0]) == Character.NON_SPACING_MARK.toInt()) "\u25CC$raw" else raw
+}

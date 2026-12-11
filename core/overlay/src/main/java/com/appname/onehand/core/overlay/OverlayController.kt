@@ -157,6 +157,7 @@ class OverlayController(
             saveScale = { positions.putPoint(displayKeyNow(), "keyboard_scale", it, 0) },
             edit = { host.editText(it) }, pasteLast = { host.pasteClipboard() },
             noShizukuNotice = { ui.getString(R.string.kb_no_shizuku) },
+            onShiftArmed = { host.setShiftSelect(it) },
         )
     }
 
@@ -190,6 +191,11 @@ class OverlayController(
             },
         )
     }
+
+    val keyboardShown: Boolean get() = keyboard.isShown
+
+    /** The service has used the armed Shift to extend a selection. */
+    fun shiftUsed() = keyboard.consumeShift()
 
     fun closeSnippetOptions() = floating.close(SNIPPET_ID)
 

@@ -67,6 +67,9 @@ interface ActionHost {
     /** Opens (or closes, when already open) a floating window of user-defined buttons. */
     fun showButtonPanel(spec: com.appname.onehand.core.model.PanelSpec)
 
+    /** The on-screen keyboard's Shift is armed (or let go): the next tap that moves the caret selects text up to it. */
+    fun setShiftSelect(armed: Boolean)
+
     /** Swipes along the bottom edge, which is how gesture navigation switches to the previous app. */
     fun swipeAlongBottom(rightward: Boolean): Boolean
 }

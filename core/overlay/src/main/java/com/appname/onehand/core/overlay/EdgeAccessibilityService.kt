@@ -198,6 +198,7 @@ class EdgeAccessibilityService : AccessibilityService(), ActionHost {
             }
 
             AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> snippets.onTextChanged(event)
+            AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED -> extendSelection()
 
             AccessibilityEvent.TYPE_WINDOWS_CHANGED -> {
                 updateWindows()
@@ -409,6 +410,35 @@ class EdgeAccessibilityService : AccessibilityService(), ActionHost {
         mouse.key(com.appname.onehand.core.model.Keys.letter('v'), false, 0x1000 or 0x2000)
         mouse.key(com.appname.onehand.core.model.Keys.CTRL_LEFT, false, 0)
         return true
+    }
+
+    /** Caret position and text length when Shift was armed: [0] = where the selection starts, [1] = the text length. */
+    private var shiftAnchor: IntArray? = null
+
+    override fun setShiftSelect(armed: Boolean) {
+        if (!armed) { shiftAnchor = null; return }
+        val node = runCatching { rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) }.getOrNull()
+        if (node == null || !node.isEditable || node.isShowingHintText) { shiftAnchor = null; return }
+        val len = node.text?.length ?: 0
+        val start = node.textSelectionStart
+        shiftAnchor = if (start in 0..len) intArrayOf(start, len) else null
+    }
+
+    /** Shift was armed, then the caret was tapped somewhere else without typing: select everything in between. */
+    private fun extendSelection() {
+        val a = shiftAnchor ?: return
+        val node = runCatching { rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) }.getOrNull() ?: return
+        if (!node.isEditable || (node.text?.length ?: 0) != a[1]) { shiftAnchor = null; return }
+        val s = node.textSelectionStart
+        val e = node.textSelectionEnd
+        // Ignore our own selection, an unchanged caret, and anything that is not a plain caret.
+        if (s < 0 || s != e || e == a[0]) return
+        shiftAnchor = null
+        val args = android.os.Bundle().apply {
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, minOf(a[0], e))
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, maxOf(a[0], e))
+        }
+        if (node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, args)) overlay?.shiftUsed()
     }
 
     override fun showButtonPanel(spec: com.appname.onehand.core.model.PanelSpec) {

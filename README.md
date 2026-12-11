@@ -385,3 +385,11 @@ Honest limits: none of this has been run on a device or on DeX; injected keys fo
 - **Insert text action** (action picker → Developer section): types a text you wrote at the caret. Works in slices, ring items, macros and shortcuts; use it in a ring to make a "text ring".
 - **Button window action**: a floating window of your own buttons, each linked to any action (including Insert text). It does not take keyboard focus, so the field you were typing in keeps its cursor.
 - Code: `core/model/Snippets.kt` (matcher + `PanelSpec`), `core/overlay/SnippetEngine.kt`, `CustomWindows.kt`, `FloatingWindows.showCustom`, `core/ui/picker/PanelEditor.kt`, `feature/settings/SnippetSettings.kt`.
+
+## Keyboard and mouse pad round 3
+
+- Keyboard: Esc and Del (forward delete) keys on every layout; Caps now works without Shizuku (it locks Shift, lit when on); every key shows what Shift types as a small hint in its corner; a `◐` button in the ⋯ menu cycles the transparency.
+- Shift + tap to select: tap Shift on the keyboard, then tap somewhere else in the same text; everything between the old and new caret is selected (needs the accessibility service; typing cancels it).
+- Mouse pad: Left/Middle/Right buttons are drawn as a small mouse with the pressed part filled; new Ctrl and Shift buttons apply to the next click.
+- Action picker: Insert text and Button window have their own "Your own" section, and search finds them (and intent, shell, macro, condition, key).
+- Settings: a search box filters the groups of settings by keyword (English and Arabic).
