@@ -92,8 +92,6 @@ enum class PickerTab(val labelRes: Int, val icon: ImageVector) {
     SHORTCUTS(R.string.tab_shortcuts, Icons.Rounded.Link),
 }
 
-private class CustomEntry(val dialog: DevDialog, val icon: ImageVector, val title: String, val desc: String, val words: String)
-
 private enum class DevDialog { NONE, INTENT, LINK, SHELL, KEYCODE, MACRO, CONDITIONAL, TEXT, PANEL }
 
 /**
@@ -123,15 +121,6 @@ fun ActionPickerSheet(
 
     var tab by rememberSaveable { mutableStateOf(PickerTab.ACTIONS) }
     var query by rememberSaveable { mutableStateOf("") }
-    val customEntries = listOf(
-        CustomEntry(DevDialog.TEXT, Icons.Rounded.TextFields, stringResource(R.string.text_title), stringResource(R.string.text_desc), "text insert type write snippet نص كتابة إدخال"),
-        CustomEntry(DevDialog.PANEL, Icons.Rounded.Dashboard, stringResource(R.string.panel_title), stringResource(R.string.panel_desc), "window floating buttons panel نافذة عائمة أزرار"),
-        CustomEntry(DevDialog.INTENT, Icons.Rounded.Link, stringResource(R.string.dev_intent_title), stringResource(R.string.dev_intent_desc), "intent broadcast url link"),
-        CustomEntry(DevDialog.SHELL, Icons.Rounded.Code, stringResource(R.string.dev_shell_title), stringResource(R.string.dev_shell_desc), "shell command adb"),
-        CustomEntry(DevDialog.MACRO, Icons.Rounded.FlashOn, stringResource(R.string.macro_title), stringResource(R.string.macro_desc), "macro steps sequence"),
-        CustomEntry(DevDialog.CONDITIONAL, Icons.Rounded.Extension, stringResource(R.string.cond_title), stringResource(R.string.cond_desc), "condition if else"),
-        CustomEntry(DevDialog.KEYCODE, Icons.Rounded.Keyboard, stringResource(R.string.dev_key_title), stringResource(R.string.dev_key_desc), "key keycode button"),
-    )
     var selected by remember { mutableStateOf<ActionRef?>(null) }
     var grant by remember { mutableStateOf<Requirement?>(null) }
     var devDialog by remember { mutableStateOf(DevDialog.NONE) }
@@ -226,14 +215,13 @@ fun ActionPickerSheet(
                                     PickerRow(a, usedKeys, current, selected, permissions.missing(a.requirements.filter { it != Requirement.ACCESSIBILITY })) { tap(a) }
                                 }
                             }
-                            item(key = "h_mine") { PickerHeader(stringResource(R.string.cat_yours_header)) }
+                            item(key = "h_dev") { PickerHeader(stringResource(R.string.cat_developer_header)) }
                             item(key = "dev_text") {
                                 SimpleRow(Icons.Rounded.TextFields, stringResource(R.string.text_title), stringResource(R.string.text_desc)) { devDialog = DevDialog.TEXT }
                             }
                             item(key = "dev_panel") {
                                 SimpleRow(Icons.Rounded.Dashboard, stringResource(R.string.panel_title), stringResource(R.string.panel_desc)) { devDialog = DevDialog.PANEL }
                             }
-                            item(key = "h_dev") { PickerHeader(stringResource(R.string.cat_developer_header)) }
                             item(key = "dev_intent") {
                                 SimpleRow(Icons.Rounded.Link, stringResource(R.string.dev_intent_title), stringResource(R.string.dev_intent_desc)) { devDialog = DevDialog.INTENT }
                             }
@@ -256,12 +244,6 @@ fun ActionPickerSheet(
                                 Modules.all.map { resolver.resolve(ActionRef.module(it.id)) }.filter { matches(it.title, it.subtitle) }
                             items(list, key = { it.ref.key }) { a ->
                                 PickerRow(a, usedKeys, current, selected, permissions.missing(a.requirements.filter { it != Requirement.ACCESSIBILITY })) { tap(a) }
-                            }
-                            // Actions you build yourself (text, button window, intent, macro …) are found by search too.
-                            items(customEntries.filter { matches(it.title, it.desc, it.words) }, key = { "c_" + it.dialog.name }) { e ->
-                                SimpleRow(e.icon, e.title, e.desc) {
-                                    if (e.dialog == DevDialog.SHELL && !permissions.shizukuGranted) grant = Requirement.SHIZUKU else devDialog = e.dialog
-                                }
                             }
                             val ringMatches = rings.filter { it.id != excludeRingId && matches(it.name) }
                             if (allowRings) {

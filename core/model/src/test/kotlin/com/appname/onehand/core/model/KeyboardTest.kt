@@ -212,25 +212,4 @@ class KeyboardTest {
         // A late hold timer for a finger that is gone does nothing.
         assertTrue(e.modifierHold(Mod.CTRL).isEmpty())
     }
-
-    @Test
-    fun capsLockLocksShiftWithoutKeyEvents() {
-        val e = KeyboardEngine()
-        e.toggleLock(Mod.SHIFT)
-        assertEquals(ModState.LOCKED, e.state(Mod.SHIFT))
-        e.toggleLock(Mod.SHIFT)
-        assertEquals(ModState.OFF, e.state(Mod.SHIFT))
-    }
-
-    @Test
-    fun everyLayoutHasEscAndDelete() {
-        for (compact in listOf(true, false)) {
-            val keys = KeyboardLayout.rowsFor(KbLayoutId.EN, compact).flatten()
-            assertTrue(keys.any { it.code == Keys.ESCAPE })
-            assertTrue(keys.any { it.code == Keys.FORWARD_DEL })
-            assertTrue(keys.any { it.code == Keys.DEL })
-        }
-        val ar = KeyboardLayout.rowsFor(KbLayoutId.AR, false).flatten()
-        assertTrue(ar.any { it.code == Keys.ESCAPE } && ar.any { it.code == Keys.FORWARD_DEL })
-    }
 }

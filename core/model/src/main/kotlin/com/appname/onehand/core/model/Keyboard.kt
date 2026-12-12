@@ -82,11 +82,6 @@ class KeyboardEngine {
 
     fun state(m: Mod): ModState = states.getValue(m)
 
-    /** Caps Lock as a software key: locks (or unlocks) [m] without any real key event. */
-    fun toggleLock(m: Mod) {
-        states[m] = if (states.getValue(m) == ModState.LOCKED) ModState.OFF else ModState.LOCKED
-    }
-
     /** Meta state of the armed and locked modifiers, for key and mouse events. */
     val meta: Int get() = states.filterValues { it != ModState.OFF }.keys.fold(0) { acc, m -> acc or m.meta }
 
@@ -259,13 +254,11 @@ object KeyboardLayout {
         k("Space", Keys.SPACE, null, 5f, repeat = true),
         mod("Alt", Mod.ALT, 1.2f), mod("Ctrl", Mod.CTRL, 1.4f),
         k("←", Keys.DPAD_LEFT, null, 1f, repeat = true), k("↓", Keys.DPAD_DOWN, null, 1f, repeat = true), k("→", Keys.DPAD_RIGHT, null, 1f, repeat = true),
-        k("Del", Keys.FORWARD_DEL, null, 1.1f, repeat = true),
     )
 
     /** Arabic letters on the standard Arabic 101 positions. Each key still has its QWERTY code for shortcuts such as Ctrl+C. */
     val arabicRows: List<List<KeyDef>> = listOf(
         listOf(
-            k("Esc", Keys.ESCAPE),
             t("ذ", Keys.GRAVE, "ّ"),
             k("1", Keys.digit(1), "!"), k("2", Keys.digit(2), "@"), k("3", Keys.digit(3), "#"), k("4", Keys.digit(4), "$"),
             k("5", Keys.digit(5), "%"), k("6", Keys.digit(6), "^"), k("7", Keys.digit(7), "&"), k("8", Keys.digit(8), "*"),
@@ -310,8 +303,8 @@ object KeyboardLayout {
     )
 
     private fun compactBottom(pageKey: KeyDef, comma: KeyDef, period: KeyDef) = listOf(
-        mod("Ctrl", Mod.CTRL, 1.1f), special("?123", KeySpecial.PAGE_NUM, 1.2f), pageKey, k("Esc", Keys.ESCAPE, null, 1f), comma,
-        k("Space", Keys.SPACE, null, 3f, repeat = true), period, k("Del", Keys.FORWARD_DEL, null, 1f, repeat = true), k("⏎", Keys.ENTER, null, 1.3f),
+        mod("Ctrl", Mod.CTRL, 1.3f), special("?123", KeySpecial.PAGE_NUM), pageKey, comma,
+        k("Space", Keys.SPACE, null, 4f, repeat = true), period, k("⏎", Keys.ENTER, null, 1.5f),
     )
 
     /** The phone keyboard: the number row, three letter rows and one bottom row, with big keys. */
@@ -350,7 +343,6 @@ object KeyboardLayout {
 
     val rows: List<List<KeyDef>> = listOf(
         listOf(
-            k("Esc", Keys.ESCAPE),
             k("`", Keys.GRAVE, "~"),
             k("1", Keys.digit(1), "!"), k("2", Keys.digit(2), "@"), k("3", Keys.digit(3), "#"), k("4", Keys.digit(4), "$"),
             k("5", Keys.digit(5), "%"), k("6", Keys.digit(6), "^"), k("7", Keys.digit(7), "&"), k("8", Keys.digit(8), "*"),

@@ -363,6 +363,4 @@
     <string name="snip_save">حفظ</string>
     <string name="snip_cancel">إلغاء</string>
     <string name="snip_note">يُستبدل الاختصار فقط وباقي الحقل يبقى كما هو. يعمل الاختصار إذا كان في بداية النص أو بعد مسافة. الحقول التي لا تسمح بالتعديل عبر الوصول (بعض الألعاب والحقول المخصصة) لن تعمل.</string>
-    <string name="settings_search">ابحث في الإعدادات</string>
-    <string name="settings_search_none">لا توجد إعدادات تطابق بحثك</string>
 </resources>

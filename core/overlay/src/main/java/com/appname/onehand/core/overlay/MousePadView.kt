@@ -31,9 +31,6 @@ interface MousePadListener {
     fun onMoveWindow(dx: Float, dy: Float)
     fun onClose()
     fun onKeyboard()
-
-    /** The pad's own Ctrl/Shift buttons changed; [meta] is the Android meta state to add to pointer events. */
-    fun onModifiers(meta: Int) {}
 }
 
 /**
@@ -74,7 +71,7 @@ class MousePadView(
         val back: String = "Back", val forward: String = "Fwd",
     )
 
-    private enum class Zone { HEADER, CLOSE, PAD, STRIP, HSTRIP, BACK, FORWARD, LEFT, MIDDLE, RIGHT, LOCK, KEYS, CTRL, SHIFT }
+    private enum class Zone { HEADER, CLOSE, PAD, STRIP, HSTRIP, BACK, FORWARD, LEFT, MIDDLE, RIGHT, LOCK, KEYS }
 
     private val d = resources.displayMetrics.density
     private val scrollStepPx = 36f * d
@@ -102,10 +99,6 @@ class MousePadView(
     private var middleHeld = false
     private var locked = false
     private var keysHeld = false
-    private var ctrlOn = false
-    private var shiftOn = false
-    private val ctrlRect = RectF()
-    private val shiftRect = RectF()
     private var headerId = -1
     private var dragX = 0f
     private var dragY = 0f
@@ -162,12 +155,9 @@ class MousePadView(
             forwardRect.set(w - m - 48f * d, hsTop, w - m, hsTop + hs)
             hStripRect.set(backRect.right + 6f * d, hsTop, forwardRect.left - 6f * d, hsTop + hs)
         }
-        // Ctrl and Shift are narrow, then Left (wide), Middle and Right (wide), so the row stays easy to hit.
-        val unit = (w - m * 6) / 7f
-        ctrlRect.set(m, h - bh, m + unit, h - m)
-        shiftRect.set(ctrlRect.right + m, h - bh, ctrlRect.right + m + unit, h - m)
-        leftRect.set(shiftRect.right + m, h - bh, shiftRect.right + m + unit * 2, h - m)
-        middleRect.set(leftRect.right + m, h - bh, leftRect.right + m + unit, h - m)
+        val third = (w - m * 4) / 5f
+        leftRect.set(m, h - bh, m + third * 2, h - m)
+        middleRect.set(leftRect.right + m, h - bh, leftRect.right + m + third, h - m)
         rightRect.set(middleRect.right + m, h - bh, w - m, h - m)
         val pillH = 26f * d
         val top = (hh - pillH) / 2f
@@ -234,11 +224,9 @@ class MousePadView(
         }
 
         // Buttons.
-        drawButton(canvas, ctrlRect, "Ctrl", ctrlOn)
-        drawButton(canvas, shiftRect, "⇧", shiftOn)
-        drawMouseButton(canvas, leftRect, 0, leftHeld || locked)
-        drawMouseButton(canvas, middleRect, 1, middleHeld)
-        drawMouseButton(canvas, rightRect, 2, rightHeld)
+        drawButton(canvas, leftRect, labels.left, leftHeld || locked)
+        drawButton(canvas, middleRect, labels.middle, middleHeld)
+        drawButton(canvas, rightRect, labels.right, rightHeld)
     }
 
     private fun drawChevron(canvas: Canvas, cx: Float, cy: Float, up: Boolean) {
@@ -261,38 +249,6 @@ class MousePadView(
         canvas.drawText(label, r.centerX(), r.centerY() + 4f * d, text)
     }
 
-    private val body = RectF()
-    private val region = RectF()
-
-    /** A small mouse with the pressed part filled: [part] 0 = left button, 1 = wheel, 2 = right button. */
-    private fun drawMouseButton(canvas: Canvas, r: RectF, part: Int, held: Boolean) {
-        paint.color = if (held) colors.accent else colors.pad
-        canvas.drawRoundRect(r, 14f * d, 14f * d, paint)
-        val fg = if (held) colors.onAccent else colors.text
-        val bw = 15f * d
-        val bh = 22f * d
-        body.set(r.centerX() - bw / 2f, r.centerY() - bh / 2f, r.centerX() + bw / 2f, r.centerY() + bh / 2f)
-        val split = body.top + bh * 0.42f
-        paint.color = fg
-        canvas.save()
-        when (part) {
-            0 -> region.set(body.left, body.top, body.centerX(), split)
-            2 -> region.set(body.centerX(), body.top, body.right, split)
-            else -> region.set(body.centerX() - 1.8f * d, body.top + 2f * d, body.centerX() + 1.8f * d, split - 2f * d)
-        }
-        if (part == 1) canvas.drawRoundRect(region, 2f * d, 2f * d, paint)
-        else {
-            canvas.clipRect(region)
-            canvas.drawRoundRect(body, bw / 2f, bw / 2f, paint)
-        }
-        canvas.restore()
-        stroke.color = fg
-        stroke.strokeWidth = 1.6f * d
-        canvas.drawRoundRect(body, bw / 2f, bw / 2f, stroke)
-        canvas.drawLine(body.left, split, body.right, split, stroke)
-        canvas.drawLine(body.centerX(), body.top, body.centerX(), split, stroke)
-    }
-
     private fun drawButton(canvas: Canvas, r: RectF, label: String, held: Boolean) {
         paint.color = if (held) colors.accent else colors.pad
         canvas.drawRoundRect(r, 14f * d, 14f * d, paint)
@@ -311,8 +267,6 @@ class MousePadView(
         forwardRect.contains(x, y) -> Zone.FORWARD
         hStripRect.contains(x, y) -> Zone.HSTRIP
         header.contains(x, y) -> Zone.HEADER
-        ctrlRect.contains(x, y) -> Zone.CTRL
-        shiftRect.contains(x, y) -> Zone.SHIFT
         leftRect.contains(x, y) -> Zone.LEFT
         middleRect.contains(x, y) -> Zone.MIDDLE
         rightRect.contains(x, y) -> Zone.RIGHT
@@ -327,21 +281,7 @@ class MousePadView(
     }
 
     private fun emit(commands: List<MouseCommand>) {
-        if (commands.isEmpty()) return
-        listener.onCommands(commands)
-        if (commands.any { it is MouseCommand.Up }) clearModifiers()
-    }
-
-    private fun publishModifiers() {
-        listener.onModifiers((if (ctrlOn) 0x1000 or 0x2000 else 0) or (if (shiftOn) 0x1 or 0x40 else 0))
-        invalidate()
-    }
-
-    /** Ctrl and Shift on the pad are used up by the next click. */
-    private fun clearModifiers() {
-        if (!ctrlOn && !shiftOn) return
-        ctrlOn = false; shiftOn = false
-        publishModifiers()
+        if (commands.isNotEmpty()) listener.onCommands(commands)
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -388,8 +328,6 @@ class MousePadView(
                 invalidate()
             }
             Zone.KEYS -> { keysHeld = true; invalidate() }
-            Zone.CTRL -> { ctrlOn = !ctrlOn; publishModifiers() }
-            Zone.SHIFT -> { shiftOn = !shiftOn; publishModifiers() }
         }
     }
 
@@ -442,10 +380,10 @@ class MousePadView(
             Zone.HSTRIP -> hStripId = -1
             Zone.BACK -> { backHeld = false; listener.onButton(MouseButton.BACK, false); invalidate() }
             Zone.FORWARD -> { forwardHeld = false; listener.onButton(MouseButton.FORWARD, false); invalidate() }
-            Zone.LEFT -> { leftHeld = false; if (!locked) listener.onButton(MouseButton.LEFT, false); clearModifiers(); invalidate() }
-            Zone.MIDDLE -> { middleHeld = false; listener.onButton(MouseButton.MIDDLE, false); clearModifiers(); invalidate() }
-            Zone.RIGHT -> { rightHeld = false; listener.onButton(MouseButton.RIGHT, false); clearModifiers(); invalidate() }
-            Zone.LOCK, Zone.CTRL, Zone.SHIFT -> Unit
+            Zone.LEFT -> { leftHeld = false; if (!locked) listener.onButton(MouseButton.LEFT, false); invalidate() }
+            Zone.MIDDLE -> { middleHeld = false; listener.onButton(MouseButton.MIDDLE, false); invalidate() }
+            Zone.RIGHT -> { rightHeld = false; listener.onButton(MouseButton.RIGHT, false); invalidate() }
+            Zone.LOCK -> Unit
             Zone.KEYS -> { keysHeld = false; invalidate(); if (keysRect.contains(e.getX(index), e.getY(index))) listener.onKeyboard() }
         }
     }
@@ -460,7 +398,6 @@ class MousePadView(
         if (forwardHeld) listener.onButton(MouseButton.FORWARD, false)
         backHeld = false; forwardHeld = false; hStripId = -1
         locked = false; keysHeld = false; middleHeld = false
-        if (ctrlOn || shiftOn) { ctrlOn = false; shiftOn = false; listener.onModifiers(0) }
         leftHeld = false; rightHeld = false; closeHeld = false
         headerId = -1; stripId = -1
         zones.clear(); padIds.clear()

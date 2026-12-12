@@ -129,7 +129,6 @@ class MouseController(
     fun hide() {
         padParams?.let { savePos(it.x, it.y) }
         pad?.release()
-        injector.padMeta = 0
         injector.releaseAll(x, y)
         pad?.let { runCatching { wm.removeViewImmediate(it) } }
         cursor?.let { runCatching { wm.removeViewImmediate(it) } }
@@ -169,8 +168,6 @@ class MouseController(
     }
 
     override fun onKeyboard() = toggleKeyboard()
-
-    override fun onModifiers(meta: Int) { injector.padMeta = meta }
 
     override fun onButton(button: MouseButton, down: Boolean) = if (down) press(button) else release(button)
 
