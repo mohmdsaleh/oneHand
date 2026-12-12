@@ -45,6 +45,8 @@ data class NotificationPrefs(
     val panelWidth: NotifPanelWidth = NotifPanelWidth.NORMAL,
     /** The notification's own buttons (Reply, Mark as read …). */
     val showActions: Boolean = true,
+    /** The list stays open when you tap outside it, until you close it with its X (it opens as a floating window). */
+    val keepOpen: Boolean = false,
 ) {
     fun sanitized() = copy(
         fontScalePercent = fontScalePercent.coerceIn(80, 150),

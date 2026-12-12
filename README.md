@@ -403,3 +403,12 @@ Honest limits: none of this has been run on a device or on DeX; injected keys fo
 
 - Keyboard: the `◐ 100%` button is now in the keyboard's top bar (always visible); each tap steps 100 → 80 → 60 → 40 %. The level is remembered per screen.
 - Mouse pad: a `◐` button next to Keys does the same, and a `◢` grip in the bottom-right corner resizes the pad by dragging. Size, position and transparency are remembered per screen (minimum 200×150 dp).
+
+## Notifications round 4 and tighter spacing
+
+- Codes, links and numbers found in a notification are behind one small button (next to copy/share) that opens a box with the copy buttons.
+- Setting "Keep open until closed": the list opens as a floating window that tapping outside does not close.
+- Titles are now first, bold, up to two lines; the app and time sit under them.
+- The app filter has an "All apps" chip (selected when nothing is filtered).
+- With one app on screen, the buttons all its notifications share (for example Mark as read) appear at the top and act on every one of them.
+- Compact pill buttons in the panel, and smaller paddings and margins across the app (lists, cards, headers, rows).

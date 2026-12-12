@@ -96,8 +96,8 @@ fun ScreenList(modifier: Modifier = Modifier, content: LazyListScope.() -> Unit)
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth(),
-            contentPadding = PaddingValues(start = if (LocalCompactUi.current) 12.dp else 16.dp, end = if (LocalCompactUi.current) 12.dp else 16.dp, top = 4.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(if (LocalCompactUi.current) 2.dp else 3.dp),
+            contentPadding = PaddingValues(start = if (LocalCompactUi.current) 8.dp else 12.dp, end = if (LocalCompactUi.current) 8.dp else 12.dp, top = 2.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(if (LocalCompactUi.current) 1.dp else 2.dp),
             content = content,
         )
     }
@@ -105,9 +105,9 @@ fun ScreenList(modifier: Modifier = Modifier, content: LazyListScope.() -> Unit)
 
 @Composable
 fun ScreenHeader(title: String, subtitle: String, onBack: (() -> Unit)? = null) {
-    Column(Modifier.fillMaxWidth().padding(top = if (LocalCompactUi.current) 8.dp else 16.dp, bottom = if (LocalCompactUi.current) 8.dp else 16.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = if (LocalCompactUi.current) 4.dp else 8.dp, bottom = if (LocalCompactUi.current) 4.dp else 10.dp)) {
         if (onBack != null) {
-            IconButton(onClick = onBack, modifier = Modifier.padding(bottom = 4.dp)) {
+            IconButton(onClick = onBack, modifier = Modifier.padding(bottom = 0.dp)) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back))
             }
         }
@@ -117,7 +117,7 @@ fun ScreenHeader(title: String, subtitle: String, onBack: (() -> Unit)? = null) 
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.semantics { heading() },
         )
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(2.dp))
         Text(subtitle, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -125,7 +125,7 @@ fun ScreenHeader(title: String, subtitle: String, onBack: (() -> Unit)? = null) 
 @Composable
 fun SectionHeader(text: String, trailing: String? = null) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = if (LocalCompactUi.current) 12.dp else 20.dp, bottom = if (LocalCompactUi.current) 4.dp else 8.dp),
+        Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = if (LocalCompactUi.current) 8.dp else 12.dp, bottom = if (LocalCompactUi.current) 2.dp else 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -154,12 +154,12 @@ fun GroupCard(
         modifier = modifier.fillMaxWidth().clip(pos.shape()).let { if (onClick != null) it.clickable(onClick = onClick) else it },
     ) {
         val compact = LocalCompactUi.current
-        Column(Modifier.padding(horizontal = if (compact) 14.dp else 18.dp, vertical = if (compact) 8.dp else 14.dp), content = content)
+        Column(Modifier.padding(horizontal = if (compact) 10.dp else 14.dp, vertical = if (compact) 5.dp else 9.dp), content = content)
     }
 }
 
 @Composable
-fun IconCircle(icon: ImageVector, modifier: Modifier = Modifier, container: Color = MaterialTheme.colorScheme.secondaryContainer, tint: Color = MaterialTheme.colorScheme.onSecondaryContainer, size: Dp = if (LocalCompactUi.current) 32.dp else 40.dp) {
+fun IconCircle(icon: ImageVector, modifier: Modifier = Modifier, container: Color = MaterialTheme.colorScheme.secondaryContainer, tint: Color = MaterialTheme.colorScheme.onSecondaryContainer, size: Dp = if (LocalCompactUi.current) 28.dp else 34.dp) {
     Box(modifier.size(size).clip(CircleShape).background(container), contentAlignment = Alignment.Center) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(size * 0.55f))
     }
@@ -209,10 +209,10 @@ fun SettingRow(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     GroupCard(pos, onClick = if (enabled) onClick else null) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = if (LocalCompactUi.current) 34.dp else 44.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = if (LocalCompactUi.current) 30.dp else 38.dp)) {
             when {
-                leading != null -> { leading(); Spacer(Modifier.width(14.dp)) }
-                icon != null -> { IconCircle(icon); Spacer(Modifier.width(14.dp)) }
+                leading != null -> { leading(); Spacer(Modifier.width(10.dp)) }
+                icon != null -> { IconCircle(icon); Spacer(Modifier.width(10.dp)) }
             }
             Column(Modifier.weight(1f)) {
                 Text(
@@ -229,7 +229,7 @@ fun SettingRow(
                 }
             }
             if (trailing != null) {
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(8.dp))
                 trailing()
             }
         }
@@ -265,17 +265,17 @@ fun SwitchRow(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .heightIn(min = if (LocalCompactUi.current) 34.dp else 44.dp)
+                .heightIn(min = if (LocalCompactUi.current) 30.dp else 38.dp)
                 .selectable(selected = checked, enabled = enabled, role = Role.Switch, onClick = { onCheckedChange(!checked) }),
         ) {
-            if (icon != null) { IconCircle(icon); Spacer(Modifier.width(14.dp)) }
+            if (icon != null) { IconCircle(icon); Spacer(Modifier.width(10.dp)) }
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleMedium)
                 if (!subtitle.isNullOrEmpty()) {
                     Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(8.dp))
             AppSwitch(checked = checked, onCheckedChange = null, enabled = enabled)
         }
     }
@@ -348,7 +348,7 @@ fun SegmentedPills(options: List<String>, selectedIndex: Int, onSelect: (Int) ->
                     .clip(CircleShape)
                     .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
                     .selectable(selected = selected, role = Role.RadioButton, onClick = { onSelect(i) })
-                    .padding(vertical = 10.dp, horizontal = 8.dp),
+                    .padding(vertical = 7.dp, horizontal = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -380,11 +380,11 @@ fun ExpandableCard(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = if (LocalCompactUi.current) 34.dp else 44.dp)
+                .heightIn(min = if (LocalCompactUi.current) 30.dp else 38.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .clickable { expanded = !expanded },
         ) {
-            if (icon != null) { IconCircle(icon); Spacer(Modifier.width(14.dp)) }
+            if (icon != null) { IconCircle(icon); Spacer(Modifier.width(10.dp)) }
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleMedium)
                 if (!subtitle.isNullOrEmpty()) {
@@ -394,7 +394,7 @@ fun ExpandableCard(
             Icon(Icons.Rounded.ExpandMore, contentDescription = null, modifier = Modifier.rotate(rotation))
         }
         AnimatedVisibility(expanded) {
-            Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+            Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
         }
     }
 }

@@ -362,4 +362,6 @@
     <string name="snip_note">Only the trigger is replaced; the rest of the field stays as it is. A trigger works when it starts the text or follows a space. Fields that do not allow accessibility editing (some games and custom fields) will not work.</string>
     <string name="settings_search">Search settings</string>
     <string name="settings_search_none">No settings match your search</string>
+    <string name="notif_keep_open">Keep open until closed</string>
+    <string name="notif_keep_open_sub">Tapping outside no longer closes the list; close it with its X. It opens as a floating window.</string>
 </resources>

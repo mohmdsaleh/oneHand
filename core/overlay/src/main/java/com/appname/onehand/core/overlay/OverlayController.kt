@@ -446,7 +446,7 @@ class OverlayController(
 
     fun showModule(id: String) {
         // Floating windows are for panels you want to keep next to your work; Recent apps is a one-shot picker.
-        if (settings.floatingWindows && id != ModuleIds.RECENT_APPS) floating.toggle(id) else showPanel(PanelContent.Module(id))
+        if ((settings.floatingWindows || (id == ModuleIds.NOTIFICATION_LIST && settings.notificationPrefs.keepOpen)) && id != ModuleIds.RECENT_APPS) floating.toggle(id) else showPanel(PanelContent.Module(id))
     }
 
     /** Opens the notes window (if it is not open yet) and asks it for a fresh note. */

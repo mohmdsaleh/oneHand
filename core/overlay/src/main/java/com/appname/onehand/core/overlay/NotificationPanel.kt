@@ -39,8 +39,6 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Send
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -124,7 +122,7 @@ internal fun NotificationsPanel(apps: InstalledApps, onGrant: () -> Unit, onClos
     androidx.compose.runtime.CompositionLocalProvider(
         androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, density.fontScale * scale),
     ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 stringResource(R.string.panel_notifications) + if (total > 0 && tab == 0) "  $total" else "",
@@ -145,7 +143,7 @@ internal fun NotificationsPanel(apps: InstalledApps, onGrant: () -> Unit, onClos
             TextButton(onClick = onGrant) { Text(stringResource(R.string.panel_allow)) }
             return@Column
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             FilterChip(selected = tab == 0, onClick = { tab = 0 }, label = { Text(stringResource(R.string.panel_tab_active)) }, shape = CircleShape)
             if (prefs.historyMinutes > 0) FilterChip(
                 selected = tab == 1, onClick = { tab = 1; selected.clear() },
@@ -165,10 +163,11 @@ internal fun NotificationsPanel(apps: InstalledApps, onGrant: () -> Unit, onClos
                 leadingIcon = { Icon(Icons.Rounded.Search, null) },
                 trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, null) } },
             )
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 FilterChip(selected = conversationsOnly, onClick = { conversationsOnly = !conversationsOnly }, label = { Text(stringResource(R.string.panel_filter_chats)) }, shape = CircleShape)
                 FilterChip(selected = showOngoing, onClick = { showOngoing = !showOngoing }, label = { Text(stringResource(R.string.panel_filter_ongoing)) }, shape = CircleShape)
                 // Apps are icons only: the icon says which app it is, and it leaves room for many.
+                if (appsPresent.size > 1) FilterChip(selected = appFilter.isEmpty(), onClick = { appFilter.clear() }, label = { Text(stringResource(R.string.panel_filter_all_apps)) })
                 if (appsPresent.size > 1) appsPresent.forEach { (pkg, name) ->
                     AppFilterIcon(apps.icon(pkg), name, pkg in appFilter) { if (pkg in appFilter) appFilter.remove(pkg) else appFilter.add(pkg) }
                 }
@@ -184,8 +183,21 @@ internal fun NotificationsPanel(apps: InstalledApps, onGrant: () -> Unit, onClos
                 prefs = prefs,
             )
         } else if (total > 0) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 AssistChip(onClick = { NotificationBridge.dismissKeys(shown.map { it.key }) }, label = { Text(stringResource(R.string.panel_clear_all)) }, shape = CircleShape)
+                // One app on screen: the buttons all of its notifications share (Mark as read …) work on every one of them at once.
+                val oneApp = shown.map { it.pkg }.distinct().size == 1
+                if (oneApp) {
+                    val entries = shown.mapNotNull { byKey[it.key] }
+                    val shared = entries.map { e -> e.actions.filter { !it.isReply }.map { it.title.trim() }.distinctBy { it.lowercase() } }
+                        .let { lists -> lists.firstOrNull().orEmpty().filter { t -> lists.all { l -> l.any { it.equals(t, ignoreCase = true) } } } }
+                    shared.forEach { title ->
+                        AssistChip(
+                            onClick = { NotificationBridge.runAction(context, entries.map { it.info.key }, title.lowercase()) },
+                            label = { Text("$title (${entries.size})", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        )
+                    }
+                }
                 Text(stringResource(R.string.panel_select_hint), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterVertically))
             }
         }
@@ -193,7 +205,7 @@ internal fun NotificationsPanel(apps: InstalledApps, onGrant: () -> Unit, onClos
         if (groups.all { it.items.isEmpty() }) {
             Text(stringResource(R.string.panel_no_notifications), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(vertical = 12.dp))
         } else {
-            LazyColumn(Modifier.heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(Modifier.heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 groups.forEach { g ->
                     val folded = prefs.groupByApp && (collapsedApps[g.pkg] ?: prefs.foldGroupsByDefault)
                     if (prefs.groupByApp) item(key = "h_" + g.pkg) {
@@ -241,20 +253,20 @@ private fun SelectionBar(
             .groupBy { it.first }.map { (k, v) -> Triple(k, v.first().second, v.size) }.sortedByDescending { it.third }
     }
     Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
-        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.padding(7.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.panel_selected, selected.size), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                 if (selected.size < visibleCount) TextButton(onClick = onSelectAll) { Text(stringResource(R.string.panel_select_all)) }
                 IconButton(onClick = onClear) { Icon(Icons.Rounded.Close, stringResource(R.string.panel_clear_selection)) }
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 AssistChip(onClick = { copyText(context, NotificationShare.bulkText(infos)) }, label = { Text(stringResource(R.string.panel_copy)) },
-                    leadingIcon = { Icon(Icons.Rounded.ContentCopy, null, Modifier.size(18.dp)) }, shape = CircleShape)
+                    leadingIcon = { Icon(Icons.Rounded.ContentCopy, null, Modifier.size(14.dp)) }, shape = CircleShape)
                 AssistChip(onClick = { shareText(context, "", NotificationShare.bulkText(infos), prefs.shareTargetPackage) }, label = { Text(stringResource(R.string.panel_share)) },
-                    leadingIcon = { Icon(Icons.Rounded.Share, null, Modifier.size(18.dp)) }, shape = CircleShape)
+                    leadingIcon = { Icon(Icons.Rounded.Share, null, Modifier.size(14.dp)) }, shape = CircleShape)
                 if (selected.any { it.info.clearable }) AssistChip(
                     onClick = { NotificationBridge.dismissKeys(keys); onClear() }, label = { Text(stringResource(R.string.panel_remove)) },
-                    leadingIcon = { Icon(Icons.Rounded.Close, null, Modifier.size(18.dp)) }, shape = CircleShape,
+                    leadingIcon = { Icon(Icons.Rounded.Close, null, Modifier.size(14.dp)) }, shape = CircleShape,
                 )
                 common.forEach { (k, title, count) ->
                     AssistChip(
@@ -281,12 +293,12 @@ private fun HistoryList(
         return
     }
     AssistChip(onClick = { NotificationBridge.clearHistory() }, label = { Text(stringResource(R.string.panel_history_clear)) }, shape = CircleShape)
-    LazyColumn(Modifier.heightIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(Modifier.heightIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         items(list, key = { it.entry.info.key + it.removedAt }) { r ->
             val n = r.entry.info
             val plain = remember(n) { NotificationShare.plainText(n) }
             Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.Top) {
                         AppIcon(if (prefs.showAppIcons) apps.icon(n.pkg) else null, 36)
                         Spacer(Modifier.width(10.dp))
@@ -300,9 +312,9 @@ private fun HistoryList(
                         }
                         IconButton(onClick = { NotificationBridge.removeFromHistory(n.key) }) { Icon(Icons.Rounded.Close, stringResource(R.string.panel_remove)) }
                     }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        AssistChip(onClick = { copyText(context, plain) }, label = { Text(stringResource(R.string.panel_copy)) }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null, Modifier.size(18.dp)) }, shape = CircleShape)
-                        AssistChip(onClick = { shareText(context, n.appName, plain, prefs.shareTargetPackage) }, label = { Text(stringResource(R.string.panel_share)) }, leadingIcon = { Icon(Icons.Rounded.Share, null, Modifier.size(18.dp)) }, shape = CircleShape)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        AssistChip(onClick = { copyText(context, plain) }, label = { Text(stringResource(R.string.panel_copy)) }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null, Modifier.size(14.dp)) }, shape = CircleShape)
+                        AssistChip(onClick = { shareText(context, n.appName, plain, prefs.shareTargetPackage) }, label = { Text(stringResource(R.string.panel_share)) }, leadingIcon = { Icon(Icons.Rounded.Share, null, Modifier.size(14.dp)) }, shape = CircleShape)
                         if (prefs.showExtracted) ExtractedChips(NotificationExtract.extract(n), context)
                     }
                 }
@@ -317,15 +329,15 @@ private fun HistoryList(
 private fun ExtractedChips(x: Extracted, context: android.content.Context) {
     x.codes.forEach { c ->
         AssistChip(onClick = { copyText(context, c) }, label = { Text(stringResource(R.string.panel_copy_code, c)) },
-            leadingIcon = { Icon(Icons.Rounded.Pin, null, Modifier.size(18.dp)) }, shape = CircleShape)
+            leadingIcon = { Icon(Icons.Rounded.Pin, null, Modifier.size(14.dp)) }, shape = CircleShape)
     }
     x.links.forEach { l ->
         AssistChip(onClick = { openLink(context, l) }, label = { Text(l.removePrefix("https://").removePrefix("http://").take(28), maxLines = 1) },
-            leadingIcon = { Icon(Icons.Rounded.Link, null, Modifier.size(18.dp)) }, shape = CircleShape)
+            leadingIcon = { Icon(Icons.Rounded.Link, null, Modifier.size(14.dp)) }, shape = CircleShape)
     }
     x.phones.forEach { ph ->
         AssistChip(onClick = { dial(context, ph) }, label = { Text(ph, maxLines = 1) },
-            leadingIcon = { Icon(Icons.Rounded.Call, null, Modifier.size(18.dp)) }, shape = CircleShape)
+            leadingIcon = { Icon(Icons.Rounded.Call, null, Modifier.size(14.dp)) }, shape = CircleShape)
     }
 }
 
@@ -362,6 +374,8 @@ private fun NotificationCard(
     var replying by remember { mutableStateOf<Int?>(null) }
     var draft by remember { mutableStateOf("") }
     val canExpand = NotificationText.canExpand(n)
+    var showExtras by remember { mutableStateOf(false) }
+    val extracted = remember(n, prefs.showExtracted) { if (prefs.showExtracted) NotificationExtract.extract(n) else Extracted(emptyList(), emptyList(), emptyList()) }
     val plain = remember(n) { com.appname.onehand.core.model.NotificationShare.plainText(n) }
     var reminding by remember { mutableStateOf(false) }
     var customMinutes by remember { mutableStateOf("") }
@@ -407,7 +421,7 @@ private fun NotificationCard(
                 },
             ),
     ) {
-        Column(Modifier.padding(if (compact) 6.dp else 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.padding(if (compact) 4.dp else 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(
                 Modifier.fillMaxWidth().combinedClickable(
                     onClick = { if (selecting) onSelect() else tap() },
@@ -431,14 +445,15 @@ private fun NotificationCard(
                             else -> DateUtils.getRelativeTimeSpanString(n.timeMs, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString()
                         },
                     ).joinToString(" · ")
-                    if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (n.title.isNotBlank()) Text(
-                        n.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
-                        fontSize = MaterialTheme.typography.titleSmall.fontSize * (prefs.titleScalePercent / 100f),
-                        maxLines = if (expanded) 3 else 1, overflow = TextOverflow.Ellipsis,
+                        n.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = MaterialTheme.typography.titleMedium.fontSize * (prefs.titleScalePercent / 100f),
+                        maxLines = if (expanded) 3 else if (compact) 1 else 2, overflow = TextOverflow.Ellipsis,
                     )
+                    if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 // Small icon buttons next to expand and close: no words, no wasted height.
+                if (!extracted.isEmpty && !selecting && !compact) MiniIcon(Icons.Rounded.Pin, stringResource(R.string.panel_options), active = showExtras) { showExtras = !showExtras }
                 if (toolsOn) {
                     if (prefs.showCopy) MiniIcon(Icons.Rounded.ContentCopy, stringResource(R.string.panel_copy)) { copyText(context, plain) }
                     if (prefs.showShare) MiniIcon(Icons.Rounded.Share, stringResource(R.string.panel_share)) { shareText(context, n.appName, plain, prefs.shareTargetPackage) }
@@ -453,7 +468,7 @@ private fun NotificationCard(
                 onLongClick = onSelect,
             )) { Body(entry, expanded, if (compact) 1 else prefs.collapsedLines) }
             if (prefs.showActions && entry.actions.isNotEmpty() && !compact && !selecting) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     entry.actions.forEachIndexed { i, a ->
                         AssistChip(
                             onClick = {
@@ -466,13 +481,15 @@ private fun NotificationCard(
                     }
                 }
             }
-            val extracted = remember(n, prefs.showExtracted) { if (prefs.showExtracted) NotificationExtract.extract(n) else Extracted(emptyList(), emptyList(), emptyList()) }
-            if (!compact && !selecting && !extracted.isEmpty) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { ExtractedChips(extracted, context) }
+            // Codes, links and numbers found in the text sit behind one small button instead of a long row of buttons.
+            if (showExtras && !compact && !selecting && !extracted.isEmpty) {
+                Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.fillMaxWidth()) {
+                    FlowRow(Modifier.padding(5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { ExtractedChips(extracted, context) }
+                }
             }
             if (reminding) {
                 Text(stringResource(R.string.panel_remind_in), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     prefs.remindPresets.forEach { m ->
                         FilterChip(selected = false, onClick = { remind(m); reminding = false }, label = { Text(minutesLabel(m)) }, shape = CircleShape)
                     }
@@ -510,7 +527,7 @@ private fun NotificationCard(
 private fun Body(entry: NotifEntry, expanded: Boolean, collapsedLines: Int) {
     val n = entry.info
     if (n.messages.size > 1 && expanded) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth().padding(top = 2.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.fillMaxWidth().padding(top = 2.dp)) {
             NotificationText.conversation(n).forEach { m ->
                 Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)) {
@@ -622,3 +639,36 @@ private fun AppFilterIcon(icon: ImageBitmap?, name: String, selected: Boolean, o
         else Text(name.take(1), style = MaterialTheme.typography.labelLarge)
     }
 }
+
+/** A small pill button with little padding, used instead of the roomy Material chips. */
+@Composable
+private fun CompactChip(label: @Composable () -> Unit, onClick: () -> Unit, selected: Boolean = false, leadingIcon: (@Composable () -> Unit)? = null) {
+    val c = MaterialTheme.colorScheme
+    Row(
+        Modifier.height(26.dp).clip(CircleShape)
+            .background(if (selected) c.secondaryContainer else Color.Transparent)
+            .border(1.dp, if (selected) c.secondaryContainer else c.outlineVariant, CircleShape)
+            .clickable(onClick = onClick).padding(horizontal = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.material3.LocalContentColor provides (if (selected) c.onSecondaryContainer else c.onSurface),
+            androidx.compose.material3.LocalTextStyle provides MaterialTheme.typography.labelMedium,
+        ) {
+            if (leadingIcon != null) { leadingIcon(); Spacer(Modifier.width(4.dp)) }
+            label()
+        }
+    }
+}
+
+@Composable
+private fun AssistChip(
+    onClick: () -> Unit, label: @Composable () -> Unit, modifier: Modifier = Modifier,
+    leadingIcon: (@Composable () -> Unit)? = null, shape: androidx.compose.ui.graphics.Shape = CircleShape,
+) = CompactChip(label, onClick, false, leadingIcon)
+
+@Composable
+private fun FilterChip(
+    selected: Boolean, onClick: () -> Unit, label: @Composable () -> Unit, modifier: Modifier = Modifier,
+    shape: androidx.compose.ui.graphics.Shape = CircleShape,
+) = CompactChip(label, onClick, selected)

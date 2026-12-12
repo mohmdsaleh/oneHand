@@ -170,7 +170,8 @@ fun NotificationSettingsScreen(onBack: () -> Unit, onExcluded: () -> Unit, onSha
             }
         }
         item { SwitchRow(stringResource(R.string.notif_swipe), stringResource(R.string.notif_swipe_sub), p.swipeToDismiss, { v -> edit { it.copy(swipeToDismiss = v) } }, pos = GroupPos.MIDDLE) }
-        item { SwitchRow(stringResource(R.string.notif_show_actions), stringResource(R.string.notif_show_actions_sub), p.showActions, { v -> edit { it.copy(showActions = v) } }, pos = GroupPos.LAST) }
+        item { SwitchRow(stringResource(R.string.notif_show_actions), stringResource(R.string.notif_show_actions_sub), p.showActions, { v -> edit { it.copy(showActions = v) } }, pos = GroupPos.MIDDLE) }
+        item { SwitchRow(stringResource(R.string.notif_keep_open), stringResource(R.string.notif_keep_open_sub), p.keepOpen, { v -> edit { it.copy(keepOpen = v) } }, pos = GroupPos.LAST) }
 
         item { SectionHeader(stringResource(R.string.notif_behavior)) }
         item { SwitchRow(stringResource(R.string.notif_group), stringResource(R.string.notif_group_sub), p.groupByApp, { v -> edit { it.copy(groupByApp = v) } }, pos = GroupPos.FIRST) }
