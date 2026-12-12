@@ -48,3 +48,11 @@ interface PieLayout {
 
     fun translated(dx: Float, dy: Float): PieLayout
 }
+
+/** Extensions are owned by a slice (0, 1, 2 …) or by an outer-ring button (100 + its index). */
+object ExtOwner {
+    const val RING_BASE = 100
+    fun ring(buttonIndex: Int) = RING_BASE + buttonIndex
+    fun isRing(owner: Int) = owner >= RING_BASE
+    fun buttonIndex(owner: Int) = owner - RING_BASE
+}

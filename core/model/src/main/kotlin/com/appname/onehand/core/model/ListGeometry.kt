@@ -136,7 +136,7 @@ data class ListGeometry(
     private fun extColumn(owner: Int, count: Int): RectF {
         val h = extItemHeight(count)
         val colH = count * h + (count - 1) * gap
-        var t = rowRect(owner).centerY - colH / 2f
+        var t = (if (ExtOwner.isRing(owner)) buttonRect(ExtOwner.buttonIndex(owner)) else rowRect(owner)).centerY - colH / 2f
         if (screenHeight > 0f) {
             val margin = gap * 2f
             t = t.coerceIn(margin, max(margin, screenHeight - margin - colH))

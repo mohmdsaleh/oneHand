@@ -17,6 +17,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Info
@@ -132,10 +134,27 @@ fun SettingsScreen(
         if (uri != null) viewModel.import(uri)
     }
 
+    var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    val words = query.trim().lowercase().split(' ').filter { it.isNotEmpty() }
     ScreenList {
+        // Search: each group of rows starts with mark(keywords); the rows are shown only when the keywords match the search.
+        var visible = true
+        var shown = 0
+        fun mark(keywords: String) { val k = keywords.lowercase(); visible = words.all { k.contains(it) } }
+        fun row(content: @Composable androidx.compose.foundation.lazy.LazyItemScope.() -> Unit) { if (visible) { shown++; item(content = content) } }
         item { ScreenHeader(stringResource(R.string.settings_title), stringResource(R.string.settings_subtitle)) }
-
         item {
+            androidx.compose.material3.OutlinedTextField(
+                value = query, onValueChange = { query = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text(stringResource(R.string.settings_search)) },
+                leadingIcon = { androidx.compose.material3.Icon(Icons.Rounded.Search, null) },
+                trailingIcon = { if (query.isNotEmpty()) androidx.compose.material3.IconButton(onClick = { query = "" }) { androidx.compose.material3.Icon(Icons.Rounded.Close, null) } },
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+            )
+        }
+
+        mark("reliability battery background keep alive restart موثوقية بطارية خلفية")
+        row {
             SettingRow(
                 title = stringResource(R.string.reliability),
                 subtitle = stringResource(R.string.reliability_sub),
@@ -144,7 +163,8 @@ fun SettingsScreen(
                 trailing = { ChevronIcon() },
             )
         }
-        item {
+        mark("notification notifications panel إشعارات")
+        row {
             SettingRow(
                 title = stringResource(R.string.notif_title),
                 subtitle = stringResource(R.string.notif_row_sub),
@@ -154,8 +174,9 @@ fun SettingsScreen(
                 trailing = { ChevronIcon() },
             )
         }
-        item { Spacer(Modifier.height(8.dp)) }
-        item {
+        mark("diagnostics logs report تشخيص سجل")
+        row { Spacer(Modifier.height(8.dp)) }
+        row {
             SettingRow(
                 title = stringResource(R.string.diag_title),
                 subtitle = stringResource(R.string.diag_row_sub),
@@ -165,8 +186,10 @@ fun SettingsScreen(
                 trailing = { ChevronIcon() },
             )
         }
-        item { Spacer(Modifier.height(8.dp)) }
-        item {
+        mark("games fullscreen lock landscape pause excluded apps ألعاب ملء الشاشة إيقاف تطبيقات مستثناة")
+        row { Spacer(Modifier.height(8.dp)) }
+        mark("backup export import restore reset about tutorial نسخ احتياطي استيراد تصدير إعادة ضبط حول")
+        row {
             ExpandableCard(
                 title = stringResource(R.string.where_works, appName),
                 subtitle = stringResource(R.string.where_works_sub),
@@ -187,8 +210,9 @@ fun SettingsScreen(
                 }
             }
         }
-        item { Spacer(Modifier.height(8.dp)) }
-        item {
+        mark("shortcut home screen launcher اختصار الشاشة الرئيسية")
+        row { Spacer(Modifier.height(8.dp)) }
+        row {
             SettingRow(
                 title = stringResource(R.string.shortcut_title),
                 subtitle = stringResource(R.string.shortcut_sub),
@@ -197,8 +221,9 @@ fun SettingsScreen(
                 trailing = { TonalPill(stringResource(R.string.shortcut_add), onClick = { pinShowPieShortcut(context) }) },
             )
         }
-        item { Spacer(Modifier.height(8.dp)) }
-        item {
+        mark("tile quick settings add بلاطة الإعدادات السريعة")
+        row { Spacer(Modifier.height(8.dp)) }
+        row {
             GroupCard(GroupPos.SINGLE) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
@@ -212,8 +237,9 @@ fun SettingsScreen(
             }
         }
 
-        item { SectionHeader(stringResource(R.string.section_display)) }
-        item {
+        mark("display spacing density text size font compact tablet عرض كثافة حجم الخط مضغوط")
+        row { SectionHeader(stringResource(R.string.section_display)) }
+        row {
             GroupCard(GroupPos.FIRST) {
                 Text(stringResource(R.string.ui_spacing), style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.ui_spacing_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -225,7 +251,7 @@ fun SettingsScreen(
                 )
             }
         }
-        item {
+        row {
             SliderRow(
                 title = stringResource(R.string.ui_text_size), valueLabel = "${settings.uiTextScalePercent}%",
                 value = settings.uiTextScalePercent.toFloat(),
@@ -234,8 +260,9 @@ fun SettingsScreen(
             )
         }
 
-        item { SectionHeader(stringResource(R.string.section_app_theme)) }
-        item {
+        mark("theme color colour palette dark light mode material مظهر ألوان داكن فاتح")
+        row { SectionHeader(stringResource(R.string.section_app_theme)) }
+        row {
             GroupCard(GroupPos.FIRST) {
                 Text(stringResource(R.string.mode), style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(10.dp))
@@ -262,7 +289,7 @@ fun SettingsScreen(
                 }
             }
         }
-        item {
+        row {
             val supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
             SwitchRow(
                 title = stringResource(R.string.dynamic),
@@ -273,7 +300,7 @@ fun SettingsScreen(
                 enabled = supported,
             )
         }
-        item {
+        row {
             GroupCard(GroupPos.LAST) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.app_theme), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
@@ -301,8 +328,9 @@ fun SettingsScreen(
             }
         }
 
-        item { SectionHeader(stringResource(R.string.section_sizes)) }
-        item {
+        mark("size sizes scale حجم أحجام")
+        row { SectionHeader(stringResource(R.string.section_sizes)) }
+        row {
             GroupCard(GroupPos.SINGLE) {
                 Text(stringResource(R.string.size_unit), style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(10.dp))
@@ -324,8 +352,9 @@ fun SettingsScreen(
             }
         }
 
-        item { SectionHeader(stringResource(R.string.section_feel)) }
-        item {
+        mark("feel haptic vibration sound hold delay speed اهتزاز صوت تأخير")
+        row { SectionHeader(stringResource(R.string.section_feel)) }
+        row {
             SwitchRow(
                 title = stringResource(R.string.haptics),
                 subtitle = stringResource(R.string.haptics_sub),
@@ -334,7 +363,7 @@ fun SettingsScreen(
                 pos = GroupPos.FIRST,
             )
         }
-        item {
+        row {
             GroupCard(GroupPos.MIDDLE) {
                 Text(stringResource(R.string.strength), style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(10.dp))
@@ -349,7 +378,7 @@ fun SettingsScreen(
                 )
             }
         }
-        item {
+        row {
             SwitchRow(
                 title = stringResource(R.string.flick),
                 subtitle = stringResource(R.string.flick_sub),
@@ -358,7 +387,7 @@ fun SettingsScreen(
                 pos = GroupPos.MIDDLE,
             )
         }
-        item {
+        row {
             SliderRow(
                 title = stringResource(R.string.hold_delay),
                 valueLabel = stringResource(R.string.ms, settings.holdDelayMs),
@@ -370,8 +399,9 @@ fun SettingsScreen(
             )
         }
 
-        item { SectionHeader(stringResource(R.string.section_screens)) }
-        item {
+        mark("screens displays external dex floating windows نوافذ عائمة شاشات خارجية")
+        row { SectionHeader(stringResource(R.string.section_screens)) }
+        row {
             val st by viewModel.status.collectAsStateWithLifecycle()
             GroupCard(GroupPos.SINGLE) {
                 Text(stringResource(R.string.panels_on), style = MaterialTheme.typography.titleMedium)
@@ -388,15 +418,16 @@ fun SettingsScreen(
                 )
             }
         }
-        item {
+        mark("mouse pad touchpad keyboard cursor opacity transparency scroll gestures input snippets text shortcuts profiles ماوس لوحة لمس كيبورد لوحة مفاتيح شفافية مؤشر اختصارات نصية")
+        row {
             SwitchRow(
                 title = stringResource(R.string.floating_windows), subtitle = stringResource(R.string.floating_windows_sub),
                 checked = settings.floatingWindows, onCheckedChange = { v -> viewModel.edit { it.copy(floatingWindows = v) } },
                 pos = GroupPos.SINGLE,
             )
         }
-        item { SectionHeader(stringResource(R.string.section_mouse)) }
-        item {
+        row { SectionHeader(stringResource(R.string.section_mouse)) }
+        row {
             SliderRow(
                 title = stringResource(R.string.mouse_speed),
                 valueLabel = "${settings.mouseSpeedPercent}%",
@@ -406,7 +437,7 @@ fun SettingsScreen(
                 pos = GroupPos.FIRST,
             )
         }
-        item {
+        row {
             SliderRow(
                 title = stringResource(R.string.mouse_scroll_speed),
                 valueLabel = "${settings.mouseScrollPercent}%",
@@ -416,7 +447,7 @@ fun SettingsScreen(
                 pos = GroupPos.MIDDLE,
             )
         }
-        item {
+        row {
             SwitchRow(
                 title = stringResource(R.string.mouse_natural),
                 subtitle = stringResource(R.string.mouse_natural_sub),
@@ -425,14 +456,14 @@ fun SettingsScreen(
                 pos = GroupPos.MIDDLE,
             )
         }
-        item {
+        row {
             GroupCard(GroupPos.MIDDLE) {
                 SizeSlider(stringResource(R.string.mouse_pad_width), settings.mousePadWidthDp, settings.sizeUnit, 200..420, { v -> viewModel.edit { it.copy(mousePadWidthDp = v) } })
                 SizeSlider(stringResource(R.string.mouse_pad_height), settings.mousePadHeightDp, settings.sizeUnit, 120..300, { v -> viewModel.edit { it.copy(mousePadHeightDp = v) } })
                 SizeSlider(stringResource(R.string.mouse_cursor_size), settings.mouseCursorSizeDp, settings.sizeUnit, 16..48, { v -> viewModel.edit { it.copy(mouseCursorSizeDp = v) } })
             }
         }
-        item {
+        row {
             GroupCard(GroupPos.MIDDLE) {
                 SliderRow(
                     title = stringResource(R.string.keyboard_size), valueLabel = "${settings.keyboardScalePercent}%",
@@ -442,7 +473,7 @@ fun SettingsScreen(
                 )
             }
         }
-        item {
+        row {
             SettingRow(
                 title = stringResource(R.string.keyboard_try),
                 subtitle = stringResource(R.string.keyboard_try_sub),
@@ -450,7 +481,7 @@ fun SettingsScreen(
                 trailing = { TonalPill(stringResource(R.string.mouse_open), onClick = { com.appname.onehand.core.data.ServiceStatus.send(com.appname.onehand.core.data.ServiceStatus.Command.TOGGLE_KEYBOARD) }) },
             )
         }
-        item {
+        row {
             SettingRow(
                 title = stringResource(R.string.mouse_try),
                 subtitle = stringResource(R.string.mouse_try_sub),
@@ -458,13 +489,13 @@ fun SettingsScreen(
                 trailing = { TonalPill(stringResource(R.string.mouse_open), onClick = { com.appname.onehand.core.data.ServiceStatus.send(com.appname.onehand.core.data.ServiceStatus.Command.TOGGLE_MOUSE_PAD) }) },
             )
         }
-        item {
+        row {
             SettingRow(
                 title = stringResource(R.string.input_title), subtitle = stringResource(R.string.input_entry_sub),
                 icon = Icons.Rounded.Tune, pos = GroupPos.SINGLE, onClick = onInput, trailing = { ChevronIcon() },
             )
         }
-        item {
+        row {
             Text(
                 stringResource(R.string.mouse_how),
                 style = MaterialTheme.typography.bodySmall,
@@ -473,8 +504,8 @@ fun SettingsScreen(
             )
         }
 
-        item { SectionHeader(appName) }
-        item {
+        row { SectionHeader(appName) }
+        row {
             ExpandableCard(
                 title = stringResource(R.string.backup),
                 subtitle = stringResource(R.string.backup_sub),
@@ -506,7 +537,7 @@ fun SettingsScreen(
                 Text(stringResource(R.string.auto_backup_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        item {
+        row {
             SettingRow(
                 title = stringResource(R.string.reset_all),
                 subtitle = stringResource(R.string.reset_all_sub),
@@ -515,7 +546,7 @@ fun SettingsScreen(
                 onClick = { confirmReset = true },
             )
         }
-        item {
+        row {
             SettingRow(
                 title = stringResource(R.string.tutorial_row),
                 subtitle = stringResource(R.string.tutorial_row_sub),
@@ -525,7 +556,7 @@ fun SettingsScreen(
                 trailing = { ChevronIcon() },
             )
         }
-        item {
+        row {
             SettingRow(
                 title = stringResource(R.string.about_row, appName, versionName(context)),
                 subtitle = stringResource(R.string.about_row_sub),
@@ -535,7 +566,11 @@ fun SettingsScreen(
                 trailing = { ChevronIcon() },
             )
         }
-        item { Spacer(Modifier.padding(bottom = 16.dp)) }
+        visible = true
+        if (words.isNotEmpty() && shown == 0) item {
+            Text(stringResource(R.string.settings_search_none), modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        row { Spacer(Modifier.padding(bottom = 16.dp)) }
     }
 
     if (pickCustom) {

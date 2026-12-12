@@ -360,4 +360,6 @@
     <string name="snip_save">Save</string>
     <string name="snip_cancel">Cancel</string>
     <string name="snip_note">Only the trigger is replaced; the rest of the field stays as it is. A trigger works when it starts the text or follows a space. Fields that do not allow accessibility editing (some games and custom fields) will not work.</string>
+    <string name="settings_search">Search settings</string>
+    <string name="settings_search_none">No settings match your search</string>
 </resources>

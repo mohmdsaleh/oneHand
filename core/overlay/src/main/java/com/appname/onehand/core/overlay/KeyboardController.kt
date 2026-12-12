@@ -87,12 +87,17 @@ class KeyboardController(
     /** Remembered size (percent) for this screen, and where to store it. */
     private val savedScale: () -> Int? = { null },
     private val saveScale: (Int) -> Unit = {},
+    /** Remembered transparency (percent) of the keyboard on this screen. */
+    private val savedOpacity: () -> Int? = { null },
+    private val saveOpacity: (Int) -> Unit = {},
     /** Backspace, Enter, arrows through accessibility; used when real key events are not available. */
     private val edit: (com.appname.onehand.core.model.TextEdit) -> Boolean = { false },
     /** Pastes the last copied item. */
     private val pasteLast: () -> Boolean = { false },
     /** Shown above the keys when typing has to go through accessibility. */
     private val noShizukuNotice: () -> String = { "" },
+    /** Shift became armed or was let go: the service uses it to select text between two taps. */
+    private val onShiftArmed: (Boolean) -> Unit = {},
 ) {
     private val engine = KeyboardEngine()
     private var view: TrackingComposeView? = null
@@ -100,6 +105,7 @@ class KeyboardController(
     private val tick = mutableIntStateOf(0)
     private val layout = androidx.compose.runtime.mutableStateOf(KbLayoutId.EN)
     private val scaleState = mutableIntStateOf(100)
+    private val opacityState = mutableIntStateOf(100)
     private val compact = androidx.compose.runtime.mutableStateOf(true)
     private val docked = androidx.compose.runtime.mutableStateOf(false)
     private var undockedX = 0
@@ -118,6 +124,18 @@ class KeyboardController(
         for (c in cmds) runCatching { injector.key(c.keyCode, c.down, c.meta, c.repeat) }
         injector.meta = engine.meta
         tick.intValue++
+        notifyShift()
+    }
+
+    private var shiftReported = false
+    private fun notifyShift() {
+        val armed = engine.state(com.appname.onehand.core.model.Mod.SHIFT) != ModState.OFF
+        if (armed != shiftReported) { shiftReported = armed; onShiftArmed(armed) }
+    }
+
+    /** The service used the armed Shift (it selected text): let it go like after a typed key. */
+    fun consumeShift() {
+        engine.textTyped(); injector.meta = engine.meta; tick.intValue++; notifyShift()
     }
 
     fun show() {
@@ -128,6 +146,7 @@ class KeyboardController(
         val input = s.inputFor(currentPackage())
         resized = false
         scaleState.intValue = (savedScale() ?: input.keyboardScale).coerceIn(50, 170)
+        opacityState.intValue = (savedOpacity() ?: s.keyboardOpacityPercent).coerceIn(30, 100)
         layout.value = input.layout
         compact.value = when (s.keyboardMode) {
             com.appname.onehand.core.model.KbMode.COMPACT -> true
@@ -143,7 +162,7 @@ class KeyboardController(
                     KeyboardUi(
                         engine = engine, tick = tick.intValue, scale = scaleState.intValue / 100f,
                         style = KbStyle(
-                            keyHeightDp = s.keyboardKeyHeightDp, opacity = s.keyboardOpacityPercent / 100f, cornerDp = s.keyboardCornerDp,
+                            keyHeightDp = s.keyboardKeyHeightDp, opacity = opacityState.intValue / 100f, cornerDp = s.keyboardCornerDp,
                             haptics = s.keyboardHaptics, repeatDelayMs = s.keyboardRepeatDelayMs.toLong(),
                             showFn = s.keyboardShowFnRow, showNav = s.keyboardShowNavRow,
                         ),
@@ -155,6 +174,11 @@ class KeyboardController(
                         notice = if (injector.available) null else noShizukuNotice(),
                         onPasteLast = { pasteLast() }, onPasteText = { insertText(it) }, onSpecial = ::onSpecial,
                         onKey = ::onKey,
+                        onOpacity = {
+                            val now = opacityState.intValue
+                            opacityState.intValue = when { now > 85 -> 80; now > 65 -> 60; now > 45 -> 40; else -> 100 }
+                            saveOpacity(opacityState.intValue)
+                        },
                         onFocusable = ::setFocusable,
                         onSendText = { t -> main.postDelayed({ insertText(t) }, 250) },
                         onModDown = ::modifierDown, onModUp = ::modifierUp,
@@ -188,6 +212,11 @@ class KeyboardController(
      * (Shizuku is off) letters, Backspace, Enter and the arrows still work through accessibility.
      */
     private fun onKey(def: KeyDef, down: Boolean, repeat: Int) {
+        if (def.code == com.appname.onehand.core.model.Keys.CAPS_LOCK) {
+            // Caps Lock works without Shizuku: it locks Shift for letters and symbols.
+            if (down && repeat == 0) { engine.toggleLock(com.appname.onehand.core.model.Mod.SHIFT); injector.meta = engine.meta; tick.intValue++; notifyShift() }
+            return
+        }
         val shortcut = engine.meta and (0x1000 or 0x2 or 0x10000) != 0
         val viaText = def.text != null && !shortcut
         val viaAccessibility = !viaText && !shortcut && !injector.available
@@ -206,7 +235,7 @@ class KeyboardController(
             }
         } else {
             // Nothing was pressed for real, so only the one-shot modifiers need using up.
-            engine.textTyped(); injector.meta = engine.meta; tick.intValue++
+            engine.textTyped(); injector.meta = engine.meta; tick.intValue++; notifyShift()
         }
     }
 
@@ -338,7 +367,7 @@ private fun KeyboardUi(
     compact: Boolean, onCompact: () -> Unit, docked: Boolean, onDock: () -> Unit, notice: String?,
     onPasteLast: () -> Boolean, onPasteText: (String) -> Boolean, onSpecial: (com.appname.onehand.core.model.KeySpecial) -> Unit,
     onFocusable: (Boolean) -> Unit, onSendText: (String) -> Unit,
-    onKey: (KeyDef, Boolean, Int) -> Unit, onModDown: (com.appname.onehand.core.model.Mod) -> Unit, onModUp: (com.appname.onehand.core.model.Mod) -> Unit,
+    onKey: (KeyDef, Boolean, Int) -> Unit, onOpacity: () -> Unit, onModDown: (com.appname.onehand.core.model.Mod) -> Unit, onModUp: (com.appname.onehand.core.model.Mod) -> Unit,
     onCombo: (KeyCombo) -> Unit, onDragStart: () -> Unit, onMove: (Float, Float) -> Unit, onClose: () -> Unit,
 ) {
     // The engine is plain Kotlin, so Compose cannot see its changes. Every change bumps [tick]; the states are copied
@@ -348,6 +377,7 @@ private fun KeyboardUi(
     var showFn by remember { mutableStateOf(style.showFn) }
     var showNav by remember { mutableStateOf(style.showNav) }
     var showShortcuts by remember { mutableStateOf(false) }
+    val opacity = style.opacity
     var showClips by remember { mutableStateOf(false) }
     var showText by remember { mutableStateOf(false) }
     var typed by remember { mutableStateOf("") }
@@ -360,7 +390,7 @@ private fun KeyboardUi(
 
     val shape = RoundedCornerShape(style.cornerDp.dp)
     Column(
-        Modifier.graphicsLayer { alpha = style.opacity }.clip(shape).background(c.surfaceContainer).border(1.dp, c.outlineVariant, shape).padding(6.dp),
+        Modifier.graphicsLayer { alpha = opacity }.clip(shape).background(c.surfaceContainer).border(1.dp, c.outlineVariant, shape).padding(6.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         // Top bar: pages, tools, a handle to move the window, close.
@@ -369,6 +399,7 @@ private fun KeyboardUi(
                 Toggle(label, layout == id, fs) { onLayout(id) }
             }
             Toggle("⋯", showTools, fs) { showTools = !showTools }
+            Toggle("◐ ${(opacity * 100).toInt()}%", false, fs) { onOpacity() }
             Box(
                 Modifier.weight(1f).height(28.dp)
                     .pointerInput(docked) {
@@ -473,7 +504,7 @@ private fun KeyRow(
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         keys.forEach { def ->
             if (def.special == com.appname.onehand.core.model.KeySpecial.SPACER) Spacer(Modifier.weight(def.weight).height(h))
-            else Keycap(def, shift, def.mod?.let { mods[it] } ?: ModState.OFF, h, fs, style, Modifier.weight(def.weight), onKey, onModDown, onModUp, onSpecial)
+            else Keycap(def, shift, def.mod?.let { mods[it] } ?: if (def.code == Keys.CAPS_LOCK) mods[com.appname.onehand.core.model.Mod.SHIFT] ?: ModState.OFF else ModState.OFF, h, fs, style, Modifier.weight(def.weight), onKey, onModDown, onModUp, onSpecial)
         }
     }
 }
@@ -490,6 +521,7 @@ private fun Keycap(
     val isLetter = def.mod == null && def.special == null && def.code in Keys.A..(Keys.A + 25)
     val (bg, fg) = when {
         def.mod != null && mod == ModState.LOCKED -> c.tertiary to c.onTertiary
+        def.code == Keys.CAPS_LOCK && mod == ModState.LOCKED -> c.tertiary to c.onTertiary
         def.mod != null && mod == ModState.ONCE -> c.primary to c.onPrimary
         pressed -> c.primary to c.onPrimary
         def.mod != null || def.special != null -> c.secondaryContainer to c.onSecondaryContainer
@@ -550,6 +582,12 @@ private fun Keycap(
             },
         contentAlignment = Alignment.Center,
     ) {
+        // The other character of the key (what Shift types) as a small hint in the corner, so you know what you will get.
+        val alt = if (!shift && def.mod == null && def.special == null && !isLetter) altHint(def) else null
+        if (alt != null) Text(
+            alt, color = fg.copy(alpha = 0.55f), fontSize = (fs.value * 0.62f).sp, maxLines = 1,
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = 1.dp, end = 3.dp),
+        )
         Text(label, color = fg, fontSize = if (def.label.length > 3 && def.text == null) (fs.value * 0.8f).sp else fs, fontWeight = if (def.mod != null) FontWeight.SemiBold else FontWeight.Normal, textAlign = TextAlign.Center, maxLines = 1)
     }
 }
@@ -559,3 +597,11 @@ internal data class KbStyle(
     val keyHeightDp: Int, val opacity: Float, val cornerDp: Int, val haptics: Boolean, val repeatDelayMs: Long,
     val showFn: Boolean, val showNav: Boolean,
 )
+
+/** What Shift types on this key, shown small on the key; null when it adds nothing. */
+private fun altHint(def: KeyDef): String? {
+    val raw = def.shiftedText ?: def.shifted ?: return null
+    if (raw.isEmpty() || raw == def.label || raw.length > 2) return null
+    // A lone combining mark (Arabic diacritics) needs a base to be visible.
+    return if (Character.getType(raw[0]) == Character.NON_SPACING_MARK.toInt()) "\u25CC$raw" else raw
+}

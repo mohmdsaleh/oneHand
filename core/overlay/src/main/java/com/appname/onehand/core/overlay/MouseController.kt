@@ -38,6 +38,11 @@ class MouseController(
     /** Remembered top-left of the pad on this screen, and where to store it. */
     private val savedPos: () -> Pair<Int, Int>? = { null },
     private val savePos: (Int, Int) -> Unit = { _, _ -> },
+    /** Remembered size (width, height in pixels) and transparency (percent) of the pad on this screen. */
+    private val savedSize: () -> Pair<Int, Int>? = { null },
+    private val saveSize: (Int, Int) -> Unit = { _, _ -> },
+    private val savedOpacity: () -> Int? = { null },
+    private val saveOpacity: (Int) -> Unit = {},
 ) : MousePadListener {
     private var cursor: CursorView? = null
     private var pad: MousePadView? = null
@@ -89,10 +94,11 @@ class MouseController(
             tapToClick = { settings().mouseTapToClick },
             haptics = { settings().mouseHaptics },
             showSideRow = s.mouseShowSideRow,
-        ).apply { alpha = s.mousePadOpacityPercent / 100f }
+        ).apply { alpha = (savedOpacity() ?: s.mousePadOpacityPercent).coerceIn(30, 100) / 100f }
 
-        val padW = (sz.dp(s.mousePadWidthDp) * d).toInt().coerceIn((160 * d).toInt(), sw - (16 * d).toInt())
-        val padH = (sz.dp(s.mousePadHeightDp) * d).toInt().coerceIn((120 * d).toInt(), sh - (16 * d).toInt())
+        val savedWh = savedSize()
+        val padW = (savedWh?.first ?: (sz.dp(s.mousePadWidthDp) * d).toInt()).coerceIn((200 * d).toInt(), sw - (16 * d).toInt())
+        val padH = (savedWh?.second ?: (sz.dp(s.mousePadHeightDp) * d).toInt()).coerceIn((150 * d).toInt(), sh - (16 * d).toInt())
 
         val cursorParams = params(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
@@ -129,6 +135,7 @@ class MouseController(
     fun hide() {
         padParams?.let { savePos(it.x, it.y) }
         pad?.release()
+        injector.padMeta = 0
         injector.releaseAll(x, y)
         pad?.let { runCatching { wm.removeViewImmediate(it) } }
         cursor?.let { runCatching { wm.removeViewImmediate(it) } }
@@ -169,6 +176,8 @@ class MouseController(
 
     override fun onKeyboard() = toggleKeyboard()
 
+    override fun onModifiers(meta: Int) { injector.padMeta = meta }
+
     override fun onButton(button: MouseButton, down: Boolean) = if (down) press(button) else release(button)
 
     private fun press(button: MouseButton) {
@@ -188,6 +197,27 @@ class MouseController(
         lp.x = (lp.x + dx).toInt().coerceIn(0, (sw - lp.width).coerceAtLeast(0))
         lp.y = (lp.y + dy).toInt().coerceIn(0, (sh - lp.height).coerceAtLeast(0))
         runCatching { wm.updateViewLayout(view, lp) }
+    }
+
+    override fun onResizeWindow(dw: Float, dh: Float) {
+        val view = pad ?: return
+        val lp = padParams ?: return
+        val (sw, sh) = screen()
+        lp.width = (lp.width + dw).toInt().coerceIn((200 * density).toInt(), (sw - lp.x).coerceAtLeast((200 * density).toInt()))
+        lp.height = (lp.height + dh).toInt().coerceIn((150 * density).toInt(), (sh - lp.y).coerceAtLeast((150 * density).toInt()))
+        runCatching { wm.updateViewLayout(view, lp) }
+    }
+
+    override fun onResizeEnd() {
+        padParams?.let { saveSize(it.width, it.height) }
+    }
+
+    override fun onOpacity() {
+        val view = pad ?: return
+        val now = (view.alpha * 100).toInt()
+        val next = when { now > 85 -> 80; now > 65 -> 60; now > 45 -> 40; else -> 100 }
+        view.alpha = next / 100f
+        saveOpacity(next)
     }
 
     override fun onClose() = hide()

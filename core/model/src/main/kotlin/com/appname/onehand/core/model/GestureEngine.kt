@@ -225,7 +225,12 @@ class GestureEngine(
         val h = geo.hitTest(x, y)
         when (h) {
             is PieHit.Slice -> extOwner = if (extensionCount(h.index) > 0) h.index else null
-            is PieHit.Slider, is PieHit.SliderStep, is PieHit.RingButton -> if (!geo.keepsExtensionOverControls) extOwner = null
+            is PieHit.RingButton -> {
+                // An outer-ring button that opens a ring fans it out, like a slice does.
+                val o = ExtOwner.ring(h.index)
+                if (extensionCount(o) > 0) extOwner = o else if (!geo.keepsExtensionOverControls) extOwner = null
+            }
+            is PieHit.Slider, is PieHit.SliderStep -> if (!geo.keepsExtensionOverControls) extOwner = null
             else -> Unit
         }
         if (h is PieHit.Slider) capturedSliderTop = h.top

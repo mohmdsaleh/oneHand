@@ -385,3 +385,21 @@ Honest limits: none of this has been run on a device or on DeX; injected keys fo
 - **Insert text action** (action picker → Developer section): types a text you wrote at the caret. Works in slices, ring items, macros and shortcuts; use it in a ring to make a "text ring".
 - **Button window action**: a floating window of your own buttons, each linked to any action (including Insert text). It does not take keyboard focus, so the field you were typing in keeps its cursor.
 - Code: `core/model/Snippets.kt` (matcher + `PanelSpec`), `core/overlay/SnippetEngine.kt`, `CustomWindows.kt`, `FloatingWindows.showCustom`, `core/ui/picker/PanelEditor.kt`, `feature/settings/SnippetSettings.kt`.
+
+## Keyboard and mouse pad round 3
+
+- Keyboard: Esc and Del (forward delete) keys on every layout; Caps now works without Shizuku (it locks Shift, lit when on); every key shows what Shift types as a small hint in its corner; a `◐` button in the ⋯ menu cycles the transparency.
+- Shift + tap to select: tap Shift on the keyboard, then tap somewhere else in the same text; everything between the old and new caret is selected (needs the accessibility service; typing cancels it).
+- Mouse pad: Left/Middle/Right buttons are drawn as a small mouse with the pressed part filled; new Ctrl and Shift buttons apply to the next click.
+- Action picker: Insert text and Button window have their own "Your own" section, and search finds them (and intent, shell, macro, condition, key).
+- Settings: a search box filters the groups of settings by keyword (English and Arabic).
+
+## Outer-ring extensions and brightness
+
+- An outer-ring button that opens a ring now fans that ring out as an extension (like a slice does) when the ring's "Open as an extension" switch is on. Hover the button, then slide onto a tile. Releasing on the button itself still opens the ring's panel. Owners: slices 0.., ring buttons `ExtOwner.ring(i)`.
+- The brightness slider no longer turns adaptive brightness off: with adaptive on, it moves the automatic level (`screen_auto_brightness_adj`); with it off, it sets the fixed level as before.
+
+## Transparency and resizing inside the windows
+
+- Keyboard: the `◐ 100%` button is now in the keyboard's top bar (always visible); each tap steps 100 → 80 → 60 → 40 %. The level is remembered per screen.
+- Mouse pad: a `◐` button next to Keys does the same, and a `◢` grip in the bottom-right corner resizes the pad by dragging. Size, position and transparency are remembered per screen (minimum 200×150 dp).

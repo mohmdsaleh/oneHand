@@ -57,19 +57,30 @@ class SystemControls @Inject constructor(
     // ---- Brightness (0..1) ----
     fun canWriteSettings(): Boolean = Settings.System.canWrite(context)
 
+    private fun isAdaptive(): Boolean =
+        Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, 0) == Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC
+
+    /** The slider position. With adaptive brightness on, it is the adjustment on top of the automatic level (-1..1 mapped to 0..1). */
     fun brightness(): Float {
-        val raw = Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128)
-        return (raw / 255f).coerceIn(0f, 1f)
+        val cr = context.contentResolver
+        if (isAdaptive()) {
+            val adj = Settings.System.getFloat(cr, "screen_auto_brightness_adj", 0f)
+            return ((adj + 1f) / 2f).coerceIn(0f, 1f)
+        }
+        return (Settings.System.getInt(cr, Settings.System.SCREEN_BRIGHTNESS, 128) / 255f).coerceIn(0f, 1f)
     }
 
+    /**
+     * Sets the brightness without ever switching adaptive brightness off: in adaptive mode the slider moves the
+     * automatic level up or down (like the slider in the system panel), otherwise it sets the fixed level.
+     */
     fun setBrightness(value: Float): Boolean {
         if (!canWriteSettings()) return false
         return runCatching {
             val cr = context.contentResolver
-            Settings.System.putInt(
-                cr, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL,
-            )
-            Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS, (value.coerceIn(0f, 1f) * 254 + 1).roundToInt())
+            val v = value.coerceIn(0f, 1f)
+            if (isAdaptive()) Settings.System.putFloat(cr, "screen_auto_brightness_adj", v * 2f - 1f)
+            else Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS, (v * 254 + 1).roundToInt())
             true
         }.getOrDefault(false)
     }

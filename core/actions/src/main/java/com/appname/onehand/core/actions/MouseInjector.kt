@@ -28,6 +28,9 @@ class MouseInjector @Inject constructor(private val shell: ShizukuShell) {
     /** Meta state (Ctrl, Shift, Alt, Win) of the on-screen keyboard; mouse events carry it, so Ctrl+click works. */
     @Volatile var meta = 0
 
+    /** Ctrl/Shift tapped on the mouse pad itself; added to the keyboard's meta on pointer events. */
+    @Volatile var padMeta = 0
+
     @Volatile private var moveX = 0f
     @Volatile private var moveY = 0f
 
@@ -134,7 +137,7 @@ class MouseInjector @Inject constructor(private val shell: ShizukuShell) {
         })
         val event = MotionEvent.obtain(
             if (downTime == 0L) now else downTime, now, action, 1, props, coords,
-            meta, buttons, 1f, 1f, deviceId, 0, InputDevice.SOURCE_MOUSE, 0,
+            meta or padMeta, buttons, 1f, 1f, deviceId, 0, InputDevice.SOURCE_MOUSE, 0,
         )
         try {
             if (actionButton != 0) setActionButton(event, actionButton)

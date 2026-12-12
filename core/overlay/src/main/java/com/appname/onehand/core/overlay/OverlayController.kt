@@ -139,6 +139,10 @@ class OverlayController(
             currentPackage = { currentPackage() }, onSwipe = { systemSwipe(it) },
             savedPos = { positions.getPoint(displayKeyNow(), "mousepad") },
             savePos = { x, y -> positions.putPoint(displayKeyNow(), "mousepad", x, y) },
+            savedSize = { positions.getPoint(displayKeyNow(), "mousepad_size") },
+            saveSize = { w, h -> positions.putPoint(displayKeyNow(), "mousepad_size", w, h) },
+            savedOpacity = { positions.getPoint(displayKeyNow(), "mousepad_opacity")?.first },
+            saveOpacity = { positions.putPoint(displayKeyNow(), "mousepad_opacity", it, 0) },
         )
     }
 
@@ -155,8 +159,11 @@ class OverlayController(
             savePos = { x, y -> positions.putPoint(displayKeyNow(), "keyboard", x, y) },
             savedScale = { positions.getPoint(displayKeyNow(), "keyboard_scale")?.first },
             saveScale = { positions.putPoint(displayKeyNow(), "keyboard_scale", it, 0) },
+            savedOpacity = { positions.getPoint(displayKeyNow(), "keyboard_opacity")?.first },
+            saveOpacity = { positions.putPoint(displayKeyNow(), "keyboard_opacity", it, 0) },
             edit = { host.editText(it) }, pasteLast = { host.pasteClipboard() },
             noShizukuNotice = { ui.getString(R.string.kb_no_shizuku) },
+            onShiftArmed = { host.setShiftSelect(it) },
         )
     }
 
@@ -190,6 +197,11 @@ class OverlayController(
             },
         )
     }
+
+    val keyboardShown: Boolean get() = keyboard.isShown
+
+    /** The service has used the armed Shift to extend a selection. */
+    fun shiftUsed() = keyboard.consumeShift()
 
     fun closeSnippetOptions() = floating.close(SNIPPET_ID)
 
@@ -247,9 +259,10 @@ class OverlayController(
     private var bottomValue = 0f
     private var lastGeometry: PieLayout? = null
     private var centerCache: Pair<String?, String?> = null to null
-    private var extRefs: List<List<ActionRef>> = emptyList()
-    private var extUi: List<List<PieItemUi>> = emptyList()
-    private var extRecent: List<Boolean> = emptyList()
+    // Keyed by owner: a slice index, or ExtOwner.ring(i) for an outer-ring button.
+    private var extRefs: Map<Int, List<ActionRef>> = emptyMap()
+    private var extUi: Map<Int, List<PieItemUi>> = emptyMap()
+    private var extRecent: Map<Int, Boolean> = emptyMap()
 
     // Sticky mode: the pie stays open after the finger lifts.
     private var stickyOpen = false
@@ -696,7 +709,7 @@ class OverlayController(
     }
 
     private fun refreshRecents() {
-        if (extRecent.none { it } && settings.slices.none { s -> s.tap.kind == ActionKind.RING && settings.ring(s.tap.id)?.source == RingSource.RECENT_APPS }) return
+        if (extRecent.values.none { it } && (settings.slices.map { it.tap } + settings.ringButtons).none { t -> t.kind == ActionKind.RING && settings.ring(t.id)?.source == RingSource.RECENT_APPS }) return
         scope.launch {
             deps.recents.reload()
             buildExtensions()
@@ -806,10 +819,16 @@ class OverlayController(
             }
 
             is GestureResult.RingButton -> {
-                stickyExt = null
-                val ref = settings.ringButtons.getOrNull(result.index)
-                ref?.let { run(it) }
-                closeIfFinal(ref)
+                val owner = com.appname.onehand.core.model.ExtOwner.ring(result.index)
+                if ((extRefs[owner]?.size ?: 0) > 0) {
+                    // A button that opens a ring fans it out first, like a slice does.
+                    stickyExt = owner
+                } else {
+                    stickyExt = null
+                    val ref = settings.ringButtons.getOrNull(result.index)
+                    ref?.let { run(it) }
+                    closeIfFinal(ref)
+                }
             }
 
             is GestureResult.Extension -> {
@@ -927,25 +946,24 @@ class OverlayController(
 
     /** Resolves what every slice's extension shows (ring items, or the recent apps). */
     private fun buildExtensions() {
-        val refs = ArrayList<List<ActionRef>>()
-        val ui = ArrayList<List<PieItemUi>>()
-        val recent = ArrayList<Boolean>()
-        for (slice in settings.slices) {
-            val ring = if (slice.tap.kind == ActionKind.RING) settings.ring(slice.tap.id) else null
-            if (ring == null || !ring.extend) {
-                refs += emptyList<ActionRef>(); ui += emptyList<PieItemUi>(); recent += false
-                continue
-            }
+        val refs = HashMap<Int, List<ActionRef>>()
+        val ui = HashMap<Int, List<PieItemUi>>()
+        val recent = HashMap<Int, Boolean>()
+        fun add(owner: Int, tap: ActionRef) {
+            val ring = if (tap.kind == ActionKind.RING) settings.ring(tap.id) else null
+            if (ring == null || !ring.extend) return
             val list = if (ring.source == RingSource.RECENT_APPS) {
                 deps.recents.view(deps.recents.excludeFor(host.activePackage() ?: host.foregroundPackage))
                     .map { ActionRef.app(it.packageName, it.activity, it.label) }
             } else {
                 ring.items.take(RecentApps.MAX_ITEMS)
             }
-            refs += list
-            ui += list.map { r -> deps.resolver.resolve(r, settings.rings).toPieItem() }
-            recent += ring.source == RingSource.RECENT_APPS
+            refs[owner] = list
+            ui[owner] = list.map { r -> deps.resolver.resolve(r, settings.rings).toPieItem() }
+            recent[owner] = ring.source == RingSource.RECENT_APPS
         }
+        settings.slices.forEachIndexed { i, s -> add(i, s.tap) }
+        settings.ringButtons.forEachIndexed { i, b -> add(com.appname.onehand.core.model.ExtOwner.ring(i), b) }
         extRefs = refs
         extUi = ui
         extRecent = recent
@@ -1166,5 +1184,7 @@ private val visibleByDisplay = java.util.concurrent.ConcurrentHashMap<Int, Boole
 
 private const val STEP_REPEAT_DELAY_MS = 380L
 private const val STEP_REPEAT_MS = 110L
+
+private fun <V> Map<Int, V>.getOrNull(key: Int): V? = this[key]
 
 private const val SNIPPET_ID = "snippet_options"

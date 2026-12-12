@@ -262,7 +262,7 @@ data class PieGeometry(
     /** Start angle of the extension of slice [owner]: centered on the slice, kept inside the half disc. */
     fun extStart(owner: Int, count: Int): Float {
         val total = extPerItemDeg(count) * count
-        val center = sliceCenter(owner)
+        val center = if (ExtOwner.isRing(owner)) buttonsStart + perButtonDeg * (ExtOwner.buttonIndex(owner) + 0.5f) else sliceCenter(owner)
         return (center - total / 2f).coerceIn(-90f, 90f - total)
     }
 

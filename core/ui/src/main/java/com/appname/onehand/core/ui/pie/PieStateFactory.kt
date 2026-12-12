@@ -35,8 +35,8 @@ object PieDimensions {
     fun ringWidthDp(style: PieStyle): Float = RING_WIDTH_DP * (style.pieSizeDp / 170f).coerceIn(0.75f, 1.3f)
 
     /** True when some slice opens a ring as an extension, which needs the outer band. */
-    fun hasExtensions(settings: AppSettings): Boolean = settings.slices.any { s ->
-        s.tap.kind == com.appname.onehand.core.model.ActionKind.RING && settings.ring(s.tap.id)?.extend == true
+    fun hasExtensions(settings: AppSettings): Boolean = (settings.slices.map { it.tap } + settings.ringButtons).any { s ->
+        s.kind == com.appname.onehand.core.model.ActionKind.RING && settings.ring(s.id)?.extend == true
     }
 
     fun extentDp(settings: AppSettings, style: PieStyle, ring: Boolean = settings.outerRingEnabled): Float =
