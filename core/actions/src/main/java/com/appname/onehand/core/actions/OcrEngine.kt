@@ -53,13 +53,14 @@ class OcrEngine(private val context: Context) {
     private fun prepareData(): File {
         val root = File(context.filesDir, "ocr")
         val tess = File(root, "tessdata").apply { mkdirs() }
-        for (lang in listOf("ara", "eng")) {
-            val target = File(tess, "$lang.traineddata")
-            val name = "tessdata/$lang.traineddata"
-            val size = context.assets.openFd(name).use { it.length }
-            if (!target.exists() || target.length() != size) {
-                context.assets.open(name).use { input -> target.outputStream().use { input.copyTo(it) } }
+        // The files are compressed inside the app, so their size can't be asked for; copy them once.
+        val marker = File(root, "data-v1")
+        if (!marker.exists() || listOf("ara", "eng").any { !File(tess, "$it.traineddata").exists() }) {
+            for (lang in listOf("ara", "eng")) {
+                val target = File(tess, "$lang.traineddata")
+                context.assets.open("tessdata/$lang.traineddata").use { input -> target.outputStream().use { input.copyTo(it) } }
             }
+            marker.writeText("1")
         }
         return root
     }

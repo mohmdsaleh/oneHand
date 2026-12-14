@@ -409,8 +409,19 @@ class EdgeAccessibilityService : AccessibilityService(), ActionHost {
         overlay?.toggleMousePad()
     }
 
+    /** The focused text field: in the active window, else in an app window behind a floating window that took focus. */
+    private fun focusedField(): AccessibilityNodeInfo? {
+        val active = runCatching { rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) }.getOrNull()
+        if (active != null && active.isEditable) return active
+        return runCatching {
+            windows.filter { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION }
+                .sortedByDescending { it.layer }
+                .firstNotNullOfOrNull { w -> w.root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.isEditable } }
+        }.getOrNull()
+    }
+
     override fun insertText(text: String): Boolean {
-        val node = runCatching { rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) }.getOrNull()
+        val node = focusedField()
         if (node != null && node.isEditable) {
             val current = node.text?.toString().orEmpty()
             // A hint is reported as the text of an empty field; treat it as empty.
