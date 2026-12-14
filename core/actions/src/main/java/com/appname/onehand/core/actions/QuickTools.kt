@@ -221,10 +221,37 @@ object NotificationBridge {
         if (kept.size != _history.value.size) _history.value = kept
     }
 
+    /** Rules that act on arrival (copy the code, remove); pushed in from the settings. */
+    @Volatile var autoRules: List<com.appname.onehand.core.model.NotificationRule> = emptyList()
+    private val handled = HashSet<String>()
+    @Volatile var removeSystemNotices: Boolean = false
+
+    private fun runAutoRules(l: NotificationListenerService) {
+        val rules = autoRules.filter { it.action == com.appname.onehand.core.model.RuleAction.AUTO_COPY_CODE || it.action == com.appname.onehand.core.model.RuleAction.AUTO_REMOVE }
+        val current = _items.value.map { it.info.key }.toSet()
+        handled.retainAll(current)
+        if (rules.isEmpty()) { handled.addAll(current); return }
+        for (e in _items.value) {
+            if (!handled.add(e.info.key)) continue
+            val acts = com.appname.onehand.core.model.NotificationRules.autoActions(rules, e.info)
+            if (com.appname.onehand.core.model.RuleAction.AUTO_COPY_CODE in acts) {
+                com.appname.onehand.core.model.NotificationExtract.extract(e.info).codes.firstOrNull()?.let { code ->
+                    runCatching {
+                        val cm = l.getSystemService(android.content.ClipboardManager::class.java)
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("code", code))
+                    }
+                }
+            }
+            if (com.appname.onehand.core.model.RuleAction.AUTO_REMOVE in acts && e.info.clearable) runCatching { l.cancelNotification(e.info.key) }
+        }
+    }
+
     internal fun refresh() {
         val l = listener ?: return
         val before = _items.value
         refreshItems(l)
+        runAutoRules(l)
+        if (removeSystemNotices) _items.value.filter { it.info.pkg == "android" }.forEach { runCatching { l.cancelNotification(it.info.key) } }
         if (historyMinutes > 0) {
             val now = _items.value.map { it.info.key }.toSet()
             val gone = before.filter { it.info.key !in now && !it.info.ongoing }.map { Removed(it, System.currentTimeMillis()) }

@@ -29,6 +29,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.UnfoldLess
+import androidx.compose.material.icons.rounded.UnfoldMore
+import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.SpanStyle
+import com.appname.onehand.core.model.NotifInfo
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Pin
@@ -98,7 +110,15 @@ internal fun NotificationsPanel(apps: InstalledApps, onGrant: () -> Unit, onClos
     var expandAll by remember { mutableStateOf(prefs.density == NotifDensity.EXPANDED || prefs.density == NotifDensity.VERY_EXPANDED) }
     var showOngoing by remember { mutableStateOf(prefs.showOngoingByDefault) }
     val expandedOverride = remember { mutableStateMapOf<String, Boolean>() }
-    val collapsedApps = remember { mutableStateMapOf<String, Boolean>() }
+    val ui = remember { context.getSharedPreferences("notif_ui", android.content.Context.MODE_PRIVATE) }
+    val collapsedApps = remember {
+        mutableStateMapOf<String, Boolean>().also { m ->
+            ui.getStringSet("folds", emptySet()).orEmpty().forEach { e -> val i = e.lastIndexOf('|'); if (i > 0) m[e.substring(0, i)] = e.substring(i + 1) == "1" }
+        }
+    }
+    fun saveFolds() = ui.edit().putStringSet("folds", collapsedApps.map { (k, v) -> k + "|" + (if (v) "1" else "0") }.toSet()).apply()
+    var tipSeen by remember { mutableStateOf(ui.getBoolean("tip_seen", false)) }
+    val floating = LocalInFloating.current
     val selected = remember { mutableStateListOf<String>() }
 
     val visible = remember(allEntries, prefs.excludedApps) { allEntries.filter { prefs.visible(it.info.pkg) } }
@@ -122,10 +142,13 @@ internal fun NotificationsPanel(apps: InstalledApps, onGrant: () -> Unit, onClos
     androidx.compose.runtime.CompositionLocalProvider(
         androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, density.fontScale * scale),
     ) {
-    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    Column(if (floating) Modifier.fillMaxSize() else Modifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        val listMod = if (floating) Modifier.weight(1f) else Modifier.heightIn(max = 520.dp)
+        val header: @Composable () -> Unit = {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            // In a floating window the frame already shows the title: only the count is added here.
             Text(
-                stringResource(R.string.panel_notifications) + if (total > 0 && tab == 0) "  $total" else "",
+                if (floating) (if (total > 0 && tab == 0) "$total" else "") else stringResource(R.string.panel_notifications) + if (total > 0 && tab == 0) "  $total" else "",
                 style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.weight(1f),
             )
@@ -135,16 +158,34 @@ internal fun NotificationsPanel(apps: InstalledApps, onGrant: () -> Unit, onClos
                 if (total > 0) MiniIcon(if (expandAll) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, stringResource(if (expandAll) R.string.panel_collapse_all else R.string.panel_expand_all)) {
                     expandAll = !expandAll; expandedOverride.clear()
                 }
+                if (total > 0 && prefs.groupByApp && groups.size > 1) {
+                    val allFolded = groups.all { collapsedApps[it.pkg] ?: prefs.foldGroupsByDefault }
+                    MiniIcon(if (allFolded) Icons.Rounded.UnfoldMore else Icons.Rounded.UnfoldLess, stringResource(if (allFolded) R.string.panel_expand_groups else R.string.panel_collapse_groups)) {
+                        groups.forEach { collapsedApps[it.pkg] = !allFolded }; saveFolds()
+                    }
+                }
             }
             MiniIcon(Icons.Rounded.Close, stringResource(R.string.panel_close), onClick = onClose)
         }
+        }
+        if (!prefs.toolbarBottom) header()
         if (!NotificationBridge.connected) {
             Text(stringResource(R.string.panel_needs_notifications))
             TextButton(onClick = onGrant) { Text(stringResource(R.string.panel_allow)) }
+            if (prefs.toolbarBottom) header()
             return@Column
+        }
+        if (!tipSeen && tab == 0 && total > 0) {
+            Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.tertiaryContainer) {
+                Row(Modifier.padding(start = 10.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.panel_tip), style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { tipSeen = true; ui.edit().putBoolean("tip_seen", true).apply() }) { Text(stringResource(R.string.panel_tip_ok)) }
+                }
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             FilterChip(selected = tab == 0, onClick = { tab = 0 }, label = { Text(stringResource(R.string.panel_tab_active)) }, shape = CircleShape)
+            FilterChip(selected = tab == 2, onClick = { tab = 2; selected.clear() }, label = { Text(stringResource(R.string.panel_tab_summary)) }, shape = CircleShape)
             if (prefs.historyMinutes > 0) FilterChip(
                 selected = tab == 1, onClick = { tab = 1; selected.clear() },
                 label = { Text(stringResource(R.string.panel_tab_history) + if (removed.isNotEmpty()) "  ${removed.size}" else "") }, shape = CircleShape,
@@ -152,7 +193,13 @@ internal fun NotificationsPanel(apps: InstalledApps, onGrant: () -> Unit, onClos
         }
 
         if (tab == 1) {
-            HistoryList(removed, apps, prefs, context)
+            HistoryList(removed, apps, prefs, context, listMod)
+            if (prefs.toolbarBottom) header()
+            return@Column
+        }
+        if (tab == 2) {
+            SummaryList(visible.map { it.info } , removed.map { it.entry.info }, apps, prefs, listMod)
+            if (prefs.toolbarBottom) header()
             return@Column
         }
 
@@ -161,7 +208,7 @@ internal fun NotificationsPanel(apps: InstalledApps, onGrant: () -> Unit, onClos
                 query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, shape = CircleShape,
                 placeholder = { Text(stringResource(R.string.panel_search_hint)) },
                 leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, null) } },
+                trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, stringResource(R.string.panel_close)) } },
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 FilterChip(selected = conversationsOnly, onClick = { conversationsOnly = !conversationsOnly }, label = { Text(stringResource(R.string.panel_filter_chats)) }, shape = CircleShape)
@@ -185,6 +232,8 @@ internal fun NotificationsPanel(apps: InstalledApps, onGrant: () -> Unit, onClos
         } else if (total > 0) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 AssistChip(onClick = { NotificationBridge.dismissKeys(shown.map { it.key }) }, label = { Text(stringResource(R.string.panel_clear_all)) }, shape = CircleShape)
+                val ongoingHidden = if (showOngoing) 0 else visible.count { it.info.ongoing }
+                if (ongoingHidden > 0) AssistChip(onClick = { showOngoing = true }, label = { Text(stringResource(R.string.panel_ongoing_n, ongoingHidden)) })
                 // One app on screen: the buttons all of its notifications share (Mark as read …) work on every one of them at once.
                 val oneApp = shown.map { it.pkg }.distinct().size == 1
                 if (oneApp) {
@@ -205,35 +254,100 @@ internal fun NotificationsPanel(apps: InstalledApps, onGrant: () -> Unit, onClos
         if (groups.all { it.items.isEmpty() }) {
             Text(stringResource(R.string.panel_no_notifications), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(vertical = 12.dp))
         } else {
-            LazyColumn(Modifier.heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            LazyColumn(listMod, verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 groups.forEach { g ->
                     val folded = prefs.groupByApp && (collapsedApps[g.pkg] ?: prefs.foldGroupsByDefault)
                     if (prefs.groupByApp) item(key = "h_" + g.pkg) {
-                        GroupHeader(if (prefs.showAppIcons) apps.icon(g.pkg) else null, g, folded, { collapsedApps[g.pkg] = !folded }, { NotificationBridge.dismissApp(g.pkg) },
+                        GroupHeader(if (prefs.showAppIcons) apps.icon(g.pkg) else null, g, folded, { collapsedApps[g.pkg] = !folded; saveFolds() }, { NotificationBridge.dismissApp(g.pkg) },
                             onSelectApp = { val keys = g.items.map { it.key }; if (keys.all { it in selected }) selected.removeAll(keys.toSet()) else keys.filter { it !in selected }.forEach { selected.add(it) } })
                     }
                     if (!folded) {
-                        items(if (prefs.newestFirst) g.items else g.items.asReversed(), key = { it.key }) { info ->
-                            val entry = byKey[info.key] ?: return@items
-                            val expanded = expandedOverride[info.key] ?: expandAll
-                            NotificationCard(
-                                entry = entry,
-                                appIcon = if (prefs.showAppIcons) apps.icon(info.pkg) else null,
-                                prefs = prefs,
-                                expanded = expanded,
-                                selected = info.key in selected,
-                                selecting = selected.isNotEmpty(),
-                                highlighted = RuleAction.HIGHLIGHT in NotificationRules.actionsFor(prefs.rules, info),
-                                onSelect = { if (info.key in selected) selected.remove(info.key) else selected.add(info.key) },
-                                onToggle = { expandedOverride[info.key] = !expanded },
-                                showAppName = !prefs.groupByApp,
-                            )
+                        val ordered = if (prefs.newestFirst) g.items else g.items.asReversed()
+                        val card: @Composable (NotifInfo) -> Unit = { info ->
+                            val entry = byKey[info.key]
+                            if (entry != null) {
+                                val expanded = expandedOverride[info.key] ?: expandAll
+                                NotificationCard(
+                                    entry = entry,
+                                    appIcon = if (prefs.showAppIcons) apps.icon(info.pkg) else null,
+                                    prefs = prefs,
+                                    expanded = expanded,
+                                    selected = info.key in selected,
+                                    selecting = selected.isNotEmpty(),
+                                    highlighted = RuleAction.HIGHLIGHT in NotificationRules.actionsFor(prefs.rules, info),
+                                    onSelect = { if (info.key in selected) selected.remove(info.key) else selected.add(info.key) },
+                                    onToggle = { expandedOverride[info.key] = !expanded },
+                                    showAppName = !prefs.groupByApp,
+                                )
+                            }
+                        }
+                        if (prefs.groupByApp) {
+                            items(ordered, key = { it.key }) { info -> card(info) }
+                        } else {
+                            // One flat list: Today / Yesterday / Earlier headings.
+                            var lastDay = -1
+                            ordered.forEach { info ->
+                                val d = dayBucket(info.timeMs)
+                                if (d != lastDay) {
+                                    lastDay = d
+                                    item(key = "day_$d") {
+                                        Text(
+                                            stringResource(when (d) { 0 -> R.string.panel_today; 1 -> R.string.panel_yesterday; else -> R.string.panel_earlier }),
+                                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 3.dp),
+                                        )
+                                    }
+                                }
+                                item(key = info.key) { card(info) }
+                            }
                         }
                     }
                 }
             }
         }
+        if (prefs.toolbarBottom) header()
     }
+    }
+}
+
+/** 0 = today, 1 = yesterday, 2 = earlier. */
+private fun dayBucket(timeMs: Long): Int {
+    if (timeMs <= 0) return 0
+    val cal = java.util.Calendar.getInstance()
+    cal.set(java.util.Calendar.HOUR_OF_DAY, 0); cal.set(java.util.Calendar.MINUTE, 0); cal.set(java.util.Calendar.SECOND, 0); cal.set(java.util.Calendar.MILLISECOND, 0)
+    val today = cal.timeInMillis
+    return when {
+        timeMs >= today -> 0
+        timeMs >= today - 24L * 3600_000L -> 1
+        else -> 2
+    }
+}
+
+/** What came in during the last hour: a count per app, newest title first. */
+@Composable
+private fun SummaryList(active: List<NotifInfo>, removed: List<NotifInfo>, apps: InstalledApps, prefs: com.appname.onehand.core.model.NotificationPrefs, modifier: Modifier) {
+    val since = System.currentTimeMillis() - 3600_000L
+    val all = (active + removed).filter { prefs.visible(it.pkg) && it.timeMs >= since && !it.ongoing }.distinctBy { it.key + it.timeMs }
+    Text(stringResource(R.string.panel_summary_note, all.size), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (all.isEmpty()) {
+        Text(stringResource(R.string.panel_no_notifications), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(vertical = 12.dp))
+        return
+    }
+    val byApp = all.groupBy { it.pkg }.entries.sortedByDescending { e -> e.value.size }
+    LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        items(byApp.toList(), key = { it.key }) { (pkg, list) ->
+            val latest = list.maxByOrNull { it.timeMs }!!
+            Surface(shape = RoundedCornerShape(prefs.cornerDp.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AppIcon(if (prefs.showAppIcons) apps.icon(pkg) else null, 30)
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(latest.appName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(listOf(latest.title, NotificationText.collapsed(latest)).filter { it.isNotBlank() }.joinToString(" — "), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text("${list.size}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
     }
 }
 
@@ -284,16 +398,21 @@ private fun SelectionBar(
 @Composable
 private fun HistoryList(
     removed: List<NotificationBridge.Removed>, apps: InstalledApps,
-    prefs: com.appname.onehand.core.model.NotificationPrefs, context: android.content.Context,
+    prefs: com.appname.onehand.core.model.NotificationPrefs, context: android.content.Context, listModifier: Modifier,
 ) {
-    val list = removed.filter { prefs.visible(it.entry.info.pkg) }
+    var hq by remember { mutableStateOf("") }
+    val list = removed.filter { prefs.visible(it.entry.info.pkg) && (hq.isBlank() || NotificationSearch.matches(it.entry.info, hq, emptySet(), false)) }
     Text(stringResource(R.string.panel_history_note, minutesLabel(prefs.historyMinutes)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (removed.isNotEmpty()) OutlinedTextField(
+        hq, { hq = it }, Modifier.fillMaxWidth(), singleLine = true, shape = CircleShape,
+        placeholder = { Text(stringResource(R.string.panel_search_hint)) }, leadingIcon = { Icon(Icons.Rounded.Search, null) },
+    )
     if (list.isEmpty()) {
         Text(stringResource(R.string.panel_history_empty), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(vertical = 12.dp))
         return
     }
     AssistChip(onClick = { NotificationBridge.clearHistory() }, label = { Text(stringResource(R.string.panel_history_clear)) }, shape = CircleShape)
-    LazyColumn(Modifier.heightIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    LazyColumn(listModifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
         items(list, key = { it.entry.info.key + it.removedAt }) { r ->
             val n = r.entry.info
             val plain = remember(n) { NotificationShare.plainText(n) }
@@ -349,6 +468,7 @@ private fun GroupHeader(icon: ImageBitmap?, g: NotifGroup, folded: Boolean, onFo
         Spacer(Modifier.width(8.dp))
         Text(g.appName, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text("${g.items.size}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        MiniIcon(Icons.Rounded.SelectAll, stringResource(R.string.panel_select_app), onClick = onSelectApp)
         Icon(if (folded) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess, stringResource(if (folded) R.string.panel_expand else R.string.panel_collapse), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         IconButton(onClick = onClear) { Icon(Icons.Rounded.Close, stringResource(R.string.panel_clear_app)) }
     }
@@ -386,7 +506,9 @@ private fun NotificationCard(
         android.widget.Toast.makeText(context, if (ok) doneFmt.replace("0", minutes.toString()) else blocked, android.widget.Toast.LENGTH_SHORT).show()
     }
 
-    val compact = prefs.density == NotifDensity.COMPACT && !expanded
+    val ultra = prefs.ultraCompact && !expanded
+    val compact = (prefs.density == NotifDensity.COMPACT || prefs.ultraCompact) && !expanded
+    var menuOpen by remember { mutableStateOf(false) }
     fun tap() = when (prefs.tapAction) {
         com.appname.onehand.core.model.NotifTapAction.OPEN_APP -> launchPending(context, entry.contentIntent, n.pkg)
         com.appname.onehand.core.model.NotifTapAction.EXPAND -> if (canExpand) onToggle() else launchPending(context, entry.contentIntent, n.pkg)
@@ -414,14 +536,31 @@ private fun NotificationCard(
                 if (!swipeable) Modifier else Modifier.pointerInput(n.key) {
                     detectHorizontalDragGestures(
                         onDragEnd = {
-                            if (kotlin.math.abs(dragX) > size.width * 0.4f) NotificationBridge.dismiss(n.key) else dragX = 0f
+                            if (dragX < -size.width * 0.75f) {
+                                // A long swipe to the left snoozes: it comes back as a reminder.
+                                val m = prefs.remindPresets.firstOrNull() ?: 15
+                                NotificationReminders.schedule(context, n.pkg, n.title.ifBlank { n.appName }, plain.ifBlank { n.text }, m)
+                                android.widget.Toast.makeText(context, doneFmt.replace("0", m.toString()), android.widget.Toast.LENGTH_SHORT).show()
+                                NotificationBridge.dismiss(n.key)
+                            } else if (kotlin.math.abs(dragX) > size.width * 0.4f) {
+                                // Right: mark as read when the notification has such a button; left (or no button): remove.
+                                val read = entry.actions.firstOrNull { a -> !a.isReply && a.title.lowercase().let { "read" in it || "مقروء" in it } }
+                                if (dragX > 0 && read != null) NotificationBridge.runAction(context, listOf(n.key), read.title.trim().lowercase())
+                                else NotificationBridge.dismiss(n.key)
+                            } else dragX = 0f
                         },
                         onDragCancel = { dragX = 0f },
                     ) { change, delta -> change.consume(); dragX += delta }
                 },
             ),
     ) {
-        Column(Modifier.padding(if (compact) 4.dp else 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        val stripe = if (prefs.appStripe) androidx.compose.ui.graphics.Color.hsv((kotlin.math.abs(n.pkg.hashCode()) % 360).toFloat(), 0.55f, 0.85f) else Color.Transparent
+        val fresh = n.timeMs > 0 && System.currentTimeMillis() - n.timeMs < 120_000L
+        Column(
+            Modifier.drawBehind { if (stripe != Color.Transparent) drawRect(stripe, size = Size((if (fresh) 6.dp else 3.dp).toPx(), size.height)) }
+                .padding(start = if (prefs.appStripe) 6.dp else 0.dp).padding(if (compact) 4.dp else 8.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
             Row(
                 Modifier.fillMaxWidth().combinedClickable(
                     onClick = { if (selecting) onSelect() else tap() },
@@ -430,41 +569,63 @@ private fun NotificationCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // The sender's picture for chats; the app's icon otherwise.
-                val avatarSize = if (compact) 28 else if (big) 44 else 34
+                val avatarSize = if (compact) 28 else if (big) 44 else if (n.isConversation) 40 else 34
                 val avatarBitmap = entry.avatar.takeIf { prefs.showAvatars }
                 if (avatarBitmap != null) Image(avatarBitmap, null, Modifier.size(avatarSize.dp).clip(CircleShape), contentScale = ContentScale.Crop)
                 else AppIcon(appIcon, avatarSize)
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
-                    val meta = listOfNotNull(
-                        n.appName.takeIf { showAppName },
-                        n.subText.takeIf { it.isNotBlank() },
-                        when {
-                            n.timeMs <= 0 || prefs.timeFormat == com.appname.onehand.core.model.NotifTimeFormat.HIDDEN -> null
-                            prefs.timeFormat == com.appname.onehand.core.model.NotifTimeFormat.CLOCK -> DateUtils.formatDateTime(context, n.timeMs, DateUtils.FORMAT_SHOW_TIME)
-                            else -> DateUtils.getRelativeTimeSpanString(n.timeMs, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString()
-                        },
-                    ).joinToString(" · ")
-                    if (n.title.isNotBlank()) Text(
-                        n.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = MaterialTheme.typography.titleMedium.fontSize * (prefs.titleScalePercent / 100f),
-                        maxLines = if (expanded) 3 else if (compact) 1 else 2, overflow = TextOverflow.Ellipsis,
-                    )
-                    if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val timeText = when {
+                        n.timeMs <= 0 || prefs.timeFormat == com.appname.onehand.core.model.NotifTimeFormat.HIDDEN -> null
+                        prefs.timeFormat == com.appname.onehand.core.model.NotifTimeFormat.CLOCK -> DateUtils.formatDateTime(context, n.timeMs, DateUtils.FORMAT_SHOW_TIME)
+                        else -> DateUtils.getRelativeTimeSpanString(n.timeMs, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString()
+                    }
+                    val meta = listOfNotNull(n.appName.takeIf { showAppName }, n.subText.takeIf { it.isNotBlank() }).joinToString(" · ")
+                    val titleSize = MaterialTheme.typography.titleMedium.fontSize * (prefs.titleScalePercent / 100f)
+                    if (ultra) {
+                        Text(
+                            buildAnnotatedString {
+                                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(n.title.ifBlank { n.appName }) }
+                                val t = NotificationText.collapsed(n)
+                                if (t.isNotBlank()) { append("  "); append(t.replace('\n', ' ')) }
+                            },
+                            style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    } else {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (n.title.isNotBlank()) Text(
+                                n.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface,
+                                fontSize = titleSize, modifier = Modifier.weight(1f),
+                                maxLines = if (expanded) 3 else 1, overflow = TextOverflow.Ellipsis,
+                            ) else Spacer(Modifier.weight(1f))
+                            if (timeText != null) Text(timeText, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
+                        }
+                        if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
                 // Small icon buttons next to expand and close: no words, no wasted height.
-                if (!extracted.isEmpty && !selecting && !compact) MiniIcon(Icons.Rounded.Pin, stringResource(R.string.panel_options), active = showExtras) { showExtras = !showExtras }
-                if (toolsOn) {
+                if (prefs.toolsInMenu) {
+                    if ((toolsOn || (!extracted.isEmpty && !compact)) && !selecting) MiniIcon(Icons.Rounded.MoreHoriz, stringResource(R.string.panel_more), active = menuOpen) { menuOpen = !menuOpen }
+                } else if (!extracted.isEmpty && !selecting && !compact) MiniIcon(Icons.Rounded.Pin, stringResource(R.string.panel_options), active = showExtras) { showExtras = !showExtras }
+                if (toolsOn && !prefs.toolsInMenu) {
                     if (prefs.showCopy) MiniIcon(Icons.Rounded.ContentCopy, stringResource(R.string.panel_copy)) { copyText(context, plain) }
                     if (prefs.showShare) MiniIcon(Icons.Rounded.Share, stringResource(R.string.panel_share)) { shareText(context, n.appName, plain, prefs.shareTargetPackage) }
                     if (prefs.showRemind) MiniIcon(Icons.Rounded.Alarm, stringResource(R.string.panel_remind), active = reminding) { reminding = !reminding }
                 }
-                if (canExpand) MiniIcon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, stringResource(if (expanded) R.string.panel_collapse else R.string.panel_expand), onClick = onToggle)
+                MiniIcon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, stringResource(if (expanded) R.string.panel_collapse else R.string.panel_expand), onClick = onToggle)
                 if (n.clearable) MiniIcon(Icons.Rounded.Close, stringResource(R.string.panel_remove)) { NotificationBridge.dismiss(n.key) }
             }
-            // The text and the chat bubbles use the whole width of the card.
-            Box(Modifier.fillMaxWidth().combinedClickable(
-                onClick = { if (selecting) onSelect() else tap() },
+            if (menuOpen && prefs.toolsInMenu && !selecting) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    if (prefs.showCopy) AssistChip(onClick = { copyText(context, plain); menuOpen = false }, label = { Text(stringResource(R.string.panel_copy)) }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null, Modifier.size(14.dp)) })
+                    if (prefs.showShare) AssistChip(onClick = { shareText(context, n.appName, plain, prefs.shareTargetPackage); menuOpen = false }, label = { Text(stringResource(R.string.panel_share)) }, leadingIcon = { Icon(Icons.Rounded.Share, null, Modifier.size(14.dp)) })
+                    if (prefs.showRemind) AssistChip(onClick = { reminding = !reminding }, label = { Text(stringResource(R.string.panel_remind)) }, leadingIcon = { Icon(Icons.Rounded.Alarm, null, Modifier.size(14.dp)) })
+                    if (!extracted.isEmpty) AssistChip(onClick = { showExtras = !showExtras }, label = { Text(stringResource(R.string.panel_options)) }, leadingIcon = { Icon(Icons.Rounded.Pin, null, Modifier.size(14.dp)) })
+                }
+            }
+            // The text and the chat bubbles use the whole width of the card. Tapping the text folds or unfolds it.
+            if (!ultra) Box(Modifier.fillMaxWidth().combinedClickable(
+                onClick = { if (selecting) onSelect() else if (prefs.tapAction == com.appname.onehand.core.model.NotifTapAction.SELECT) onSelect() else onToggle() },
                 onLongClick = onSelect,
             )) { Body(entry, expanded, if (compact) 1 else prefs.collapsedLines) }
             if (prefs.showActions && entry.actions.isNotEmpty() && !compact && !selecting) {
@@ -507,6 +668,10 @@ private fun NotificationCard(
                 }
             }
             replying?.let { i ->
+                val qr = com.appname.onehand.core.model.QuickReplies.forApp(prefs.quickReplies, n.pkg, n.appName)
+                if (qr.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    qr.forEach { q -> AssistChip(onClick = { draft = q }, label = { Text(q, maxLines = 1) }) }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
                         draft, { draft = it }, Modifier.weight(1f),

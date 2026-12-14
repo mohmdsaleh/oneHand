@@ -341,6 +341,25 @@ object KeyboardLayout {
         listOf(special("ABC", KeySpecial.PAGE_EN, 1.5f), k("Space", Keys.SPACE, null, 5f, repeat = true), k("⌫", Keys.DEL, null, 1.5f, repeat = true)),
     )
 
+    /** Caps Lock and the first Ctrl key trade places (a common wish of people who use shortcuts a lot). */
+    fun swapCapsCtrl(rows: List<List<KeyDef>>): List<List<KeyDef>> {
+        var ctrlSwapped = false
+        return rows.map { row ->
+            row.map { d ->
+                when {
+                    d.code == Keys.CAPS_LOCK && d.mod == null -> KeyDef("Ctrl", Mod.CTRL.keyCode, d.weight, mod = Mod.CTRL)
+                    d.mod == Mod.CTRL && !ctrlSwapped -> { ctrlSwapped = true; KeyDef("Caps", Keys.CAPS_LOCK, d.weight) }
+                    else -> d
+                }
+            }
+        }
+    }
+
+    /** A row of keys that type the given characters; empty when there are none. */
+    fun extraRow(chars: String): List<KeyDef> =
+        chars.codePoints().toArray().map { String(Character.toChars(it)) }.filter { it.isNotBlank() }.take(24)
+            .map { c -> KeyDef(c, Keys.SPACE, text = c) }
+
     fun rowsFor(id: KbLayoutId, compact: Boolean = false): List<List<KeyDef>> = when (id) {
         KbLayoutId.EN -> if (compact) compactEn else rows
         KbLayoutId.AR -> if (compact) compactAr else arabicRows

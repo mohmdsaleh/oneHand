@@ -164,7 +164,7 @@ class KeyboardController(
                         style = KbStyle(
                             keyHeightDp = s.keyboardKeyHeightDp, opacity = opacityState.intValue / 100f, cornerDp = s.keyboardCornerDp,
                             haptics = s.keyboardHaptics, repeatDelayMs = s.keyboardRepeatDelayMs.toLong(),
-                            showFn = s.keyboardShowFnRow, showNav = s.keyboardShowNavRow,
+                            showFn = s.keyboardShowFnRow, showNav = s.keyboardShowNavRow, extra = s.keyboardExtraKeys, swapCapsCtrl = s.keyboardSwapCapsCtrl,
                         ),
                         raw = { Offset(view?.rawX ?: 0f, view?.rawY ?: 0f) },
                         onResizeStart = ::beginResize, onResize = ::resize,
@@ -458,8 +458,9 @@ private fun KeyboardUi(
                 enabled = typed.isNotEmpty(),
             ) { Text("Send") }
         }
+        if (style.extra.isNotEmpty() && layout != KbLayoutId.EMOJI) KeyRow(KeyboardLayout.extraRow(style.extra), shift, mods, keyH, fs, style, onKey, onModDown, onModUp, onSpecial)
         if (showFn) KeyRow(KeyboardLayout.functionRow, shift, mods, keyH, fs, style, onKey, onModDown, onModUp, onSpecial)
-        KeyboardLayout.rowsFor(layout, compact).forEach { row -> KeyRow(row, shift, mods, keyH, fs, style, onKey, onModDown, onModUp, onSpecial) }
+        KeyboardLayout.rowsFor(layout, compact).let { if (style.swapCapsCtrl) KeyboardLayout.swapCapsCtrl(it) else it }.forEach { row -> KeyRow(row, shift, mods, keyH, fs, style, onKey, onModDown, onModUp, onSpecial) }
         if (showNav) KeyRow(KeyboardLayout.navRow, shift, mods, keyH, fs, style, onKey, onModDown, onModUp, onSpecial)
         // Grip in the bottom corner: drag to make the whole keyboard bigger or smaller.
         if (!docked) Box(Modifier.fillMaxWidth().height(20.dp), contentAlignment = Alignment.CenterEnd) {
@@ -595,7 +596,7 @@ private fun Keycap(
 /** How the keyboard looks and feels, from the settings. */
 internal data class KbStyle(
     val keyHeightDp: Int, val opacity: Float, val cornerDp: Int, val haptics: Boolean, val repeatDelayMs: Long,
-    val showFn: Boolean, val showNav: Boolean,
+    val showFn: Boolean, val showNav: Boolean, val extra: String = "", val swapCapsCtrl: Boolean = false,
 )
 
 /** What Shift types on this key, shown small on the key; null when it adds nothing. */

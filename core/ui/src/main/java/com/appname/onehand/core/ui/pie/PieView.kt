@@ -149,8 +149,12 @@ fun PieView(state: PieRenderState, modifier: Modifier = Modifier, progress: Floa
         val g = state.pie
         withTransform({ scale(scaleAll, scaleAll, Offset(cx, cy)); rotate(spin, Offset(cx, cy)) }) {
             drawSlices(state, cx, cy, p, alphaAll, itemPainters, measurer)
-            if (state.ext != null) drawExtension(state, cx, cy, alphaAll, extPainters, measurer)
+            val ext = state.ext
+            val second = ext != null && com.appname.onehand.core.model.ExtOwner.isRing(ext.owner)
+            // A slice's extension takes the place of the outer ring; an outer-ring button's extension is a second band outside it.
+            if (ext != null && !second) drawExtension(state, cx, cy, alphaAll, extPainters, measurer)
             else if (g.ringEnabled) drawRing(state, cx, cy, p, alphaAll, ringPainters, topPainter, bottomPainter, measurer)
+            if (ext != null && second) drawExtension(state, cx, cy, alphaAll, extPainters, measurer)
             drawCenter(state, cx, cy, alphaAll, measurer)
             if (g.slidersStraight) drawStraightSliders(state, g, alphaAll, topPainter, bottomPainter)
         }
@@ -436,8 +440,8 @@ private fun DrawScope.drawExtension(
     if (n == 0) return
     val per = g.extPerItemDeg(n)
     val start = g.extStart(ext.owner, n)
-    val r1 = g.ringInner
-    val r2 = g.ringOuter
+    val r1 = g.extInner(ext.owner)
+    val r2 = g.extOuter(ext.owner)
     val gapDeg = degOf(3.dp.toPx() / max(1f, (r1 + r2) / 2f))
     val corner = min(st.cornerDp.dp.toPx(), (r2 - r1) / 2.4f)
     val hl = (state.hit as? PieHit.Ext)?.index

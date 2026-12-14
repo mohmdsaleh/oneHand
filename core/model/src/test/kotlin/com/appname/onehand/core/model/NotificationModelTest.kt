@@ -6,6 +6,37 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NotificationModelTest {
+    @Test
+    fun ruleWindowsMayCrossMidnight() {
+        val r = NotificationRule("1", fromHour = 22, toHour = 7)
+        assertTrue(r.activeAt(23)); assertTrue(r.activeAt(3)); assertFalse(r.activeAt(12))
+        assertTrue(NotificationRule("2").activeAt(12))
+        val info = NotifInfo("k", "a", "A", "t", "x")
+        assertFalse(NotificationRules.matches(r, info, hour = 12))
+        assertTrue(NotificationRules.matches(r, info, hour = 1))
+    }
+
+    @Test
+    fun extraKeyRowTypesTheGivenCharacters() {
+        val row = KeyboardLayout.extraRow("{} ()😀")
+        assertEquals(listOf("{", "}", "(", ")", "😀"), row.map { it.text })
+    }
+
+    @Test
+    fun quickRepliesFilterPerApp() {
+        val all = listOf("OK", "whatsapp|On my way", "telegram|Later")
+        assertEquals(listOf("On my way", "OK"), QuickReplies.forApp(all, "com.whatsapp", "WhatsApp"))
+        assertEquals(listOf("OK"), QuickReplies.forApp(all, "com.other", "Other"))
+    }
+
+    @Test
+    fun autoRulesAreNotHidden() {
+        val r = listOf(NotificationRule("1", "a", listOf("code"), RuleAction.AUTO_COPY_CODE))
+        val info = NotifInfo("k", "a", "A", "t", "your code 1234")
+        assertEquals(setOf(RuleAction.AUTO_COPY_CODE), NotificationRules.autoActions(r, info))
+        assertEquals(1, NotificationRules.apply(listOf(info), r).size)
+    }
+
     private fun n(key: String, pkg: String = "a", time: Long = 0, ongoing: Boolean = false, text: String = "hi", big: String = "", lines: List<String> = emptyList(),
                   msgs: List<NotifMessage> = emptyList(), group: Boolean = false) =
         NotifInfo(key, pkg, pkg.uppercase(), "t", text, bigText = big, lines = lines, messages = msgs, isConversation = msgs.isNotEmpty(), isGroupChat = group, timeMs = time, ongoing = ongoing)

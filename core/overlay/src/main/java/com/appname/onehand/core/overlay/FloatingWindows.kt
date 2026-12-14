@@ -58,6 +58,9 @@ class WindowPositions(context: Context) {
  * Several panels (notes, calculator, notifications …) open at once as real windows that can be dragged by their
  * title bar and resized from the bottom-right corner. They do not dim the screen or take touches outside themselves.
  */
+/** True inside a floating window: the content then fills the window instead of sizing itself. */
+internal val LocalInFloating = androidx.compose.runtime.compositionLocalOf { false }
+
 class FloatingWindows(
     private val ui: Context,
     private val wm: WindowManager,
@@ -99,16 +102,21 @@ class FloatingWindows(
         val (sw, sh) = screen()
         val custom = customs[id]
         val wide = id == ModuleIds.NOTES || id == ModuleIds.NOTIFICATION_LIST
-        val defW = dp(custom?.widthDp ?: if (wide) 380 else 320)
-        val defH = dp(custom?.heightDp ?: if (wide) 460 else 400)
+        val tall = custom == null && id == ModuleIds.NOTIFICATION_LIST
+        val defW = minOf(dp(custom?.widthDp ?: if (wide) 380 else 320), sw)
+        // The notification list is tall by default: most of the screen's height, against the right edge.
+        val docked = tall && NotificationPrefsBridge.prefs.value.dockSide
+        val defH = if (docked) sh else if (tall) (sh * 0.82f).toInt() else dp(custom?.heightDp ?: if (wide) 460 else 400)
         val n = open.size
         val start = if (custom != null && !custom.remember) {
             // Option lists sit low on the screen, near where the keyboard and the text being typed usually are.
             WindowRect((sw - defW) / 2, (sh * 0.45f).toInt(), defW, defH)
+        } else if (tall) {
+            if (docked) WindowRect(sw - defW, 0, defW, defH) else WindowRect(sw - defW - dp(8), (sh * 0.06f).toInt(), defW, defH)
         } else {
             WindowRect((sw - defW) / 2 + dp(36) * n, dp(72) + dp(36) * n, defW, defH)
         }
-        val saved = if (custom == null || custom.remember) positions.get(displayKey(), id)?.takeIf { it.w > 0 } else null
+        val saved = if (docked) null else if (custom == null || custom.remember) positions.get(displayKey(), id)?.takeIf { it.w > 0 } else null
         val rect = (saved ?: start).clamp(sw, sh, dp(MIN_W_DP), dp(MIN_H_DP))
         // Only text windows may take focus, so the on-screen keyboard works there while everything else leaves the app underneath alone.
         val focusable = id == ModuleIds.NOTES
@@ -135,7 +143,11 @@ class FloatingWindows(
                         onResize = { dx, dy -> resize(id, dx, dy) },
                         onCommit = { save(id) },
                         onClose = { close(id) },
-                    ) { if (custom != null) custom.body { close(id) } else content(id) { close(id) } }
+                    ) {
+                        androidx.compose.runtime.CompositionLocalProvider(LocalInFloating provides true) {
+                            if (custom != null) custom.body { close(id) } else content(id) { close(id) }
+                        }
+                    }
                 }
             }
         }
@@ -245,7 +257,7 @@ private fun Frame(
                 Box(Modifier.weight(1f).fillMaxSize().dragBy(raw, onStart, onMove, onCommit).padding(start = 16.dp), contentAlignment = Alignment.CenterStart) {
                     Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                IconButton(onClick = onClose, modifier = Modifier.size(40.dp)) { Icon(Icons.Rounded.Close, null, Modifier.size(18.dp)) }
+                IconButton(onClick = onClose, modifier = Modifier.size(40.dp)) { Icon(Icons.Rounded.Close, androidx.compose.ui.res.stringResource(R.string.panel_close), Modifier.size(18.dp)) }
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 Box(Modifier.fillMaxSize().padding(12.dp)) { body() }

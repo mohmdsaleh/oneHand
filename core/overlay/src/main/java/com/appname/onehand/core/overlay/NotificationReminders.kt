@@ -19,6 +19,8 @@ object NotificationPrefsBridge {
     internal fun set(p: NotificationPrefs) {
         _prefs.value = p
         com.appname.onehand.core.actions.NotificationBridge.historyMinutes = p.historyMinutes
+        com.appname.onehand.core.actions.NotificationBridge.autoRules = p.rules
+        com.appname.onehand.core.actions.NotificationBridge.removeSystemNotices = p.removeSystemNotices
     }
 }
 

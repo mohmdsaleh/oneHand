@@ -204,6 +204,15 @@ fun InputExtrasScreen(onBack: () -> Unit, onProfiles: () -> Unit, onShortcuts: (
         }
         item { SwitchRow(stringResource(R.string.kb_show_fn), null, s.keyboardShowFnRow, { v -> viewModel.edit { it.copy(keyboardShowFnRow = v) } }, pos = GroupPos.MIDDLE) }
         item { SwitchRow(stringResource(R.string.kb_show_nav), null, s.keyboardShowNavRow, { v -> viewModel.edit { it.copy(keyboardShowNavRow = v) } }, pos = GroupPos.MIDDLE) }
+        item { SwitchRow(stringResource(R.string.kb_swap), stringResource(R.string.kb_swap_sub), s.keyboardSwapCapsCtrl, { v -> viewModel.edit { it.copy(keyboardSwapCapsCtrl = v) } }, pos = GroupPos.MIDDLE) }
+        item {
+            val st = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(s.keyboardExtraKeys) }
+            androidx.compose.material3.OutlinedTextField(
+                st.value, { v -> st.value = v; viewModel.edit { it.copy(keyboardExtraKeys = v) } },
+                androidx.compose.ui.Modifier.fillMaxWidth().padding(vertical = 2.dp), singleLine = true,
+                label = { androidx.compose.material3.Text(stringResource(R.string.kb_extra_keys)) },
+            )
+        }
         item { SwitchRow(stringResource(R.string.haptics), null, s.keyboardHaptics, { v -> viewModel.edit { it.copy(keyboardHaptics = v) } }, pos = GroupPos.LAST) }
 
         item { SectionHeader(stringResource(R.string.input_more)) }

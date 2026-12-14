@@ -138,6 +138,10 @@ data class AppSettings(
     val keyboardRepeatDelayMs: Int = 420,
     val keyboardShowFnRow: Boolean = false,
     val keyboardShowNavRow: Boolean = false,
+    /** Your own symbols, shown as one extra row of keys above the keyboard (for example the ones programmers need). */
+    val keyboardExtraKeys: String = "",
+    /** Caps Lock acts as Ctrl and the left Ctrl key as Caps Lock. */
+    val keyboardSwapCapsCtrl: Boolean = false,
     /** How much the pointer speeds up when the finger moves fast, percent. */
     val mouseAccelerationPercent: Int = 60,
     val mousePadOpacityPercent: Int = 100,
@@ -298,6 +302,7 @@ data class AppSettings(
             keyboardWidthPercent = if (keyboardWidthPercent == 0) 0 else keyboardWidthPercent.coerceIn(40, 100),
             keyboardKeyHeightDp = keyboardKeyHeightDp.coerceIn(28, 64),
             keyboardOpacityPercent = keyboardOpacityPercent.coerceIn(30, 100),
+            keyboardExtraKeys = keyboardExtraKeys.filter { !it.isWhitespace() }.take(24),
             keyboardCornerDp = keyboardCornerDp.coerceIn(4, 28),
             keyboardRepeatDelayMs = keyboardRepeatDelayMs.coerceIn(200, 800),
             mouseAccelerationPercent = mouseAccelerationPercent.coerceIn(0, 100),

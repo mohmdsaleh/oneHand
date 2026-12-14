@@ -198,6 +198,8 @@ object ActionCatalog {
         CustomAction(ActionIds.PASTE_LAST, R.string.a_paste_last, R.string.a_paste_last_sub, D, Icons.Rounded.ContentPaste, listOf(Requirement.ACCESSIBILITY)) { ctx ->
             ctx.requireHost()?.pasteClipboard() ?: false
         },
+        // The executor handles this one itself: it runs whatever action ran before it.
+        CustomAction(ActionIds.REPEAT_LAST, R.string.a_repeat_last, R.string.a_repeat_last_sub, D, Icons.Rounded.RestartAlt, emptyList()) { false },
         CustomAction(ActionIds.KEYBOARD, R.string.a_keyboard, R.string.a_keyboard_sub, D, Icons.Rounded.Keyboard, listOf(Requirement.ACCESSIBILITY, Requirement.SHIZUKU)) { ctx ->
             ctx.requireHost()?.showKeyboard()?.let { true } ?: false
         },

@@ -251,4 +251,6 @@
     <string name="kind_text">Insert text</string>
     <string name="kind_panel">Button window</string>
     <string name="kind_panel_sub">%1$d buttons</string>
+    <string name="a_repeat_last">Repeat last action</string>
+    <string name="a_repeat_last_sub">Runs the action you used just before this one again</string>
 </resources>

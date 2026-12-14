@@ -33,6 +33,7 @@ class SettingsViewModel @Inject constructor(
     private val controls: SystemControls,
     private val autoBackup: com.appname.onehand.core.data.AutoBackup,
     private val resolver: com.appname.onehand.core.actions.ActionResolver,
+    private val shizuku: com.appname.onehand.core.actions.ShizukuShell,
 ) : ViewModel() {
     val settings: StateFlow<AppSettings> = repository.settings
     val permissionState: StateFlow<PermissionChecker.State> = permissions.state
@@ -43,6 +44,20 @@ class SettingsViewModel @Inject constructor(
     val messages: SharedFlow<Int> = _messages
 
     fun edit(transform: (AppSettings) -> AppSettings) = repository.edit(transform)
+
+    /** Hides (or restores) the Android system's own notification channels, through Shizuku. Tells the person what happened. */
+    fun silenceSystemNotices(hide: Boolean) {
+        viewModelScope.launch {
+            val n = shizuku.setChannelImportance(if (hide) 0 else 2)
+            val msg = when {
+                n > 0 -> context.getString(R.string.notif_sys_done, n)
+                n == 0 -> context.getString(R.string.notif_sys_nothing)
+                n == -1 -> context.getString(R.string.notif_sys_no_shizuku)
+                else -> context.getString(R.string.notif_sys_failed)
+            }
+            android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
 
     fun refresh() {
         permissions.refresh()

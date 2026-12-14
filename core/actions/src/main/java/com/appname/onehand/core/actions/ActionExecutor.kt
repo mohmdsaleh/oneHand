@@ -30,6 +30,9 @@ class ActionExecutor @Inject constructor(
     private val controls: SystemControls,
     private val recents: RecentApps,
 ) {
+    /** The last action that ran from a button; "Repeat last" runs it again. */
+    @Volatile private var lastRef: ActionRef? = null
+
     suspend fun execute(ref: ActionRef, host: ActionHost?): Boolean = execute(ref, host, 0)
 
     private suspend fun execute(ref: ActionRef, host: ActionHost?, depth: Int): Boolean = withContext(Dispatchers.Main) {
@@ -48,6 +51,11 @@ class ActionExecutor @Inject constructor(
             return@withContext false
         }
         val ctx = ActionContext(context, host, shell, controls, recents)
+        if (ref.kind == ActionKind.ACTION && ref.id == com.appname.onehand.core.model.ActionIds.REPEAT_LAST) {
+            val last = lastRef
+            return@withContext if (last == null || depth >= MacroSpec.MAX_DEPTH) false else execute(last, host, depth + 1)
+        }
+        if (depth == 0) lastRef = ref
         runCatching { run(ref, ctx, host, depth) }
             .onFailure { AppLog.log("Action", "${ref.key} failed: ${it.message}") }
             .getOrDefault(false)

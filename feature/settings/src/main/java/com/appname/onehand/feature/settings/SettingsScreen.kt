@@ -148,7 +148,7 @@ fun SettingsScreen(
                 value = query, onValueChange = { query = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                 placeholder = { Text(stringResource(R.string.settings_search)) },
                 leadingIcon = { androidx.compose.material3.Icon(Icons.Rounded.Search, null) },
-                trailingIcon = { if (query.isNotEmpty()) androidx.compose.material3.IconButton(onClick = { query = "" }) { androidx.compose.material3.Icon(Icons.Rounded.Close, null) } },
+                trailingIcon = { if (query.isNotEmpty()) androidx.compose.material3.IconButton(onClick = { query = "" }) { androidx.compose.material3.Icon(Icons.Rounded.Close, androidx.compose.ui.res.stringResource(android.R.string.cancel)) } },
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
             )
         }
@@ -163,7 +163,7 @@ fun SettingsScreen(
                 trailing = { ChevronIcon() },
             )
         }
-        mark("notification notifications panel إشعارات")
+        mark("notification notifications panel إشعارات copy share remind swipe tap history group fold stripe toolbar bottom quick replies keep open one line compact rules hide pin highlight نسخ مشاركة تذكير سحب سجل تجميع ردود سريعة قواعد إخفاء تثبيت")
         row {
             SettingRow(
                 title = stringResource(R.string.notif_title),
@@ -173,6 +173,26 @@ fun SettingsScreen(
                 onClick = onNotifications,
                 trailing = { ChevronIcon() },
             )
+        }
+        mark("templates quick setups one hand dex minimal قوالب إعدادات جاهزة يد واحدة")
+        row {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            androidx.compose.foundation.layout.Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(stringResource(R.string.tpl_title), style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.tpl_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class) androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(
+                        com.appname.onehand.core.model.SetupTemplate.ONE_HAND to R.string.tpl_one_hand,
+                        com.appname.onehand.core.model.SetupTemplate.DEX to R.string.tpl_dex,
+                        com.appname.onehand.core.model.SetupTemplate.MINIMAL to R.string.tpl_minimal,
+                    ).forEach { (t, label) ->
+                        TonalPill(stringResource(label), onClick = {
+                            viewModel.edit { com.appname.onehand.core.model.SetupTemplates.apply(it, t) }
+                            android.widget.Toast.makeText(ctx, ctx.getString(R.string.tpl_applied), android.widget.Toast.LENGTH_SHORT).show()
+                        })
+                    }
+                }
+            }
         }
         mark("diagnostics logs report تشخيص سجل")
         row { Spacer(Modifier.height(8.dp)) }

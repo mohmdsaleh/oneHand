@@ -125,7 +125,7 @@ private fun NoteList(notes: List<Note>, onOpen: (Note) -> Unit, onNew: () -> Uni
         if (notes.isNotEmpty()) OutlinedTextField(
             query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, shape = CircleShape,
             placeholder = { Text(stringResource(R.string.note_search)) }, leadingIcon = { Icon(Icons.Rounded.Search, null) },
-            trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, null) } },
+            trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, stringResource(R.string.panel_close)) } },
         )
         if (shown.isEmpty()) {
             Text(stringResource(if (notes.isEmpty()) R.string.note_empty else R.string.note_no_match), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(vertical = 12.dp))

@@ -113,4 +113,16 @@
     <string name="snippet_pick_title">Pick a text</string>
     <string name="panel_filter_all_apps">All apps</string>
     <string name="panel_options">Copy codes and links</string>
+    <string name="panel_more">More</string>
+    <string name="panel_today">Today</string>
+    <string name="panel_yesterday">Yesterday</string>
+    <string name="panel_earlier">Earlier</string>
+    <string name="panel_ongoing_n">Ongoing (%1$d)</string>
+    <string name="panel_tab_summary">Last hour</string>
+    <string name="panel_summary_note">%1$d notifications in the last hour</string>
+    <string name="panel_tip">Tip: tap the text to unfold it, long-press to select, swipe right to mark as read, left to remove.</string>
+    <string name="panel_tip_ok">Got it</string>
+    <string name="panel_collapse_groups">Fold all apps</string>
+    <string name="panel_expand_groups">Unfold all apps</string>
+    <string name="panel_select_app">Select all of this app</string>
 </resources>

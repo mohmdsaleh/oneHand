@@ -35,8 +35,13 @@ object PieDimensions {
     fun ringWidthDp(style: PieStyle): Float = RING_WIDTH_DP * (style.pieSizeDp / 170f).coerceIn(0.75f, 1.3f)
 
     /** True when some slice opens a ring as an extension, which needs the outer band. */
-    fun hasExtensions(settings: AppSettings): Boolean = (settings.slices.map { it.tap } + settings.ringButtons).any { s ->
-        s.kind == com.appname.onehand.core.model.ActionKind.RING && settings.ring(s.id)?.extend == true
+    fun hasExtensions(settings: AppSettings): Boolean = settings.slices.any { s ->
+        s.tap.kind == com.appname.onehand.core.model.ActionKind.RING && settings.ring(s.tap.id)?.extend == true
+    }
+
+    /** True when an outer-ring button opens a ring as a second band outside the outer ring. */
+    fun hasRingButtonExtensions(settings: AppSettings): Boolean = settings.outerRingEnabled && settings.ringButtons.any { b ->
+        b.kind == com.appname.onehand.core.model.ActionKind.RING && settings.ring(b.id)?.extend == true
     }
 
     fun extentDp(settings: AppSettings, style: PieStyle, ring: Boolean = settings.outerRingEnabled): Float =
@@ -74,6 +79,7 @@ object PieDimensions {
             flick = settings.flickToSelect,
             verticalMargin = verticalMargin,
             extReserve = hasExtensions(settings),
+            ext2Reserve = hasRingButtonExtensions(settings),
             sliderLayout = settings.sliderLayout,
             sliderLengthPercent = settings.sliderLengthPercent,
             sliderButtons = settings.sliderButtons,

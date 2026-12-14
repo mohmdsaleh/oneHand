@@ -412,3 +412,28 @@ Honest limits: none of this has been run on a device or on DeX; injected keys fo
 - The app filter has an "All apps" chip (selected when nothing is filtered).
 - With one app on screen, the buttons all its notifications share (for example Mark as read) appear at the top and act on every one of them.
 - Compact pill buttons in the panel, and smaller paddings and margins across the app (lists, cards, headers, rows).
+
+## Two levels of outer rings
+
+An outer-ring button that opens a ring (with "Open as an extension" on) now fans its items out in a second band outside the outer ring, while the first ring with its buttons stays visible. Hover the button, then slide outward onto a tile. Slices still use the first band as before. (`PieGeometry.ring2Inner/ring2Outer`, `ext2Reserve`.)
+
+## Notifications round 3
+- The list fills a floating window (tall by default, right edge); no clipped bottom, one title (count only in the window).
+- Every card has an expand arrow; tapping the text folds/unfolds it. Single-line titles, time on the right.
+- Copy/Share/Remind/Options behind one "⋯" button (switchable). Thin app-colour stripe (thicker when < 2 min old).
+- Today / Yesterday / Earlier headings in the flat list; folded apps are remembered; fold-all and select-all-of-app buttons.
+- Swipe right = mark as read (if the notification has such a button) else remove; swipe left = remove.
+- Quick-reply chips, "Ongoing (N)" chip, "Last hour" summary tab, search inside history, one-line mode, toolbar at the bottom, first-use tip.
+
+## Batch 1
+- Rules can now act on arrival: copy the code / remove. Quick replies per app ("whatsapp|text"). Long swipe left snoozes. Dock-to-right-edge option for the floating list.
+
+## Batch 2
+- Keyboard: an extra row of your own symbols (Settings > Input). Shortcuts (Ctrl+…), clipboard, per-app layout, global opacity and per-app pie profiles already existed.
+
+## Batch 3
+- Quick setups (One hand / DeX / Minimal notifications) in Settings, applied with `SetupTemplates` (unit-tested). Auto backup, onboarding/practice, and pie presets already existed.
+
+## Batch 4
+- Remove system notices ("… is displaying over other apps") through Shizuku (`ShizukuShell.setChannelImportance`) plus a listener-side cancel; works best with root-started Shizuku.
+- Repeat-last action, Caps/Ctrl swap, rule hour windows (quiet hours).

@@ -156,6 +156,39 @@ class ShizukuShell @Inject constructor() {
         }
     }
 
+    /**
+     * Sets the importance of every notification channel of [pkg] (default: the Android system itself, which posts
+     * "... is displaying over other apps"). IMPORTANCE_NONE (0) hides them; 2 puts them back to quiet.
+     * Needs a privileged caller: it works when Shizuku runs with root and may be refused when it runs through ADB.
+     * @return how many channels were changed, or a negative number when nothing could be done.
+     */
+    suspend fun setChannelImportance(importance: Int, pkg: String = "android", uid: Int = 1000): Int = withContext(Dispatchers.IO) {
+        if (!isGranted()) return@withContext -1
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) HiddenApiBypass.addHiddenApiExemptions("")
+            val binder = ShizukuBinderWrapper(SystemServiceHelper.getSystemService("notification"))
+            val nm = Class.forName("android.app.INotificationManager\$Stub").getMethod("asInterface", IBinder::class.java).invoke(null, binder)!!
+            val get = nm.javaClass.methods.first { it.name == "getNotificationChannelsForPackage" }
+            val args = get.parameterTypes.map { t -> when (t) { String::class.java -> pkg; Int::class.javaPrimitiveType -> uid; Boolean::class.javaPrimitiveType -> true; else -> null } }
+            val slice = get.invoke(nm, *args.toTypedArray())!!
+            @Suppress("UNCHECKED_CAST")
+            val channels = slice.javaClass.getMethod("getList").invoke(slice) as List<android.app.NotificationChannel>
+            val update = nm.javaClass.methods.first { it.name == "updateNotificationChannelForPackage" }
+            var n = 0
+            for (ch in channels) {
+                if (ch.importance == importance) continue
+                ch.importance = importance
+                update.invoke(nm, pkg, uid, ch)
+                n++
+            }
+            AppLog.log("Shizuku", "Channels of $pkg set to importance $importance: $n of ${channels.size}")
+            n
+        }.getOrElse {
+            AppLog.log("Shizuku", "Channel change failed: ${it.cause?.message ?: it.message}")
+            -2
+        }
+    }
+
     companion object {
         const val REQUEST_CODE = 4242
         private const val INJECT_ASYNC = 0

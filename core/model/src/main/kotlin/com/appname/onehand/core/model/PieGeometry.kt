@@ -76,13 +76,27 @@ data class PieGeometry(
     /** Length of a straight slider, percent of [radius]. */
     val sliderLinePercent: Int = 100,
     val sliderThicknessPercent: Int = 100,
+    /** Room for a second outer band, where an outer-ring button fans out the ring it opens. */
+    val ext2Reserve: Boolean = false,
 ) : PieLayout {
     val holeRadius: Float get() = radius * holeFraction.coerceIn(0f, 0.85f)
     val ringInner: Float get() = radius + ringGap
     val ringOuter: Float get() = ringInner + ringWidth
 
+    /** The second outer band: sits outside the first ring and keeps it visible. */
+    val ring2Inner: Float get() = ringOuter + ringGap / 2f
+    val ring2Outer: Float get() = ring2Inner + ringWidth
+
+    /** Inner and outer radius of the band an extension of [owner] is drawn in. */
+    fun extInner(owner: Int): Float = if (ExtOwner.isRing(owner)) ring2Inner else ringInner
+    fun extOuter(owner: Int): Float = if (ExtOwner.isRing(owner)) ring2Outer else ringOuter
+
     override val outerExtent: Float
-        get() = if (ringEnabled || extReserve) ringOuter else radius
+        get() = when {
+            ext2Reserve && ringEnabled -> ring2Outer
+            ringEnabled || extReserve -> ringOuter
+            else -> radius
+        }
 
     override val keepsExtensionOverControls: Boolean get() = false
 
@@ -272,7 +286,9 @@ data class PieGeometry(
     /** Which extension tile is under the finger, or null. */
     fun extHit(p: Polar, owner: Int, count: Int): Int? {
         if (count <= 0) return null
-        if (p.distance < radius + ringGap / 2f || p.distance > ringOuter + ringWidth * RING_TOLERANCE) return null
+        val lo = if (ExtOwner.isRing(owner)) ring2Inner - ringGap / 4f else radius + ringGap / 2f
+        val hi = extOuter(owner) + ringWidth * RING_TOLERANCE
+        if (p.distance < lo || p.distance > hi) return null
         val per = extPerItemDeg(count)
         val start = extStart(owner, count)
         if (p.theta < start || p.theta > start + per * count) return null
@@ -410,7 +426,9 @@ data class PieGeometry(
     override fun inExtZone(x: Float, y: Float, owner: Int, count: Int): Boolean {
         if (count <= 0) return false
         val p = toPolar(x, y)
-        return p.distance >= radius + ringGap / 2f && p.theta in -95f..95f
+        // The second band's zone starts at the first ring, so the finger can go back to the ring's buttons.
+        val from = if (ExtOwner.isRing(owner)) ringOuter else radius + ringGap / 2f
+        return p.distance >= from && p.theta in -95f..95f
     }
 
     /**
@@ -555,13 +573,14 @@ data class PieGeometry(
             sliderStyle: SliderStyle = SliderStyle.ARC,
             sliderLinePercent: Int = 100,
             sliderThicknessPercent: Int = 100,
+            ext2Reserve: Boolean = false,
         ): PieGeometry {
             val cx = if (side == Edge.RIGHT) screenWidth else 0f
             val probe = PieGeometry(
                 side, cx, 0f, radius, holeFraction, sliceCount, fillEdge,
                 ringEnabled, ringGap, ringWidth, ringButtonCount, slidersEnabled, flick, extReserve,
                 sliderLayout, sliderLengthPercent, sliderButtons, topSliderOn, bottomSliderOn,
-                sliderStyle, sliderLinePercent, sliderThicknessPercent,
+                sliderStyle, sliderLinePercent, sliderThicknessPercent, ext2Reserve,
             )
             // Keep the whole thing on screen: the pie and the straight sliders above or below it.
             val minY = probe.extentAbove + verticalMargin

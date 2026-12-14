@@ -95,6 +95,8 @@ private fun actionName(a: RuleAction) = when (a) {
     RuleAction.HIDE -> R.string.notif_rule_hide
     RuleAction.PIN -> R.string.notif_rule_pin
     RuleAction.HIGHLIGHT -> R.string.notif_rule_highlight
+    RuleAction.AUTO_COPY_CODE -> R.string.notif_rule_auto_copy
+    RuleAction.AUTO_REMOVE -> R.string.notif_rule_auto_remove
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -103,6 +105,8 @@ private fun RuleDialog(apps: List<AppEntry>, onDismiss: () -> Unit, onSave: (Not
     var pkg by rememberSaveable { mutableStateOf("") }
     var keywords by rememberSaveable { mutableStateOf("") }
     var action by rememberSaveable { mutableStateOf(RuleAction.HIDE) }
+    var fromH by rememberSaveable { mutableStateOf("") }
+    var toH by rememberSaveable { mutableStateOf("") }
     var choosing by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     val words = keywords.split(',', '،', '\n').map { it.trim() }.filter { it.isNotEmpty() }
@@ -128,6 +132,11 @@ private fun RuleDialog(apps: List<AppEntry>, onDismiss: () -> Unit, onSave: (Not
                         label = { Text(stringResource(R.string.notif_rule_words)) },
                         supportingText = { Text(stringResource(R.string.notif_rule_words_hint)) },
                     )
+                    androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(fromH, { v -> fromH = v.filter { it.isDigit() }.take(2) }, Modifier.weight(1f), singleLine = true, label = { Text(stringResource(R.string.notif_rule_from)) })
+                        OutlinedTextField(toH, { v -> toH = v.filter { it.isDigit() }.take(2) }, Modifier.weight(1f), singleLine = true, label = { Text(stringResource(R.string.notif_rule_to)) })
+                    }
+                    Text(stringResource(R.string.notif_rule_hours_hint), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         RuleAction.entries.forEach { a ->
                             FilterChip(selected = action == a, onClick = { action = a }, label = { Text(stringResource(actionName(a))) }, shape = CircleShape)
@@ -139,7 +148,11 @@ private fun RuleDialog(apps: List<AppEntry>, onDismiss: () -> Unit, onSave: (Not
         confirmButton = {
             TextButton(
                 enabled = !choosing && (pkg.isNotEmpty() || words.isNotEmpty()),
-                onClick = { onSave(NotificationRule(id = java.util.UUID.randomUUID().toString(), pkg = pkg, keywords = words, action = action)) },
+                onClick = { onSave(NotificationRule(
+                    id = java.util.UUID.randomUUID().toString(), pkg = pkg, keywords = words, action = action,
+                    fromHour = fromH.toIntOrNull()?.takeIf { it in 0..23 && toH.toIntOrNull() in 0..23 } ?: -1,
+                    toHour = toH.toIntOrNull()?.takeIf { it in 0..23 && fromH.toIntOrNull() in 0..23 } ?: -1,
+                )) },
             ) { Text(stringResource(R.string.notif_rule_save)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.reset_all_cancel)) } },

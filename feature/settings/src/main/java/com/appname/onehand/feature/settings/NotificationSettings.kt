@@ -1,6 +1,7 @@
 package com.appname.onehand.feature.settings
 
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
@@ -171,7 +172,27 @@ fun NotificationSettingsScreen(onBack: () -> Unit, onExcluded: () -> Unit, onSha
         }
         item { SwitchRow(stringResource(R.string.notif_swipe), stringResource(R.string.notif_swipe_sub), p.swipeToDismiss, { v -> edit { it.copy(swipeToDismiss = v) } }, pos = GroupPos.MIDDLE) }
         item { SwitchRow(stringResource(R.string.notif_show_actions), stringResource(R.string.notif_show_actions_sub), p.showActions, { v -> edit { it.copy(showActions = v) } }, pos = GroupPos.MIDDLE) }
-        item { SwitchRow(stringResource(R.string.notif_keep_open), stringResource(R.string.notif_keep_open_sub), p.keepOpen, { v -> edit { it.copy(keepOpen = v) } }, pos = GroupPos.LAST) }
+        item { SwitchRow(stringResource(R.string.notif_keep_open), stringResource(R.string.notif_keep_open_sub), p.keepOpen, { v -> edit { it.copy(keepOpen = v) } }, pos = GroupPos.MIDDLE) }
+        item { SwitchRow(stringResource(R.string.notif_tools_menu), stringResource(R.string.notif_tools_menu_sub), p.toolsInMenu, { v -> edit { it.copy(toolsInMenu = v) } }, pos = GroupPos.MIDDLE) }
+        item { SwitchRow(stringResource(R.string.notif_stripe), stringResource(R.string.notif_stripe_sub), p.appStripe, { v -> edit { it.copy(appStripe = v) } }, pos = GroupPos.MIDDLE) }
+        item { SwitchRow(stringResource(R.string.notif_toolbar_bottom), stringResource(R.string.notif_toolbar_bottom_sub), p.toolbarBottom, { v -> edit { it.copy(toolbarBottom = v) } }, pos = GroupPos.MIDDLE) }
+        item { SwitchRow(stringResource(R.string.notif_ultra), stringResource(R.string.notif_ultra_sub), p.ultraCompact, { v -> edit { it.copy(ultraCompact = v) } }, pos = GroupPos.MIDDLE) }
+        item { SwitchRow(stringResource(R.string.notif_dock), stringResource(R.string.notif_dock_sub), p.dockSide, { v -> edit { it.copy(dockSide = v) } }, pos = GroupPos.MIDDLE) }
+        item { SwitchRow(stringResource(R.string.notif_sys), stringResource(R.string.notif_sys_sub), p.removeSystemNotices, { v -> edit { it.copy(removeSystemNotices = v) }; if (v) viewModel.silenceSystemNotices(true) }, pos = GroupPos.MIDDLE) }
+        item {
+            androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                androidx.compose.material3.OutlinedButton(onClick = { viewModel.silenceSystemNotices(true) }) { androidx.compose.material3.Text(stringResource(R.string.notif_sys_hide)) }
+                androidx.compose.material3.OutlinedButton(onClick = { viewModel.silenceSystemNotices(false) }) { androidx.compose.material3.Text(stringResource(R.string.notif_sys_restore)) }
+            }
+        }
+        item {
+            val state = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(p.quickReplies.joinToString(", ")) }
+            androidx.compose.material3.OutlinedTextField(
+                state.value, { v -> state.value = v; edit { it.copy(quickReplies = v.split(',', '،').map { r -> r.trim() }.filter { r -> r.isNotEmpty() }) } },
+                Modifier.padding(top = 2.dp).fillMaxWidth(),
+                label = { androidx.compose.material3.Text(stringResource(R.string.notif_quick_replies)) },
+            )
+        }
 
         item { SectionHeader(stringResource(R.string.notif_behavior)) }
         item { SwitchRow(stringResource(R.string.notif_group), stringResource(R.string.notif_group_sub), p.groupByApp, { v -> edit { it.copy(groupByApp = v) } }, pos = GroupPos.FIRST) }

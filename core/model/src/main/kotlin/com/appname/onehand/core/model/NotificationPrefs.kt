@@ -47,8 +47,23 @@ data class NotificationPrefs(
     val showActions: Boolean = true,
     /** The list stays open when you tap outside it, until you close it with its X (it opens as a floating window). */
     val keepOpen: Boolean = false,
+    /** Copy, share, remind and the found codes sit behind one "more" button, so the title gets the full width. */
+    val toolsInMenu: Boolean = true,
+    /** A thin stripe in the app's colour on the edge of each card. */
+    val appStripe: Boolean = true,
+    /** The title bar and its buttons sit at the bottom of the list, near the thumb. */
+    val toolbarBottom: Boolean = false,
+    /** One line per notification: the title and the start of the text. */
+    val ultraCompact: Boolean = false,
+    /** The floating list opens as a full-height panel against the right edge. */
+    val dockSide: Boolean = false,
+    /** Quietly removes the system's own notices (such as "... is displaying over other apps") whenever they can be removed. */
+    val removeSystemNotices: Boolean = false,
+    /** Ready answers offered above the reply field. */
+    val quickReplies: List<String> = listOf("👍", "OK", "Thanks", "شكراً"),
 ) {
     fun sanitized() = copy(
+        quickReplies = quickReplies.map { it.trim() }.filter { it.isNotEmpty() }.take(12),
         fontScalePercent = fontScalePercent.coerceIn(80, 150),
         cornerDp = cornerDp.coerceIn(4, 32),
         titleScalePercent = titleScalePercent.coerceIn(80, 160),
@@ -96,7 +111,7 @@ enum class NotifCardStyle { FILLED, OUTLINED, FLAT }
 enum class NotifDensity { COMPACT, NORMAL, EXPANDED, VERY_EXPANDED }
 
 @Serializable
-enum class RuleAction { HIDE, PIN, HIGHLIGHT }
+enum class RuleAction { HIDE, PIN, HIGHLIGHT, AUTO_COPY_CODE, AUTO_REMOVE }
 
 /**
  * "Notifications of [pkg] that contain any of [keywords] get [action]". An empty [pkg] means every app,
@@ -108,7 +123,16 @@ data class NotificationRule(
     val pkg: String = "",
     val keywords: List<String> = emptyList(),
     val action: RuleAction = RuleAction.HIDE,
-)
+    /** Hours of the day (0-23) in which the rule is active, [fromHour] to [toHour]; -1 means always. A window may cross midnight. */
+    val fromHour: Int = -1,
+    val toHour: Int = -1,
+) {
+    fun activeAt(hour: Int): Boolean = when {
+        fromHour !in 0..23 || toHour !in 0..23 || fromHour == toHour -> true
+        fromHour < toHour -> hour in fromHour until toHour
+        else -> hour >= fromHour || hour < toHour
+    }
+}
 
 /** Text matching that treats Arabic-Indic digits like ASCII ones and ignores case and Arabic diacritics. */
 object NotificationSearch {
@@ -138,12 +162,17 @@ object NotificationSearch {
 }
 
 object NotificationRules {
-    fun matches(rule: NotificationRule, n: NotifInfo): Boolean {
+    fun matches(rule: NotificationRule, n: NotifInfo, hour: Int = java.time.LocalTime.now().hour): Boolean {
+        if (!rule.activeAt(hour)) return false
         if (rule.pkg.isNotEmpty() && rule.pkg != n.pkg) return false
         if (rule.keywords.isEmpty()) return true
         val h = NotificationSearch.haystack(n)
         return rule.keywords.any { k -> NotificationSearch.normalize(k.trim()).let { it.isNotEmpty() && it in h } }
     }
+
+    /** The notifications that should be acted on automatically when they arrive. */
+    fun autoActions(rules: List<NotificationRule>, n: NotifInfo): Set<RuleAction> =
+        actionsFor(rules, n).filter { it == RuleAction.AUTO_COPY_CODE || it == RuleAction.AUTO_REMOVE }.toSet()
 
     fun actionsFor(rules: List<NotificationRule>, n: NotifInfo): Set<RuleAction> =
         rules.filter { matches(it, n) }.map { it.action }.toSet()
@@ -153,6 +182,19 @@ object NotificationRules {
         if (rules.isEmpty()) return list
         val kept = list.filter { RuleAction.HIDE !in actionsFor(rules, it) }
         return kept.filter { RuleAction.PIN in actionsFor(rules, it) } + kept.filter { RuleAction.PIN !in actionsFor(rules, it) }
+    }
+}
+
+/** Quick replies: an entry written "app|text" is offered only for apps whose package or name contains "app". */
+object QuickReplies {
+    fun forApp(all: List<String>, pkg: String, appName: String): List<String> {
+        val p = pkg.lowercase(); val a = appName.lowercase()
+        val general = all.filter { '|' !in it }
+        val specific = all.filter { '|' in it }.mapNotNull { e ->
+            val k = e.substringBefore('|').trim().lowercase(); val t = e.substringAfter('|').trim()
+            if (k.isNotEmpty() && t.isNotEmpty() && (k in p || k in a)) t else null
+        }
+        return (specific + general).distinct()
     }
 }
 

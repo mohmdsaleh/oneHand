@@ -31,6 +31,7 @@ object ActionIds {
     const val NEW_NOTE = "new_note"
     const val NEW_NOTE_PASTE = "new_note_paste"
     const val PASTE_LAST = "paste_last"
+    const val REPEAT_LAST = "repeat_last"
     const val OPEN_PIE = "open_pie"
     const val FLASHLIGHT = "flashlight"
     const val AUTO_ROTATE = "auto_rotate"

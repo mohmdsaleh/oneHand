@@ -256,4 +256,6 @@
     <string name="kind_text">إدخال نص</string>
     <string name="kind_panel">نافذة أزرار</string>
     <string name="kind_panel_sub">%1$d أزرار</string>
+    <string name="a_repeat_last">تكرار آخر إجراء</string>
+    <string name="a_repeat_last_sub">يعيد تشغيل الإجراء الذي استخدمته قبل هذا مباشرة</string>
 </resources>

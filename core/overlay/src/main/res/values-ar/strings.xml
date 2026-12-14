@@ -114,4 +114,16 @@
     <string name="snippet_pick_title">اختر نصاً</string>
     <string name="panel_filter_all_apps">كل التطبيقات</string>
     <string name="panel_options">نسخ الرموز والروابط</string>
+    <string name="panel_more">المزيد</string>
+    <string name="panel_today">اليوم</string>
+    <string name="panel_yesterday">أمس</string>
+    <string name="panel_earlier">أقدم</string>
+    <string name="panel_ongoing_n">جارية (%1$d)</string>
+    <string name="panel_tab_summary">آخر ساعة</string>
+    <string name="panel_summary_note">%1$d إشعارات في آخر ساعة</string>
+    <string name="panel_tip">نصيحة: انقر على النص لتوسيعه، اضغط مطولاً للتحديد، اسحب يميناً للقراءة ويساراً للحذف.</string>
+    <string name="panel_tip_ok">فهمت</string>
+    <string name="panel_collapse_groups">طي كل التطبيقات</string>
+    <string name="panel_expand_groups">فتح كل التطبيقات</string>
+    <string name="panel_select_app">تحديد كل إشعارات التطبيق</string>
 </resources>
