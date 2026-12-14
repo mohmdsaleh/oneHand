@@ -78,6 +78,8 @@ data class HandleConfig(
     /** App package to preset id: while that app is in front this handle opens the preset's pie instead. */
     val appProfiles: Map<String, String> = emptyMap(),
     val gestures: HandleGestures = HandleGestures(),
+    /** Milliseconds after the pie or list opens during which nothing can be picked, so you can look first. 0 is off. */
+    val openLockMs: Int = 0,
     /** Which screen this handle lives on. */
     val display: HandleDisplay = HandleDisplay.PHONE,
     /** Position and size for particular display resolutions ([DisplayKey]); the plain fields apply to the rest. */
@@ -96,6 +98,7 @@ data class HandleConfig(
         thicknessDp = thicknessDp.coerceIn(1, 500),
         positionPercent = positionPercent.coerceIn(0, 100),
         opacity = opacity.coerceIn(0, 100),
+        openLockMs = openLockMs.coerceIn(0, 3000),
         profile = profile.copy(
             slices = profile.slices.take(AppSettings.MAX_SLICES),
             ringButtons = profile.ringButtons.take(AppSettings.MAX_RING_BUTTONS),

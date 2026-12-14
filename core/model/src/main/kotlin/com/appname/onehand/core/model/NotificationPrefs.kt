@@ -14,6 +14,8 @@ data class NotificationPrefs(
     /** Lines of text shown while a notification is collapsed. */
     val collapsedLines: Int = 2,
     val showAvatars: Boolean = true,
+    /** A small number next to the title of a chat that holds several messages. */
+    val showCountBadge: Boolean = true,
     val showAppIcons: Boolean = true,
     val foldGroupsByDefault: Boolean = false,
     val showOngoingByDefault: Boolean = false,
@@ -39,6 +41,12 @@ data class NotificationPrefs(
     val timeFormat: NotifTimeFormat = NotifTimeFormat.RELATIVE,
     /** Slide a card sideways to remove it. */
     val swipeToDismiss: Boolean = true,
+    /** What a short swipe to the right does. */
+    val swipeRight: NotifSwipeAction = NotifSwipeAction.READ,
+    /** A long swipe to the right; NONE means the long swipe does what the short one does. */
+    val swipeLongRight: NotifSwipeAction = NotifSwipeAction.NONE,
+    val swipeLeft: NotifSwipeAction = NotifSwipeAction.REMOVE,
+    val swipeLongLeft: NotifSwipeAction = NotifSwipeAction.SNOOZE,
     /** What tapping a card does. */
     val tapAction: NotifTapAction = NotifTapAction.OPEN_APP,
     /** Width of the panel when it opens as a dialog. */
@@ -100,6 +108,35 @@ enum class NotifTimeFormat { RELATIVE, CLOCK, HIDDEN }
 
 @Serializable
 enum class NotifTapAction { OPEN_APP, EXPAND, SELECT }
+
+/** What sliding a notification card sideways can do. */
+@Serializable
+enum class NotifSwipeAction { NONE, REMOVE, READ, SNOOZE, COPY, OPEN }
+
+object NotifSwipe {
+    /** How far, as a fraction of the card, a swipe must go before lifting the finger acts. */
+    const val ARM = 0.4f
+
+    /** How far before the long variant takes over. */
+    const val LONG = 0.75f
+
+    /** The action for a swipe of [frac] of the card width; [right] is the direction. */
+    fun pick(p: NotificationPrefs, right: Boolean, frac: Float): NotifSwipeAction {
+        val long = frac > LONG
+        return if (right) {
+            if (long && p.swipeLongRight != NotifSwipeAction.NONE) p.swipeLongRight else p.swipeRight
+        } else {
+            if (long && p.swipeLongLeft != NotifSwipeAction.NONE) p.swipeLongLeft else p.swipeLeft
+        }
+    }
+
+    /** Mark as read needs a button on the notification; without one it removes it, as before. */
+    fun effective(a: NotifSwipeAction, hasReadButton: Boolean, clearable: Boolean): NotifSwipeAction = when {
+        a == NotifSwipeAction.READ && !hasReadButton -> if (clearable) NotifSwipeAction.REMOVE else NotifSwipeAction.NONE
+        !clearable && (a == NotifSwipeAction.REMOVE || a == NotifSwipeAction.SNOOZE) -> NotifSwipeAction.NONE
+        else -> a
+    }
+}
 
 @Serializable
 enum class NotifPanelWidth(val maxDp: Int) { NARROW(420), NORMAL(560), WIDE(760) }

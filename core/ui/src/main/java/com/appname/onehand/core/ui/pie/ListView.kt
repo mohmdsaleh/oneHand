@@ -39,7 +39,7 @@ private fun RectF.topLeft() = Offset(left, top)
 /** One rounded row: icon on the left, text next to it. Used for slices and for extension tiles. */
 private fun DrawScope.drawRow(
     rect: RectF, item: PieItemUi, painter: Painter?, highlighted: Boolean, hold: Boolean,
-    st: PieStyle, alpha: Float, measurer: TextMeasurer, reserveRight: Float = 0f,
+    st: PieStyle, alpha: Float, measurer: TextMeasurer, reserveRight: Float = 0f, closing: Boolean = false,
 ) {
     val grow = if (highlighted) st.listGrowDp.dp.toPx() else 0f
     val r = rect.inflate(grow, grow)
@@ -48,7 +48,7 @@ private fun DrawScope.drawRow(
     if (st.shadowAlpha > 0f) {
         drawRoundRect(Color.Black, Offset(r.left, r.top + 3.dp.toPx()), r.size(), CornerRadius(radius), alpha = st.shadowAlpha * 0.5f * rowAlpha)
     }
-    val fill = st.itemFill(if (highlighted) (if (hold) st.wedgeHold else st.wedgeHighlight) else st.wedge, item, highlighted)
+    val fill = if (closing) CloseRed else st.itemFill(if (highlighted) (if (hold) st.wedgeHold else st.wedgeHighlight) else st.wedge, item, highlighted)
     drawRoundRect(fill, r.topLeft(), r.size(), CornerRadius(radius), alpha = rowAlpha)
     st.outline?.let { drawRoundRect(it, r.topLeft(), r.size(), CornerRadius(radius), alpha = alpha, style = Stroke(st.outlineWidthDp.dp.toPx())) }
     if (st.listBorderDp > 0f) {
@@ -60,7 +60,7 @@ private fun DrawScope.drawRow(
         drawRoundRect(st.trackFill, Offset(r.left + 6.dp.toPx(), r.top + inset), Size(barW, r.height - 2f * inset), CornerRadius(barW / 2f), alpha = alpha)
     }
 
-    val color = contentOn(fill, item, if (highlighted) st.iconHighlight else st.icon)
+    val color = if (closing) Color.White else contentOn(fill, item, if (highlighted) st.iconHighlight else st.icon)
     val pad = max(12.dp.toPx(), radius * 0.55f) + if (st.listAccentBar) 8.dp.toPx() else 0f
     var textLeft = r.left + pad
     val iconSize = min(st.iconSizeDp.dp.toPx(), r.height * 0.56f)
@@ -214,6 +214,7 @@ internal fun DrawScope.drawList(
                 drawRow(
                     rect, item, extPainters.getOrNull(level)?.getOrNull(i), rowHl, state.holdActive && hlExt == i, st, alpha, measurer,
                     reserveRight = if (extOpen.closable) rect.height else 0f,
+                    closing = extOpen.closable && (hlClose == i || (hlExt == i && state.holdActive)),
                 )
                 // Recent apps: an X at the right end of the row closes the app.
                 if (extOpen.closable) {

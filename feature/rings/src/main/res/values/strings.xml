@@ -87,4 +87,5 @@
     <string name="slider_relative">Safe slider (no jumps)</string>
     <string name="slider_relative_sub">The value follows how far you move your finger from where it landed, so touching the slider never makes it jump, for example the volume.</string>
     <string name="change_color">Change button color</string>
+    <string name="ring_look_title">How this ring opens</string>
 </resources>

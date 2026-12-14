@@ -57,7 +57,7 @@
     <string name="app_pie_pick_app">Choose an app</string>
     <string name="app_pie_pick_pie">Pie for %1$s</string>
     <string name="section_gestures">Handle gestures</string>
-    <string name="gestures_hint">What touching the handle itself does. Swiping inward still opens the pie. A double tap delays a single tap slightly so the two can be told apart.</string>
+    <string name="gestures_hint">What touching the handle itself does. Swiping inward still opens the pie. Tap "Open pie" on any row to open it that way instead: it appears next to your finger and stays open until you pick something or tap outside. A double tap delays a single tap slightly so the two can be told apart.</string>
     <string name="gesture_tap">Tap</string>
     <string name="gesture_double_tap">Double tap</string>
     <string name="gesture_long_press">Long press</string>
@@ -81,4 +81,9 @@
     <string name="per_screen_sub">Give this handle a different position and size on a screen of a particular resolution, for example the big DeX monitor.</string>
     <string name="per_screen_none">Screens appear here once the accessibility service is running.</string>
     <string name="per_screen_off">(not connected)</string>
+    <string name="gesture_open_pie">Open pie</string>
+    <string name="section_open_lock">After opening</string>
+    <string name="open_lock">Touch delay after opening</string>
+    <string name="open_lock_off">Off</string>
+    <string name="open_lock_hint">After a swipe opens the pie or list, nothing is highlighted or picked for this long, so you can look at what is under your finger first. Lifting your finger inside this time does nothing. Applies to this handle only.</string>
 </resources>

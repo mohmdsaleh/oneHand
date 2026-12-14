@@ -464,3 +464,22 @@ An outer-ring button that opens a ring (with "Open as an extension" on) now fans
 ## List: section titles, subtitles, dividers
 - Slice → "Section title (list)" (`SliceConfig.header`): a divider and a small title pill on the edge above that row. No geometry change, so touch behaviour is unchanged.
 - Look → List rows: "Second line under the name" (shows the action category when the row is tall enough) and "Lines between rows" (`listSubtitles`, `listDividers`).
+- Grid option moved to the top of the ring editor under "How this ring opens" (it used to sit at the bottom).
+
+## Opening the pie without an inward swipe
+- Handle → Gestures: every row (tap, double tap, long press, swipe up/down along the handle) has an "Open pie" button. The pie opens next to the finger on that handle and stays open (sticky) until an action or a tap outside. Implemented in `OverlayController.runHandleGesture/openPieAt`. Not tested on a device.
+
+## Notification message count
+- A chat notification shows a red number next to its title when it stands for 2+ messages: the most of MessagingStyle message count, the app's own `Notification.number`, inbox lines, and how many notifications share the same sender in the same app (`NotificationText.messageCount`). Switch: Settings → Notifications → "Message count". Not tested on a device.
+
+## Swipe preview on notification cards
+- While a card is dragged sideways, a colored layer behind it shows what lifting the finger will do: Remove (red), Mark as read (right swipe, only when the notification has a "read" button), or Snooze N min (long left swipe). It is dimmed until the swipe is far enough to trigger (40%), and a hint says to keep going to snooze.
+
+## Custom swipe actions for notification cards
+- Settings → Notifications → "What each swipe does": short/long swipe right and left, each = Nothing/Same as short, Remove, Mark as read, Snooze, Copy text or Open app (`NotifSwipeAction`, `NotifSwipe.pick/effective`). Defaults keep the old behaviour. Mark as read without a read button falls back to Remove; Remove/Snooze on non-removable notifications do nothing. The preview behind the card follows the choice.
+
+## Recent apps: red when it will close
+- On a recent-apps extension (pie tile or list row), the tile turns red with a white icon while holding it would close that app (hold armed, or the close button hit). The list "section titles" and "lines between rows" controls were removed from the UI (the unused model fields remain so saved settings still load).
+
+## Touch delay after opening (per handle)
+- Handle → "After opening" → "Touch delay after opening" (0–3000 ms, step 50; `HandleConfig.openLockMs`). While it runs, `GestureEngine` reports no hit (nothing highlighted, no slider change, no hold) and lifting the finger cancels. When it ends, `OverlayController.lockEnd` calls `engine.refresh` so what the resting finger is on lights up. Not applied to the tap/long-press "Open pie" gestures (sticky mode).

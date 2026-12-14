@@ -400,4 +400,19 @@
     <string name="notif_rule_from">من الساعة</string>
     <string name="notif_rule_to">إلى الساعة</string>
     <string name="notif_rule_hours_hint">اختياري، من 0 إلى 23. املأ الحقلين لتعمل القاعدة في هذه الساعات فقط (يمكن أن تتجاوز منتصف الليل، مثل 22 إلى 7).</string>
+    <string name="notif_count_badge">عدد الرسائل</string>
+    <string name="notif_count_badge_sub">يعرض رقماً بجانب المحادثة التي فيها عدة رسائل، مثل 5 رسائل من مرسل واحد</string>
+    <string name="notif_swipe_actions">ماذا يفعل كل سحب</string>
+    <string name="notif_swipe_actions_sub">أثناء السحب تُظهر البطاقة ما سيحدث. السحب الطويل المضبوط على «مثل القصير» يفعل ما يفعله القصير.</string>
+    <string name="swipe_slot_right">سحب لليمين</string>
+    <string name="swipe_slot_long_right">سحب طويل لليمين</string>
+    <string name="swipe_slot_left">سحب لليسار</string>
+    <string name="swipe_slot_long_left">سحب طويل لليسار</string>
+    <string name="swipe_act_none">لا شيء</string>
+    <string name="swipe_act_same">مثل القصير</string>
+    <string name="swipe_act_remove">إزالة</string>
+    <string name="swipe_act_read">تعيين كمقروء</string>
+    <string name="swipe_act_snooze">تأجيل</string>
+    <string name="swipe_act_copy">نسخ النص</string>
+    <string name="swipe_act_open">فتح التطبيق</string>
 </resources>

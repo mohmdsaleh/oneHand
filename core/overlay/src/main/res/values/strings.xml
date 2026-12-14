@@ -125,4 +125,10 @@
     <string name="panel_collapse_groups">Fold all apps</string>
     <string name="panel_expand_groups">Unfold all apps</string>
     <string name="panel_select_app">Select all of this app</string>
+    <string name="swipe_remove">Remove</string>
+    <string name="swipe_read">Mark as read</string>
+    <string name="swipe_snooze">Snooze %1$d min</string>
+    <string name="swipe_more_snooze">more to snooze</string>
+    <string name="swipe_open">Open app</string>
+    <string name="swipe_nothing">Nothing</string>
 </resources>

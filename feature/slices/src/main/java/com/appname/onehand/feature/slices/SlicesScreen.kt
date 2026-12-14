@@ -154,7 +154,6 @@ fun SlicesScreen(onOpenRings: () -> Unit, viewModel: SettingsEditorViewModel = h
             onPickIcon = { iconPicker = true },
             onClearHold = { viewModel.edit { s -> s.copy(slices = s.slices.map { if (it.id == slice.id) it.copy(hold = ActionRef.None) else it }) } },
             onPickColor = { c -> viewModel.edit { s -> s.copy(slices = s.slices.map { if (it.id == slice.id) it.copy(color = c) else it }) } },
-            onHeader = { h -> viewModel.edit { s -> s.copy(slices = s.slices.map { if (it.id == slice.id) it.copy(header = h.take(24)) else it }) } },
             onRemove = {
                 editing = null
                 viewModel.edit { s -> s.copy(slices = s.slices.filterNot { it.id == slice.id }) }
@@ -221,7 +220,6 @@ private fun SliceSheet(
     onPickIcon: () -> Unit,
     onClearHold: () -> Unit,
     onPickColor: (Long) -> Unit,
-    onHeader: (String) -> Unit,
     onRemove: () -> Unit,
 ) {
     val deps = rememberUiDeps()
@@ -289,14 +287,6 @@ private fun SliceSheet(
                     onPick = { onPickColor(it); customDialog = false },
                 )
             }
-            androidx.compose.material3.OutlinedTextField(
-                value = slice.header,
-                onValueChange = onHeader,
-                label = { Text(stringResource(R.string.slice_header_label)) },
-                supportingText = { Text(stringResource(R.string.slice_header_hint)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-            )
             Text(
                 stringResource(R.string.hold_hint, settings.holdDelayMs),
                 style = MaterialTheme.typography.bodySmall,

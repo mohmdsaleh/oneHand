@@ -136,6 +136,7 @@ fun NotificationSettingsScreen(onBack: () -> Unit, onExcluded: () -> Unit, onSha
                 com.appname.onehand.core.ui.components.SegmentedPills(styles, p.cardStyle.ordinal, { i -> edit { it.copy(cardStyle = com.appname.onehand.core.model.NotifCardStyle.entries[i]) } })
             }
         }
+        item { SwitchRow(stringResource(R.string.notif_count_badge), stringResource(R.string.notif_count_badge_sub), p.showCountBadge, { v -> edit { it.copy(showCountBadge = v) } }, pos = GroupPos.MIDDLE) }
         item { SwitchRow(stringResource(R.string.notif_avatars), stringResource(R.string.notif_avatars_sub), p.showAvatars, { v -> edit { it.copy(showAvatars = v) } }, pos = GroupPos.MIDDLE) }
         item { SwitchRow(stringResource(R.string.notif_app_icons), null, p.showAppIcons, { v -> edit { it.copy(showAppIcons = v) } }, pos = GroupPos.LAST) }
 
@@ -171,6 +172,16 @@ fun NotificationSettingsScreen(onBack: () -> Unit, onExcluded: () -> Unit, onSha
             }
         }
         item { SwitchRow(stringResource(R.string.notif_swipe), stringResource(R.string.notif_swipe_sub), p.swipeToDismiss, { v -> edit { it.copy(swipeToDismiss = v) } }, pos = GroupPos.MIDDLE) }
+        item {
+            com.appname.onehand.core.ui.components.GroupCard(GroupPos.MIDDLE) {
+                androidx.compose.material3.Text(stringResource(R.string.notif_swipe_actions), style = androidx.compose.material3.MaterialTheme.typography.titleSmall)
+                androidx.compose.material3.Text(stringResource(R.string.notif_swipe_actions_sub), style = androidx.compose.material3.MaterialTheme.typography.bodySmall, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant, modifier = androidx.compose.ui.Modifier.padding(bottom = 6.dp))
+                SwipePicker(R.string.swipe_slot_right, p.swipeRight, false) { v -> edit { it.copy(swipeRight = v) } }
+                SwipePicker(R.string.swipe_slot_long_right, p.swipeLongRight, true) { v -> edit { it.copy(swipeLongRight = v) } }
+                SwipePicker(R.string.swipe_slot_left, p.swipeLeft, false) { v -> edit { it.copy(swipeLeft = v) } }
+                SwipePicker(R.string.swipe_slot_long_left, p.swipeLongLeft, true) { v -> edit { it.copy(swipeLongLeft = v) } }
+            }
+        }
         item { SwitchRow(stringResource(R.string.notif_show_actions), stringResource(R.string.notif_show_actions_sub), p.showActions, { v -> edit { it.copy(showActions = v) } }, pos = GroupPos.MIDDLE) }
         item { SwitchRow(stringResource(R.string.notif_keep_open), stringResource(R.string.notif_keep_open_sub), p.keepOpen, { v -> edit { it.copy(keepOpen = v) } }, pos = GroupPos.MIDDLE) }
         item { SwitchRow(stringResource(R.string.notif_tools_menu), stringResource(R.string.notif_tools_menu_sub), p.toolsInMenu, { v -> edit { it.copy(toolsInMenu = v) } }, pos = GroupPos.MIDDLE) }
@@ -222,4 +233,23 @@ fun NotificationShareTargetScreen(onBack: () -> Unit, viewModel: SettingsViewMod
         selected = setOfNotNull(p.shareTargetPackage.takeIf { it.isNotBlank() }), onBack = onBack,
         onToggle = { pkg, on -> viewModel.edit { it.copy(notificationPrefs = it.notificationPrefs.copy(shareTargetPackage = if (on) pkg else "")) } },
     )
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@androidx.compose.runtime.Composable
+private fun SwipePicker(title: Int, value: com.appname.onehand.core.model.NotifSwipeAction, isLong: Boolean, onPick: (com.appname.onehand.core.model.NotifSwipeAction) -> Unit) {
+    androidx.compose.material3.Text(stringResource(title), style = androidx.compose.material3.MaterialTheme.typography.labelLarge, modifier = androidx.compose.ui.Modifier.padding(top = 8.dp))
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
+        com.appname.onehand.core.model.NotifSwipeAction.entries.forEach { a ->
+            val label = when (a) {
+                com.appname.onehand.core.model.NotifSwipeAction.NONE -> if (isLong) R.string.swipe_act_same else R.string.swipe_act_none
+                com.appname.onehand.core.model.NotifSwipeAction.REMOVE -> R.string.swipe_act_remove
+                com.appname.onehand.core.model.NotifSwipeAction.READ -> R.string.swipe_act_read
+                com.appname.onehand.core.model.NotifSwipeAction.SNOOZE -> R.string.swipe_act_snooze
+                com.appname.onehand.core.model.NotifSwipeAction.COPY -> R.string.swipe_act_copy
+                com.appname.onehand.core.model.NotifSwipeAction.OPEN -> R.string.swipe_act_open
+            }
+            androidx.compose.material3.FilterChip(selected = value == a, onClick = { onPick(a) }, label = { androidx.compose.material3.Text(stringResource(label)) })
+        }
+    }
 }

@@ -44,6 +44,8 @@ class GestureEngine(
     private val extensionHold: (Int) -> Boolean = { false },
     /** A release sooner than this after the finger reached a button picks nothing, so a swipe that just passes over rows does nothing. */
     private val releaseGuardMs: () -> Long = { 0L },
+    /** After the pie opens by a swipe, nothing is touched for this long, so there is time to look first. */
+    private val openLockMs: () -> Long = { 0L },
 ) {
     enum class Phase { IDLE, PENDING, ACTIVE }
 
@@ -69,6 +71,9 @@ class GestureEngine(
     private var downX = 0f
     private var downY = 0f
     private var hitSince = 0L
+    private var openedAt = Long.MIN_VALUE
+    private var lastX = 0f
+    private var lastY = 0f
     private var capturedSliderTop: Boolean? = null
     private var lastSliderValue = -1f
 
@@ -110,6 +115,7 @@ class GestureEngine(
                     geometry = geo
                     phase = Phase.ACTIVE
                     hitSince = timeMs
+                    openedAt = timeMs
                     listener.onOpen(geo)
                     updateHit(x, y, timeMs)
                     return true
@@ -178,7 +184,14 @@ class GestureEngine(
         if (wasActive) listener.onClose()
     }
 
+    /** True while the opening lock still blocks touching anything. */
+    fun isLocked(timeMs: Long): Boolean = phase == Phase.ACTIVE && openedAt != Long.MIN_VALUE && timeMs - openedAt < openLockMs()
+
+    /** Re-reads what is under the finger, for when the opening lock has just ended with the finger resting. */
+    fun refresh(timeMs: Long): Boolean = if (phase == Phase.ACTIVE) updateHit(lastX, lastY, timeMs) else false
+
     private fun reset() {
+        openedAt = Long.MIN_VALUE
         phase = Phase.IDLE
         geometry = null
         hit = PieHit.None
@@ -191,7 +204,9 @@ class GestureEngine(
 
     private fun updateHit(x: Float, y: Float, timeMs: Long): Boolean {
         val geo = geometry ?: return false
-        val newHit = computeHit(geo, x, y)
+        lastX = x
+        lastY = y
+        val newHit = if (isLocked(timeMs)) PieHit.None else computeHit(geo, x, y)
 
         val previous = hit
         val sameTarget = sameTarget(previous, newHit)

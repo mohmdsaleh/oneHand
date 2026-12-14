@@ -105,5 +105,4 @@
     <string name="btn_color_strength">Button color strength</string>
     <string name="btn_colors_hint">Gives every action its own color so you can tell buttons apart at a glance. A color chosen for a slice always wins.</string>
     <string name="list_subtitles">Second line under the name</string>
-    <string name="list_dividers">Lines between rows</string>
 </resources>

@@ -57,7 +57,7 @@
     <string name="app_pie_pick_app">اختر تطبيقًا</string>
     <string name="app_pie_pick_pie">دائرة %1$s</string>
     <string name="section_gestures">إيماءات المقبض</string>
-    <string name="gestures_hint">ما يفعله لمس المقبض نفسه. السحب إلى الداخل ما زال يفتح الدائرة. النقر المزدوج يؤخر النقرة الواحدة قليلًا للتمييز بينهما.</string>
+    <string name="gestures_hint">ما يفعله لمس المقبض نفسه. السحب إلى الداخل ما زال يفتح الدائرة. اضغط "افتح الـ pie" في أي صف لفتحها بهذه الطريقة: تظهر بجانب إصبعك وتبقى مفتوحة حتى تختار شيئاً أو تلمس خارجها. النقر المزدوج يؤخر النقرة الواحدة قليلًا للتمييز بينهما.</string>
     <string name="gesture_tap">نقرة</string>
     <string name="gesture_double_tap">نقرتان</string>
     <string name="gesture_long_press">ضغط مطوّل</string>
@@ -82,4 +82,9 @@
     <string name="per_screen_sub">امنح هذا المقبض موضعاً وحجماً مختلفين على شاشة بدقة معينة، مثل شاشة DeX الكبيرة.</string>
     <string name="per_screen_none">تظهر الشاشات هنا عندما تعمل خدمة إمكانية الوصول.</string>
     <string name="per_screen_off">(غير متصلة)</string>
+    <string name="gesture_open_pie">افتح الـ pie</string>
+    <string name="section_open_lock">بعد الفتح</string>
+    <string name="open_lock">تأخير اللمس بعد الفتح</string>
+    <string name="open_lock_off">متوقف</string>
+    <string name="open_lock_hint">بعد أن يفتح السحب الـ pie أو الـ list لا يُحدَّد ولا يُختار شيء طوال هذه المدة، لتنظر إلى ما تحت إصبعك أولاً. رفع الإصبع خلالها لا يفعل شيئاً. ينطبق على هذا المقبض فقط.</string>
 </resources>

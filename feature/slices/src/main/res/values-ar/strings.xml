@@ -29,6 +29,4 @@
     <string name="btn_color_title">لون الزر</string>
     <string name="btn_color_none">بدون</string>
     <string name="btn_color_custom">مخصص…</string>
-    <string name="slice_header_label">عنوان القسم (list)</string>
-    <string name="slice_header_hint">يظهر فوق هذا الصف في ثيم list مع فاصل. اتركه فارغاً لعدم الإظهار.</string>
 </resources>

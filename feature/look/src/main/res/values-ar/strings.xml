@@ -106,5 +106,4 @@
     <string name="btn_color_strength">قوة لون الزر</string>
     <string name="btn_colors_hint">يعطي كل إجراء لوناً خاصاً ليسهل التمييز بين الأزرار بنظرة سريعة. اللون الذي تختاره لشريحة له الأولوية دائماً.</string>
     <string name="list_subtitles">سطر ثانٍ تحت الاسم</string>
-    <string name="list_dividers">خطوط بين الصفوف</string>
 </resources>

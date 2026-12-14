@@ -28,6 +28,4 @@
     <string name="btn_color_title">Button color</string>
     <string name="btn_color_none">None</string>
     <string name="btn_color_custom">Custom…</string>
-    <string name="slice_header_label">Section title (list)</string>
-    <string name="slice_header_hint">Shown above this row in the List theme, with a divider. Leave empty for none.</string>
 </resources>

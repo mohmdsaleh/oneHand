@@ -60,6 +60,9 @@ data class PieItemUi(
     val header: String? = null,
 )
 
+/** Color of a tile that is about to close a recent app. */
+internal val CloseRed = Color(0xFFE53935)
+
 fun PieItemUi.withTint(own: Long, ref: com.appname.onehand.core.model.ActionRef, auto: Boolean): PieItemUi =
     copy(tint = com.appname.onehand.core.model.ActionTint.pick(own, ref, auto))
 
@@ -469,14 +472,16 @@ private fun DrawScope.drawExtension(
         val a1 = g.screenAngle(start + per * (i + 1) - gapDeg / 2f)
         val path = annularSectorPath(cx, cy, r1 - grow * 0.4f, r2 + grow, min(a0, a1), max(a0, a1), corner)
         if (st.shadowAlpha > 0f) translate(0f, 3.dp.toPx()) { drawPath(path, Color.Black, alpha = st.shadowAlpha * 0.5f * alpha) }
-        val fill = st.itemFill(if (isHl) (if (state.holdActive) st.wedgeHold else st.wedgeHighlight) else st.wedge, ext.items[i], isHl)
+        // Holding a recent app closes it, so the tile turns red while that is what lifting the finger will do.
+        val closing = isHl && state.holdActive && ext.closable
+        val fill = if (closing) CloseRed else st.itemFill(if (isHl) (if (state.holdActive) st.wedgeHold else st.wedgeHighlight) else st.wedge, ext.items[i], isHl)
         drawPath(path, fill, alpha = alpha)
         st.outline?.let { drawPath(path, it, alpha = alpha, style = Stroke(st.outlineWidthDp.dp.toPx())) }
         val c = polar(cx, cy, (r1 + r2) / 2f, g.screenAngle(g.extItemCenter(ext.owner, n, i)))
         val size = min((r2 - r1) * 0.62f, st.iconSizeDp.dp.toPx() * 1.15f) * (if (isHl) 1.15f else 1f)
         val arcPx = radOf(per) * ((r1 + r2) / 2f)
         val textBox = Size((r2 - r1) * 0.9f, min(arcPx * 0.85f, (r2 - r1) * 0.8f))
-        drawPieIcon(ext.items[i].icon, painters.getOrNull(i), c, size, contentOn(fill, ext.items[i], if (isHl) st.iconHighlight else st.icon), alpha, measurer, textBox, st.textScale)
+        drawPieIcon(ext.items[i].icon, painters.getOrNull(i), c, size, if (closing) Color.White else contentOn(fill, ext.items[i], if (isHl) st.iconHighlight else st.icon), alpha, measurer, textBox, st.textScale)
     }
 }
 

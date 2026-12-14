@@ -397,4 +397,19 @@
     <string name="notif_rule_from">From hour</string>
     <string name="notif_rule_to">To hour</string>
     <string name="notif_rule_hours_hint">Optional, 0-23. Fill both to make the rule work only in those hours (it may cross midnight, for example 22 to 7).</string>
+    <string name="notif_count_badge">Message count</string>
+    <string name="notif_count_badge_sub">Shows a number next to a chat that holds several messages, for example 5 messages from one sender</string>
+    <string name="notif_swipe_actions">What each swipe does</string>
+    <string name="notif_swipe_actions_sub">While you drag, the card shows what will happen. A long swipe set to “Same as short” does what the short swipe does.</string>
+    <string name="swipe_slot_right">Swipe right</string>
+    <string name="swipe_slot_long_right">Long swipe right</string>
+    <string name="swipe_slot_left">Swipe left</string>
+    <string name="swipe_slot_long_left">Long swipe left</string>
+    <string name="swipe_act_none">Nothing</string>
+    <string name="swipe_act_same">Same as short</string>
+    <string name="swipe_act_remove">Remove</string>
+    <string name="swipe_act_read">Mark as read</string>
+    <string name="swipe_act_snooze">Snooze</string>
+    <string name="swipe_act_copy">Copy text</string>
+    <string name="swipe_act_open">Open app</string>
 </resources>

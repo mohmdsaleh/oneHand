@@ -126,4 +126,10 @@
     <string name="panel_collapse_groups">طي كل التطبيقات</string>
     <string name="panel_expand_groups">فتح كل التطبيقات</string>
     <string name="panel_select_app">تحديد كل إشعارات التطبيق</string>
+    <string name="swipe_remove">إزالة</string>
+    <string name="swipe_read">تعيين كمقروء</string>
+    <string name="swipe_snooze">تأجيل %1$d دقيقة</string>
+    <string name="swipe_more_snooze">أكثر للتأجيل</string>
+    <string name="swipe_open">فتح التطبيق</string>
+    <string name="swipe_nothing">لا شيء</string>
 </resources>

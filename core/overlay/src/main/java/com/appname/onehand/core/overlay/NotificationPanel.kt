@@ -12,6 +12,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -28,6 +31,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import com.appname.onehand.core.model.NotifSwipeAction
+import com.appname.onehand.core.model.NotifSwipe
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.UnfoldLess
@@ -494,6 +499,7 @@ private fun NotificationCard(
     var replying by remember { mutableStateOf<Int?>(null) }
     var draft by remember { mutableStateOf("") }
     val canExpand = NotificationText.canExpand(n)
+    val count = NotificationText.messageCount(n)
     var showExtras by remember { mutableStateOf(false) }
     val extracted = remember(n, prefs.showExtracted) { if (prefs.showExtracted) NotificationExtract.extract(n) else Extracted(emptyList(), emptyList(), emptyList()) }
     val plain = remember(n) { com.appname.onehand.core.model.NotificationShare.plainText(n) }
@@ -525,7 +531,59 @@ private fun NotificationCard(
     val flat = prefs.cardStyle == com.appname.onehand.core.model.NotifCardStyle.FLAT
     val outlined = prefs.cardStyle == com.appname.onehand.core.model.NotifCardStyle.OUTLINED
     var dragX by remember { mutableStateOf(0f) }
-    val swipeable = prefs.swipeToDismiss && n.clearable && !selecting
+    val swipeable = prefs.swipeToDismiss && !selecting
+    var cardW by remember { mutableStateOf(0) }
+    val readAction = entry.actions.firstOrNull { a -> !a.isReply && a.title.lowercase().let { "read" in it || "مقروء" in it } }
+    Box(Modifier.fillMaxWidth().onSizeChanged { cardW = it.width }) {
+    // What lifting the finger now would do, shown behind the card while it moves.
+    if (swipeable && dragX != 0f && cardW > 0) {
+        val frac = kotlin.math.abs(dragX) / cardW
+        val act = NotifSwipe.effective(NotifSwipe.pick(prefs, dragX > 0, frac), readAction != null, n.clearable)
+        val armed = frac > NotifSwipe.ARM && act != NotifSwipeAction.NONE
+        val cs = MaterialTheme.colorScheme
+        val bg = when (act) {
+            NotifSwipeAction.REMOVE -> cs.errorContainer
+            NotifSwipeAction.READ -> cs.primaryContainer
+            NotifSwipeAction.SNOOZE -> cs.tertiaryContainer
+            NotifSwipeAction.COPY -> cs.secondaryContainer
+            NotifSwipeAction.OPEN -> cs.surfaceContainerHighest
+            NotifSwipeAction.NONE -> cs.surfaceContainer
+        }
+        val fg = when (act) {
+            NotifSwipeAction.REMOVE -> cs.onErrorContainer
+            NotifSwipeAction.READ -> cs.onPrimaryContainer
+            NotifSwipeAction.SNOOZE -> cs.onTertiaryContainer
+            NotifSwipeAction.COPY -> cs.onSecondaryContainer
+            else -> cs.onSurface
+        }
+        val icon = when (act) {
+            NotifSwipeAction.REMOVE -> Icons.Rounded.Delete
+            NotifSwipeAction.READ -> Icons.Rounded.DoneAll
+            NotifSwipeAction.SNOOZE -> Icons.Rounded.Alarm
+            NotifSwipeAction.COPY -> Icons.Rounded.ContentCopy
+            NotifSwipeAction.OPEN -> Icons.Rounded.Close
+            NotifSwipeAction.NONE -> Icons.Rounded.Close
+        }
+        val label = when (act) {
+            NotifSwipeAction.REMOVE -> stringResource(R.string.swipe_remove)
+            NotifSwipeAction.READ -> stringResource(R.string.swipe_read)
+            NotifSwipeAction.SNOOZE -> stringResource(R.string.swipe_snooze, prefs.remindPresets.firstOrNull() ?: 15)
+            NotifSwipeAction.COPY -> stringResource(R.string.panel_copy)
+            NotifSwipeAction.OPEN -> stringResource(R.string.swipe_open)
+            NotifSwipeAction.NONE -> stringResource(R.string.swipe_nothing)
+        }
+        Surface(shape = shape, color = bg, modifier = Modifier.matchParentSize()) {
+            Row(
+                Modifier.fillMaxSize().padding(horizontal = 18.dp).graphicsLayer { alpha = if (armed) 1f else 0.55f },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = if (dragX > 0) Arrangement.Start else Arrangement.End,
+            ) {
+                if (act != NotifSwipeAction.NONE) { Icon(icon, null, tint = fg); Spacer(Modifier.width(8.dp)) }
+                Text(label, color = fg, fontWeight = FontWeight.Bold, maxLines = 1)
+                if (!armed && act != NotifSwipeAction.NONE) Text("  ›", color = fg)
+            }
+        }
+    }
     Surface(
         shape = shape,
         color = if (outlined) (if (selected || highlighted) cardColor else Color.Transparent) else if (flat && !selected && !highlighted) MaterialTheme.colorScheme.surfaceContainer else cardColor,
@@ -536,18 +594,22 @@ private fun NotificationCard(
                 if (!swipeable) Modifier else Modifier.pointerInput(n.key) {
                     detectHorizontalDragGestures(
                         onDragEnd = {
-                            if (dragX < -size.width * 0.75f) {
-                                // A long swipe to the left snoozes: it comes back as a reminder.
-                                val m = prefs.remindPresets.firstOrNull() ?: 15
-                                NotificationReminders.schedule(context, n.pkg, n.title.ifBlank { n.appName }, plain.ifBlank { n.text }, m)
-                                android.widget.Toast.makeText(context, doneFmt.replace("0", m.toString()), android.widget.Toast.LENGTH_SHORT).show()
-                                NotificationBridge.dismiss(n.key)
-                            } else if (kotlin.math.abs(dragX) > size.width * 0.4f) {
-                                // Right: mark as read when the notification has such a button; left (or no button): remove.
-                                val read = entry.actions.firstOrNull { a -> !a.isReply && a.title.lowercase().let { "read" in it || "مقروء" in it } }
-                                if (dragX > 0 && read != null) NotificationBridge.runAction(context, listOf(n.key), read.title.trim().lowercase())
-                                else NotificationBridge.dismiss(n.key)
-                            } else dragX = 0f
+                            val frac = kotlin.math.abs(dragX) / size.width
+                            val act = NotifSwipe.effective(NotifSwipe.pick(prefs, dragX > 0, frac), readAction != null, n.clearable)
+                            if (frac <= NotifSwipe.ARM || act == NotifSwipeAction.NONE) dragX = 0f
+                            else when (act) {
+                                NotifSwipeAction.REMOVE -> NotificationBridge.dismiss(n.key)
+                                NotifSwipeAction.READ -> readAction?.let { NotificationBridge.runAction(context, listOf(n.key), it.title.trim().lowercase()) }
+                                NotifSwipeAction.SNOOZE -> {
+                                    val m = prefs.remindPresets.firstOrNull() ?: 15
+                                    NotificationReminders.schedule(context, n.pkg, n.title.ifBlank { n.appName }, plain.ifBlank { n.text }, m)
+                                    android.widget.Toast.makeText(context, doneFmt.replace("0", m.toString()), android.widget.Toast.LENGTH_SHORT).show()
+                                    NotificationBridge.dismiss(n.key)
+                                }
+                                NotifSwipeAction.COPY -> { copyText(context, plain); dragX = 0f }
+                                NotifSwipeAction.OPEN -> { launchPending(context, entry.contentIntent, n.pkg); dragX = 0f }
+                                NotifSwipeAction.NONE -> dragX = 0f
+                            }
                         },
                         onDragCancel = { dragX = 0f },
                     ) { change, delta -> change.consume(); dragX += delta }
@@ -586,6 +648,7 @@ private fun NotificationCard(
                         Text(
                             buildAnnotatedString {
                                 withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(n.title.ifBlank { n.appName }) }
+                                if (prefs.showCountBadge && count > 1) withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = Color(0xFFE53935))) { append(" ($count)") }
                                 val t = NotificationText.collapsed(n)
                                 if (t.isNotBlank()) { append("  "); append(t.replace('\n', ' ')) }
                             },
@@ -598,6 +661,14 @@ private fun NotificationCard(
                                 fontSize = titleSize, modifier = Modifier.weight(1f),
                                 maxLines = if (expanded) 3 else 1, overflow = TextOverflow.Ellipsis,
                             ) else Spacer(Modifier.weight(1f))
+                            if (prefs.showCountBadge && count > 1) Surface(
+                                shape = CircleShape, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(start = 6.dp),
+                            ) {
+                                Text(
+                                    if (count > 99) "99+" else "$count", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onError, modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp), maxLines = 1,
+                                )
+                            }
                             if (timeText != null) Text(timeText, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
                         }
                         if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -684,6 +755,7 @@ private fun NotificationCard(
                 }
             }
         }
+    }
     }
 }
 

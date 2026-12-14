@@ -371,7 +371,6 @@ fun LookScreen(viewModel: SettingsEditorViewModel = hiltViewModel()) {
                     InlineSwitch(stringResource(R.string.list_icon_tile), c.listIconTile) { v -> viewModel.editTheme(theme) { it.copy(listIconTile = v) } }
                     InlineSwitch(stringResource(R.string.list_accent_bar), c.listAccentBar) { v -> viewModel.editTheme(theme) { it.copy(listAccentBar = v) } }
                     InlineSwitch(stringResource(R.string.list_subtitles), c.listSubtitles) { v -> viewModel.editTheme(theme) { it.copy(listSubtitles = v) } }
-                    InlineSwitch(stringResource(R.string.list_dividers), c.listDividers) { v -> viewModel.editTheme(theme) { it.copy(listDividers = v) } }
                     InlineSwitch(stringResource(R.string.btn_auto_colors), c.autoButtonColors) { v -> viewModel.editTheme(theme) { it.copy(autoButtonColors = v) } }
                     LabeledSlider(
                         stringResource(R.string.btn_color_strength), "${c.buttonColorStrength}%", c.buttonColorStrength.toFloat(),

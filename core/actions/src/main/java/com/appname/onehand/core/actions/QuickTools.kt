@@ -267,6 +267,15 @@ object NotificationBridge {
                 .sortedByDescending { it.postTime }
                 .take(60)
                 .mapNotNull { sbn -> runCatching { build(l, sbn) }.getOrNull() }
+                .let { list ->
+                    // Separate notifications from the same sender count together.
+                    val same = list.filter { it.info.isConversation && it.info.title.isNotBlank() }
+                        .groupingBy { it.info.pkg + "|" + it.info.title }.eachCount()
+                    list.map { e ->
+                        val c = same[e.info.pkg + "|" + e.info.title] ?: 1
+                        if (c > 1 && e.info.isConversation) NotifEntry(e.info.copy(sameSender = c), e.contentIntent, e.actions, e.avatar, e.accent) else e
+                    }
+                }
         }.getOrDefault(emptyList())
     }
 
@@ -297,7 +306,7 @@ object NotificationBridge {
             subText = str(Notification.EXTRA_SUB_TEXT), lines = lines, messages = messages,
             isConversation = conversation, isGroupChat = x.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION),
             timeMs = if (n.`when` > 0) n.`when` else sbn.postTime,
-            ongoing = sbn.isOngoing, clearable = sbn.isClearable,
+            ongoing = sbn.isOngoing, clearable = sbn.isClearable, number = n.number,
         )
         val actions = n.actions.orEmpty().map { NotifAction(it.title?.toString().orEmpty(), it.actionIntent, it.remoteInputs) }
             .filter { it.title.isNotBlank() }

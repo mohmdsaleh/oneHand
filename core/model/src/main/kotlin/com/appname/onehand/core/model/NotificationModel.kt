@@ -22,6 +22,10 @@ data class NotifInfo(
     val timeMs: Long = 0L,
     val ongoing: Boolean = false,
     val clearable: Boolean = true,
+    /** The number the app puts on the notification (Notification.number), 0 when it gives none. */
+    val number: Int = 0,
+    /** How many notifications of this app share this title (separate messages from one sender). */
+    val sameSender: Int = 1,
 )
 
 /** An app's notifications, newest first, for one section of the panel. */
@@ -30,6 +34,13 @@ data class NotifGroup(val pkg: String, val appName: String, val items: List<Noti
 }
 
 object NotificationText {
+    /** How many messages this notification stands for: the largest of what the app says and what we can count. */
+    fun messageCount(n: NotifInfo): Int {
+        if (!n.isConversation) return 1
+        val inbox = if (n.lines.size > 1) n.lines.size else 1
+        return maxOf(1, n.messages.size, n.number, inbox, n.sameSender)
+    }
+
     /** What to show collapsed: the last message of a conversation, else the plain text. */
     fun collapsed(n: NotifInfo): String = when {
         n.messages.isNotEmpty() -> n.messages.last().let { m -> if (n.isGroupChat && m.sender.isNotBlank()) "${m.sender}: ${m.text}" else m.text }

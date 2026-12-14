@@ -133,4 +133,26 @@ class NotificationModelTest {
         val t = NotificationShare.bulkText(listOf(info("a", "one", "T1"), info("b", "two")))
         assertEquals("[a] T1\none\n\n[b] two", t)
     }
+
+    @Test
+    fun aChatShowsHowManyMessagesItHolds() {
+        val msgs = (1..5).map { NotifMessage("Sam", "m$it", it.toLong()) }
+        val chat = NotifInfo("k", "p", "SMS", "Sam", "m5", messages = msgs, isConversation = true)
+        assertEquals(5, NotificationText.messageCount(chat))
+        assertEquals(7, NotificationText.messageCount(chat.copy(number = 7)))
+        assertEquals(3, NotificationText.messageCount(NotifInfo("k", "p", "SMS", "Sam", "x", isConversation = true, sameSender = 3)))
+        assertEquals(1, NotificationText.messageCount(NotifInfo("k", "p", "Mail", "Hi", "x", number = 9)))
+    }
+
+    @Test
+    fun eachSwipeDirectionCanDoItsOwnThing() {
+        val p = NotificationPrefs(swipeRight = NotifSwipeAction.COPY, swipeLongRight = NotifSwipeAction.NONE, swipeLeft = NotifSwipeAction.REMOVE, swipeLongLeft = NotifSwipeAction.SNOOZE)
+        assertEquals(NotifSwipeAction.COPY, NotifSwipe.pick(p, true, 0.5f))
+        assertEquals(NotifSwipeAction.COPY, NotifSwipe.pick(p, true, 0.9f)) // no long action: same as short
+        assertEquals(NotifSwipeAction.REMOVE, NotifSwipe.pick(p, false, 0.5f))
+        assertEquals(NotifSwipeAction.SNOOZE, NotifSwipe.pick(p, false, 0.9f))
+        assertEquals(NotifSwipeAction.REMOVE, NotifSwipe.effective(NotifSwipeAction.READ, false, true))
+        assertEquals(NotifSwipeAction.NONE, NotifSwipe.effective(NotifSwipeAction.REMOVE, true, false))
+        assertEquals(NotifSwipeAction.READ, NotifSwipe.effective(NotifSwipeAction.READ, true, true))
+    }
 }

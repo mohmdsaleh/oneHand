@@ -280,6 +280,11 @@ class OverlayController(
     private var lastWrittenTop = -1
     private var lastWrittenBottom = -1
 
+    /** The opening lock ended: pick up whatever the resting finger is on now and let it be felt. */
+    private val lockEnd: Runnable = Runnable {
+        if (engine.refresh(android.os.SystemClock.uptimeMillis())) pushRender()
+    }
+
     private val holdCheck: Runnable = Runnable {
         if (engine.onTick(android.os.SystemClock.uptimeMillis())) pushRender()
     }
@@ -288,6 +293,9 @@ class OverlayController(
         override fun onOpen(geometry: PieLayout) {
             resetSticky()
             showPie(geometry)
+            val lock = global.handles.firstOrNull { it.id == activeHandleId }?.openLockMs ?: 0
+            main.removeCallbacks(lockEnd)
+            if (lock > 0) main.postDelayed(lockEnd, lock.toLong() + 5)
         }
 
         override fun onHitChanged(hit: PieHit, previous: PieHit) {
@@ -345,6 +353,7 @@ class OverlayController(
         extensionCount = { extRefs.getOrNull(it)?.size ?: 0 },
         extensionHold = { extRecent.getOrNull(it) == true },
         releaseGuardMs = { style?.takeIf { it.listMode }?.listReleaseGuardMs?.toLong() ?: 0L },
+        openLockMs = { global.handles.firstOrNull { it.id == activeHandleId }?.openLockMs?.toLong() ?: 0L },
     )
 
     // ------------------------------------------------------------------ public API
@@ -577,7 +586,7 @@ class OverlayController(
         if (g != null && !g.isNone && engine.phase != GestureEngine.Phase.ACTIVE) {
             longPressFired = true
             deps.feedback.tick()
-            run(g)
+            runHandleGesture(g)
         }
     }
 
@@ -594,6 +603,31 @@ class OverlayController(
         }
     }
 
+    /** A gesture on the handle: "Open pie" opens the pie right here, next to the finger; anything else just runs. */
+    private fun runHandleGesture(ref: ActionRef) {
+        if (ref.kind == ActionKind.ACTION && ref.id == com.appname.onehand.core.model.ActionIds.OPEN_PIE) {
+            val handle = global.handles.firstOrNull { it.id == touchHandleId }
+            if (handle != null) {
+                openPieAt(handle.id, handle.edge, touchDownY)
+                return
+            }
+        }
+        run(ref)
+    }
+
+    private fun openPieAt(handleId: String, edge: Edge, rawY: Float) {
+        if (stickyOpen) closePie()
+        activateHandle(handleId)
+        if (resolveItemsNeeded()) resolveItems()
+        ensurePieWindow()
+        engine.cancel()
+        resetSticky()
+        val geo = buildGeometry(edge, rawY)
+        showPie(geo)
+        enterSticky(geo, edge, null)
+        refreshRecents()
+    }
+
     private fun cancelHandleLongPress() = main.removeCallbacks(longPressRunnable)
 
     /** A touch that never became a pie swipe: tap, double tap, long press or a vertical swipe. */
@@ -604,28 +638,28 @@ class OverlayController(
         val slop = 14f * density
         val gesture = HandleGestureClassifier.classify(e.rawX - touchDownX, e.rawY - touchDownY, e.eventTime - touchDownTime, slop) ?: return
         when (gesture) {
-            HandleGesture.SWIPE_UP -> if (!g.swipeUp.isNone) run(g.swipeUp)
-            HandleGesture.SWIPE_DOWN -> if (!g.swipeDown.isNone) run(g.swipeDown)
-            HandleGesture.LONG_PRESS -> if (!g.longPress.isNone) run(g.longPress)
+            HandleGesture.SWIPE_UP -> if (!g.swipeUp.isNone) runHandleGesture(g.swipeUp)
+            HandleGesture.SWIPE_DOWN -> if (!g.swipeDown.isNone) runHandleGesture(g.swipeDown)
+            HandleGesture.LONG_PRESS -> if (!g.longPress.isNone) runHandleGesture(g.longPress)
             HandleGesture.DOUBLE_TAP, HandleGesture.TAP -> onHandleTap(g, e.eventTime)
         }
     }
 
     private fun onHandleTap(g: HandleGestures, upTime: Long) {
         if (g.doubleTap.isNone) {
-            if (!g.tap.isNone) run(g.tap)
+            if (!g.tap.isNone) runHandleGesture(g.tap)
             return
         }
         if (HandleGestureClassifier.isDoubleTap(lastTapUp, upTime)) {
             pendingTap?.let { main.removeCallbacks(it) }
             pendingTap = null
             lastTapUp = null
-            run(g.doubleTap)
+            runHandleGesture(g.doubleTap)
             return
         }
         lastTapUp = upTime
         if (!g.tap.isNone) {
-            val r = Runnable { pendingTap = null; run(g.tap) }
+            val r = Runnable { pendingTap = null; runHandleGesture(g.tap) }
             pendingTap = r
             main.postDelayed(r, HandleGestureClassifier.DOUBLE_TAP_MS)
         }

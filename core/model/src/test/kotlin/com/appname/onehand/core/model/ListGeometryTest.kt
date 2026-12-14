@@ -280,4 +280,25 @@ class ListGeometryTest {
         e.onMove(700f, 1000f, 3000)
         assertTrue(e.onUp(700f, 1000f, 3300) is GestureResult.Slice)
     }
+
+    @Test
+    fun nothingIsPickedWhileTheOpeningLockRuns() {
+        val e = GestureEngine(
+            activationPx = 20f,
+            geometryFactory = { side, y -> ListGeometry.anchored(side, y, 1080f, 2400f, 500f, 120f, 16f, 120f, 7, 0, false, false, false) },
+            openLockMs = { 500L },
+        )
+        e.onDown(Edge.RIGHT, 1075f, 1000f, 0)
+        e.onMove(1050f, 1000f, 10)
+        e.onMove(700f, 1000f, 100)
+        assertEquals(PieHit.None, e.hit)
+        assertTrue(e.isLocked(300))
+        assertEquals(GestureResult.Cancelled, e.onUp(700f, 1000f, 300))
+        e.onDown(Edge.RIGHT, 1075f, 1000f, 1000)
+        e.onMove(1050f, 1000f, 1010)
+        e.onMove(700f, 1000f, 1100)
+        assertTrue(e.refresh(1600))
+        assertTrue(e.hit is PieHit.Slice)
+        assertTrue(e.onUp(700f, 1000f, 1700) is GestureResult.Slice)
+    }
 }

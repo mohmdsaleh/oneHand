@@ -311,6 +311,19 @@ fun HandleScreen(viewModel: SettingsEditorViewModel = hiltViewModel()) {
                 enabled = settings.stickyMode,
             )
         }
+        item { SectionHeader(stringResource(R.string.section_open_lock)) }
+        item {
+            GroupCard(GroupPos.SINGLE) {
+                LabeledSlider(
+                    stringResource(R.string.open_lock),
+                    if (handle.openLockMs == 0) stringResource(R.string.open_lock_off) else "${handle.openLockMs} ms",
+                    handle.openLockMs.toFloat(),
+                    { v -> viewModel.editHandle(handle.id) { it.copy(openLockMs = ((v / 50f).roundToInt() * 50).coerceIn(0, 3000)) } },
+                    0f..3000f,
+                )
+                Text(stringResource(R.string.open_lock_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         item { SectionHeader(stringResource(R.string.section_gestures)) }
         item { GesturesCard(settings, handle, viewModel) }
         item { SectionHeader(stringResource(R.string.section_presets)) }
@@ -562,6 +575,11 @@ private fun GesturesCard(settings: AppSettings, handle: HandleConfig, viewModel:
                         if (ref.isNone) stringResource(R.string.gesture_none) else resolver.resolve(ref).title,
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+                if (!(ref.kind == com.appname.onehand.core.model.ActionKind.ACTION && ref.id == com.appname.onehand.core.model.ActionIds.OPEN_PIE)) {
+                    TextButton(onClick = { viewModel.editHandle(handle.id) { it.copy(gestures = it.gestures.with(g, ActionRef.action(com.appname.onehand.core.model.ActionIds.OPEN_PIE))) } }) {
+                        Text(stringResource(R.string.gesture_open_pie))
+                    }
                 }
                 if (!ref.isNone) {
                     TextButton(onClick = { viewModel.editHandle(handle.id) { it.copy(gestures = it.gestures.with(g, ActionRef.None)) } }) {

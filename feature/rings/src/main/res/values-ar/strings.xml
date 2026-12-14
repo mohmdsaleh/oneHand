@@ -92,4 +92,5 @@
     <string name="slider_relative">منزلق آمن (بلا قفزات)</string>
     <string name="slider_relative_sub">تتبع القيمة مقدار تحريك إصبعك من نقطة اللمس، فلا تقفز القيمة (مثل الصوت) بمجرد اللمس.</string>
     <string name="change_color">تغيير لون الزر</string>
+    <string name="ring_look_title">طريقة فتح هذا الـ ring</string>
 </resources>

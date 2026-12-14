@@ -109,6 +109,7 @@ fun RingEditorScreen(ringId: String, onBack: () -> Unit, viewModel: SettingsEdit
         onTarget = { target = it },
         excludeRingId = ringId,
         header = {
+            androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = name,
                 onValueChange = { v ->
@@ -120,8 +121,7 @@ fun RingEditorScreen(ringId: String, onBack: () -> Unit, viewModel: SettingsEdit
                 shape = RoundedCornerShape(18.dp),
                 modifier = Modifier.fillMaxWidth(),
             )
-        },
-        footer = {
+            Text(stringResource(R.string.ring_look_title), style = androidx.compose.material3.MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
             androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 6.dp)) {
                 listOf(com.appname.onehand.core.model.RingLook.PIE to R.string.ring_style_pie, com.appname.onehand.core.model.RingLook.GRID to R.string.ring_style_grid).forEach { (st, label) ->
                     androidx.compose.material3.FilterChip(
@@ -153,6 +153,9 @@ fun RingEditorScreen(ringId: String, onBack: () -> Unit, viewModel: SettingsEdit
                     onCheckedChange = { v -> viewModel.edit { s -> s.copy(rings = s.rings.map { if (it.id == ringId) it.copy(gridLabels = v) else it }) } },
                 )
             }
+            }
+        },
+        footer = {
             SwitchRow(
                 title = stringResource(R.string.ring_extend),
                 subtitle = stringResource(R.string.ring_extend_sub),
