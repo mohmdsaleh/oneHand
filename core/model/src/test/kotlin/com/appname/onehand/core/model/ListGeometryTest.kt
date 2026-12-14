@@ -301,4 +301,20 @@ class ListGeometryTest {
         assertTrue(e.hit is PieHit.Slice)
         assertTrue(e.onUp(700f, 1000f, 1700) is GestureResult.Slice)
     }
+
+    @Test
+    fun holdingARecentAppTileInTheListDoesNotArmAClose() {
+        val e = GestureEngine(
+            activationPx = 20f,
+            geometryFactory = { side, y -> ListGeometry.anchored(side, y, 1080f, 2400f, 500f, 120f, 16f, 120f, 7, 0, false, false, false) },
+            extensionCount = { 4 },
+            extensionHold = { true },
+            holdDelayMs = { 100L },
+        )
+        e.onDown(Edge.RIGHT, 1075f, 1000f, 0)
+        e.onMove(1050f, 1000f, 10)
+        e.onMove(700f, 1000f, 20)
+        assertEquals(false, e.onTick(5000))
+        assertEquals(false, e.holdActive)
+    }
 }

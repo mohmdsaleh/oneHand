@@ -483,3 +483,6 @@ An outer-ring button that opens a ring (with "Open as an extension" on) now fans
 
 ## Touch delay after opening (per handle)
 - Handle → "After opening" → "Touch delay after opening" (0–3000 ms, step 50; `HandleConfig.openLockMs`). While it runs, `GestureEngine` reports no hit (nothing highlighted, no slider change, no hold) and lifting the finger cancels. When it ends, `OverlayController.lockEnd` calls `engine.refresh` so what the resting finger is on lights up. Not applied to the tap/long-press "Open pie" gestures (sticky mode).
+
+## List: no hold-to-close for recent apps
+- In the List layout a recent app is closed with its X only; holding a tile no longer arms a close (`GestureEngine.onTick` skips layouts with `hasExtClose`). The pie layout, which has no X, still closes a recent app by holding it.

@@ -214,7 +214,7 @@ internal fun DrawScope.drawList(
                 drawRow(
                     rect, item, extPainters.getOrNull(level)?.getOrNull(i), rowHl, state.holdActive && hlExt == i, st, alpha, measurer,
                     reserveRight = if (extOpen.closable) rect.height else 0f,
-                    closing = extOpen.closable && (hlClose == i || (hlExt == i && state.holdActive)),
+                    closing = extOpen.closable && hlClose == i,
                 )
                 // Recent apps: an X at the right end of the row closes the app.
                 if (extOpen.closable) {

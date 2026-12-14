@@ -143,7 +143,8 @@ class GestureEngine(
             return true
         }
         val owner = extOwner
-        if (h is PieHit.Ext && owner != null && extensionHold(owner)) {
+        // A layout with its own X on each tile (the list) closes through the X; holding does nothing there.
+        if (h is PieHit.Ext && owner != null && extensionHold(owner) && geometry?.hasExtClose != true) {
             holdActive = true
             listener.onHoldEngaged(owner)
             return true
