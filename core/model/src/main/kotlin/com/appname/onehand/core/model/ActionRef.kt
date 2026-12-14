@@ -185,6 +185,8 @@ data class RingConfig(
     val gridIconDp: Int = 62,
     /** Rounding of the card and the icon tiles, percent of their size (10-50). */
     val gridRoundness: Int = 35,
+    /** Where the grid card appears: next to the pie that opened it, or at a fixed place. */
+    val gridPlace: GridPlace = GridPlace.AT_RING,
 ) {
     /** True when hovering its slice or button fans the items out around the pie. */
     val fans: Boolean get() = extend && look == RingLook.PIE
@@ -192,6 +194,10 @@ data class RingConfig(
 
 @Serializable
 enum class RingLook { PIE, GRID }
+
+/** Where a grid card sits on the screen. */
+@Serializable
+enum class GridPlace { AT_RING, SIDE, CENTER, TOP, BOTTOM }
 
 /** Rings that always exist. */
 object BuiltinRings {

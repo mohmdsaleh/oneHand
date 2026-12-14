@@ -93,4 +93,10 @@
     <string name="slider_relative_sub">تتبع القيمة مقدار تحريك إصبعك من نقطة اللمس، فلا تقفز القيمة (مثل الصوت) بمجرد اللمس.</string>
     <string name="change_color">تغيير لون الزر</string>
     <string name="ring_look_title">طريقة فتح هذا الـ ring</string>
+    <string name="ring_grid_place">مكان ظهور الشبكة</string>
+    <string name="ring_place_at_ring">عند الـ ring</string>
+    <string name="ring_place_side">الجانب، المنتصف</string>
+    <string name="ring_place_center">المنتصف</string>
+    <string name="ring_place_top">الأعلى</string>
+    <string name="ring_place_bottom">الأسفل</string>
 </resources>

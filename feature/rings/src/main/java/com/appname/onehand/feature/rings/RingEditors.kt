@@ -72,6 +72,7 @@ fun RingButtonsScreen(onBack: () -> Unit, viewModel: SettingsEditorViewModel = h
 }
 
 /** Edit a sub-ring: its name and items. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun RingEditorScreen(ringId: String, onBack: () -> Unit, viewModel: SettingsEditorViewModel = hiltViewModel()) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -146,6 +147,22 @@ fun RingEditorScreen(ringId: String, onBack: () -> Unit, viewModel: SettingsEdit
                 GridSlider(stringResource(R.string.ring_grid_opacity), ring.gridOpacity, 40..100, "%") { v -> viewModel.edit { s -> s.copy(rings = s.rings.map { if (it.id == ringId) it.copy(gridOpacity = v) else it }) } }
                 GridSlider(stringResource(R.string.ring_grid_icon), ring.gridIconDp, 44..84, " dp") { v -> viewModel.edit { s -> s.copy(rings = s.rings.map { if (it.id == ringId) it.copy(gridIconDp = v) else it }) } }
                 GridSlider(stringResource(R.string.ring_grid_round), ring.gridRoundness, 10..50, "%") { v -> viewModel.edit { s -> s.copy(rings = s.rings.map { if (it.id == ringId) it.copy(gridRoundness = v) else it }) } }
+                Text(stringResource(R.string.ring_grid_place), style = androidx.compose.material3.MaterialTheme.typography.labelLarge)
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
+                    listOf(
+                        com.appname.onehand.core.model.GridPlace.AT_RING to R.string.ring_place_at_ring,
+                        com.appname.onehand.core.model.GridPlace.SIDE to R.string.ring_place_side,
+                        com.appname.onehand.core.model.GridPlace.CENTER to R.string.ring_place_center,
+                        com.appname.onehand.core.model.GridPlace.TOP to R.string.ring_place_top,
+                        com.appname.onehand.core.model.GridPlace.BOTTOM to R.string.ring_place_bottom,
+                    ).forEach { (pl, label) ->
+                        androidx.compose.material3.FilterChip(
+                            selected = ring.gridPlace == pl,
+                            onClick = { viewModel.edit { s -> s.copy(rings = s.rings.map { if (it.id == ringId) it.copy(gridPlace = pl) else it }) } },
+                            label = { Text(stringResource(label)) },
+                        )
+                    }
+                }
                 SwitchRow(
                     title = stringResource(R.string.ring_grid_labels),
                     subtitle = null,

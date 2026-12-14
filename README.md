@@ -486,3 +486,6 @@ An outer-ring button that opens a ring (with "Open as an extension" on) now fans
 
 ## List: no hold-to-close for recent apps
 - In the List layout a recent app is closed with its X only; holding a tile no longer arms a close (`GestureEngine.onTick` skips layouts with `hasExtClose`). The pie layout, which has no X, still closes a recent app by holding it.
+
+## Where the grid appears
+- Ring editor (Grid look) → "Where the grid appears": At the ring (default; the card sits on the handle's side, centred on the height where the pie opened), Side/middle, Center, Top, Bottom (`RingConfig.gridPlace`, `GridPlace`). Not tested on a device.

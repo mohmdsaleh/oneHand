@@ -84,6 +84,7 @@ import com.appname.onehand.core.actions.NowPlayingBridge
 import com.appname.onehand.core.actions.RecentApps
 import com.appname.onehand.core.actions.SystemControls
 import com.appname.onehand.core.model.ActionRef
+import androidx.compose.ui.layout.layout
 import com.appname.onehand.core.model.Edge
 import com.appname.onehand.core.model.ModuleIds
 import com.appname.onehand.core.model.PieGeometry
@@ -140,6 +141,8 @@ sealed interface PanelContent {
     data class Grid(
         val title: String, val items: List<PieItemUi>, val refs: List<ActionRef>, val columns: Int, val labels: Boolean,
         val opacity: Float = 0.86f, val iconDp: Int = 62, val roundness: Int = 35,
+        val place: com.appname.onehand.core.model.GridPlace = com.appname.onehand.core.model.GridPlace.AT_RING,
+        val side: Edge = Edge.RIGHT, val anchorY: Float = -1f,
     ) : PanelContent
 
     data object AppDrawer : PanelContent
@@ -169,7 +172,15 @@ fun PanelRoot(
             .fillMaxSize()
             .background(Color.Black.copy(alpha = 0.45f))
             .pointerInput(content) { detectTapGestures { onClose() } },
-        contentAlignment = Alignment.Center,
+        contentAlignment = (content as? PanelContent.Grid)?.let { g ->
+            val end = g.side == Edge.RIGHT
+            when (g.place) {
+                com.appname.onehand.core.model.GridPlace.TOP -> Alignment.TopCenter
+                com.appname.onehand.core.model.GridPlace.BOTTOM -> Alignment.BottomCenter
+                com.appname.onehand.core.model.GridPlace.SIDE -> if (end) Alignment.CenterEnd else Alignment.CenterStart
+                else -> Alignment.Center
+            }
+        } ?: Alignment.Center,
     ) {
         when (content) {
             is PanelContent.Module -> PanelCard(wide = content.id == ModuleIds.NOTIFICATION_LIST || content.id == ModuleIds.NOTES, maxWidthDp = if (content.id == ModuleIds.NOTIFICATION_LIST) NotificationPrefsBridge.prefs.value.panelWidth.maxDp else null) {
@@ -488,8 +499,16 @@ private fun GridRingPanel(content: PanelContent.Grid, onClose: () -> Unit, onRun
     val perPage = content.columns * rowsPerPage
     val pages = shown.chunked(perPage).ifEmpty { listOf(emptyList()) }
     val pager = androidx.compose.foundation.pager.rememberPagerState { pages.size }
+    // Next to the pie: the card sits on the handle's side, centred on the height where the pie opened.
+    val atRing = content.place == com.appname.onehand.core.model.GridPlace.AT_RING && content.anchorY >= 0f
+    val place = if (!atRing) Modifier else Modifier.layout { measurable, constraints ->
+        val p = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+        val x = if (content.side == Edge.RIGHT) constraints.maxWidth - p.width else 0
+        val y = (content.anchorY - p.height / 2f).toInt().coerceIn(0, (constraints.maxHeight - p.height).coerceAtLeast(0))
+        layout(constraints.maxWidth, constraints.maxHeight) { p.place(x, y) }
+    }
     Column(
-        Modifier
+        place
             .padding(20.dp)
             .widthIn(max = 440.dp)
             .fillMaxWidth()

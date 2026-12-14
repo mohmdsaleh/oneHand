@@ -501,7 +501,7 @@ class OverlayController(
         val refs = ring.items
         val ringItemsUi = refs.map { r -> deps.resolver.resolve(r, settings.rings).toPieItem().withTint(0L, r, settings.customization().autoButtonColors) }
         if (ring.look == com.appname.onehand.core.model.RingLook.GRID) {
-            showPanel(PanelContent.Grid(ring.name, ringItemsUi, refs, ring.gridColumns.coerceIn(3, 6), ring.gridLabels, ring.gridOpacity / 100f, ring.gridIconDp, ring.gridRoundness))
+            showPanel(PanelContent.Grid(ring.name, ringItemsUi, refs, ring.gridColumns.coerceIn(3, 6), ring.gridLabels, ring.gridOpacity / 100f, ring.gridIconDp, ring.gridRoundness, ring.gridPlace, geo?.side ?: Edge.RIGHT, geo?.centerY ?: -1f))
             return
         }
         showPanel(
