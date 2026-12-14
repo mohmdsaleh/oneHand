@@ -78,6 +78,10 @@ data class PieGeometry(
     val sliderThicknessPercent: Int = 100,
     /** Room for a second outer band, where an outer-ring button fans out the ring it opens. */
     val ext2Reserve: Boolean = false,
+    /** Room for a third outer band, where a tile of a second-band extension fans out its own ring. */
+    val ext3Reserve: Boolean = false,
+    /** Distance of straight sliders from the screen edge, px; negative picks it automatically. */
+    val sliderEdgeGap: Float = -1f,
 ) : PieLayout {
     val holeRadius: Float get() = radius * holeFraction.coerceIn(0f, 0.85f)
     val ringInner: Float get() = radius + ringGap
@@ -88,11 +92,17 @@ data class PieGeometry(
     val ring2Outer: Float get() = ring2Inner + ringWidth
 
     /** Inner and outer radius of the band an extension of [owner] is drawn in. */
-    fun extInner(owner: Int): Float = if (ExtOwner.isRing(owner)) ring2Inner else ringInner
-    fun extOuter(owner: Int): Float = if (ExtOwner.isRing(owner)) ring2Outer else ringOuter
+    val ring3Inner: Float get() = ring2Outer + ringGap / 2f
+    val ring3Outer: Float get() = ring3Inner + ringWidth
+
+    fun bandInner(band: Int): Float = when (band) { 0 -> ringInner; 1 -> ring2Inner; else -> ring3Inner }
+    fun bandOuter(band: Int): Float = when (band) { 0 -> ringOuter; 1 -> ring2Outer; else -> ring3Outer }
+    fun extInner(owner: Int): Float = bandInner(ExtOwner.band(owner))
+    fun extOuter(owner: Int): Float = bandOuter(ExtOwner.band(owner))
 
     override val outerExtent: Float
         get() = when {
+            ext3Reserve && ringEnabled -> ring3Outer
             ext2Reserve && ringEnabled -> ring2Outer
             ringEnabled || extReserve -> ringOuter
             else -> radius
@@ -276,7 +286,11 @@ data class PieGeometry(
     /** Start angle of the extension of slice [owner]: centered on the slice, kept inside the half disc. */
     fun extStart(owner: Int, count: Int): Float {
         val total = extPerItemDeg(count) * count
-        val center = if (ExtOwner.isRing(owner)) buttonsStart + perButtonDeg * (ExtOwner.buttonIndex(owner) + 0.5f) else sliceCenter(owner)
+        val center = when {
+            ExtOwner.isSub(owner) -> extItemCenter(ExtOwner.parentOf(owner), ExtOwner.parentCount(owner), ExtOwner.tileOf(owner))
+            ExtOwner.isRing(owner) -> buttonsStart + perButtonDeg * (ExtOwner.buttonIndex(owner) + 0.5f)
+            else -> sliceCenter(owner)
+        }
         return (center - total / 2f).coerceIn(-90f, 90f - total)
     }
 
@@ -286,7 +300,7 @@ data class PieGeometry(
     /** Which extension tile is under the finger, or null. */
     fun extHit(p: Polar, owner: Int, count: Int): Int? {
         if (count <= 0) return null
-        val lo = if (ExtOwner.isRing(owner)) ring2Inner - ringGap / 4f else radius + ringGap / 2f
+        val lo = if (ExtOwner.band(owner) > 0) extInner(owner) - ringGap / 4f else radius + ringGap / 2f
         val hi = extOuter(owner) + ringWidth * RING_TOLERANCE
         if (p.distance < lo || p.distance > hi) return null
         val per = extPerItemDeg(count)
@@ -329,7 +343,10 @@ data class PieGeometry(
         if (!slidersStraight || !(if (slot == 0) topSliderOn else bottomSliderOn)) return null
         val t = lineThick
         val len = lineLength
-        val reach = outerExtent + lineOffset + lineStack(slot) * (t + lineGap)
+        // With no slices and no outer-ring buttons there is nothing to clear: the bar sits close to the edge, not a whole pie away.
+        val bare = sliceCount == 0 && !(ringEnabled && ringButtonCount > 0)
+        val base = if (bare) ringWidth * 0.9f else outerExtent + lineOffset
+        val reach = (if (sliderEdgeGap >= 0f && sliderStyle != SliderStyle.HORIZONTAL) sliderEdgeGap else base) + lineStack(slot) * (t + lineGap)
         return if (sliderStyle == SliderStyle.HORIZONTAL) {
             val above = when (sliderLayout) {
                 SliderLayout.SPLIT -> slot == 0
@@ -337,7 +354,8 @@ data class PieGeometry(
                 SliderLayout.BOTH_BOTTOM -> false
             }
             val cy = if (above) centerY - reach - t / 2f else centerY + reach + t / 2f
-            val left = if (side == Edge.RIGHT) centerX - lineEdgeMargin - len else centerX + lineEdgeMargin
+            val m = if (sliderEdgeGap >= 0f) sliderEdgeGap else lineEdgeMargin
+            val left = if (side == Edge.RIGHT) centerX - m - len else centerX + m
             RectF(left, cy - t / 2f, left + len, cy + t / 2f)
         } else {
             val cx = if (side == Edge.RIGHT) centerX - reach - t / 2f else centerX + reach + t / 2f
@@ -427,7 +445,8 @@ data class PieGeometry(
         if (count <= 0) return false
         val p = toPolar(x, y)
         // The second band's zone starts at the first ring, so the finger can go back to the ring's buttons.
-        val from = if (ExtOwner.isRing(owner)) ringOuter else radius + ringGap / 2f
+        val band = ExtOwner.band(owner)
+        val from = if (band > 0) bandOuter(band - 1) else radius + ringGap / 2f
         return p.distance >= from && p.theta in -95f..95f
     }
 
@@ -574,13 +593,15 @@ data class PieGeometry(
             sliderLinePercent: Int = 100,
             sliderThicknessPercent: Int = 100,
             ext2Reserve: Boolean = false,
+            ext3Reserve: Boolean = false,
+            sliderEdgeGap: Float = -1f,
         ): PieGeometry {
             val cx = if (side == Edge.RIGHT) screenWidth else 0f
             val probe = PieGeometry(
                 side, cx, 0f, radius, holeFraction, sliceCount, fillEdge,
                 ringEnabled, ringGap, ringWidth, ringButtonCount, slidersEnabled, flick, extReserve,
                 sliderLayout, sliderLengthPercent, sliderButtons, topSliderOn, bottomSliderOn,
-                sliderStyle, sliderLinePercent, sliderThicknessPercent, ext2Reserve,
+                sliderStyle, sliderLinePercent, sliderThicknessPercent, ext2Reserve, ext3Reserve, sliderEdgeGap,
             )
             // Keep the whole thing on screen: the pie and the straight sliders above or below it.
             val minY = probe.extentAbove + verticalMargin

@@ -224,4 +224,8 @@
     <string name="panel_link">اختر العمل</string>
     <string name="panel_add">إضافة زر</string>
     <string name="cat_yours_header">من تصميمك</string>
+    <string name="btn_color_dialog_title">لون الزر</string>
+    <string name="btn_color_dialog_custom">مخصص…</string>
+    <string name="btn_color_dialog_none">بدون لون</string>
+    <string name="btn_color_dialog_close">إغلاق</string>
 </resources>

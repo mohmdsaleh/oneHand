@@ -36,13 +36,25 @@ object PieDimensions {
 
     /** True when some slice opens a ring as an extension, which needs the outer band. */
     fun hasExtensions(settings: AppSettings): Boolean = settings.slices.any { s ->
-        s.tap.kind == com.appname.onehand.core.model.ActionKind.RING && settings.ring(s.tap.id)?.extend == true
+        s.tap.kind == com.appname.onehand.core.model.ActionKind.RING && settings.ring(s.tap.id)?.fans == true
     }
 
     /** True when an outer-ring button opens a ring as a second band outside the outer ring. */
     fun hasRingButtonExtensions(settings: AppSettings): Boolean = settings.outerRingEnabled && settings.ringButtons.any { b ->
-        b.kind == com.appname.onehand.core.model.ActionKind.RING && settings.ring(b.id)?.extend == true
+        b.kind == com.appname.onehand.core.model.ActionKind.RING && settings.ring(b.id)?.fans == true
     }
+
+    private fun extendsWithRings(settings: AppSettings, ref: com.appname.onehand.core.model.ActionRef): Boolean {
+        if (ref.kind != com.appname.onehand.core.model.ActionKind.RING) return false
+        val ring = settings.ring(ref.id)?.takeIf { it.fans } ?: return false
+        return ring.items.any { it.kind == com.appname.onehand.core.model.ActionKind.RING && settings.ring(it.id)?.fans == true }
+    }
+
+    /** A tile of a slice's extension opens a ring of its own: that needs a second band. */
+    fun hasSliceSubExtensions(settings: AppSettings): Boolean = settings.slices.any { extendsWithRings(settings, it.tap) }
+
+    /** A tile of an outer-ring button's extension opens a ring of its own: that needs a third band. */
+    fun hasRingSubExtensions(settings: AppSettings): Boolean = settings.outerRingEnabled && settings.ringButtons.any { extendsWithRings(settings, it) }
 
     fun extentDp(settings: AppSettings, style: PieStyle, ring: Boolean = settings.outerRingEnabled): Float =
         style.pieSizeDp + if (ring) RING_GAP_DP + ringWidthDp(style) else 0f
@@ -53,16 +65,20 @@ object PieDimensions {
         screenW: Float, screenH: Float, density: Float, verticalMargin: Float,
     ): PieLayout {
         if (style.listMode) {
+            val y = when (style.listAnchor) { 1 -> screenH / 2f; 2 -> 0f; 3 -> screenH; else -> touchY }
             return ListGeometry.anchored(
-                side = side, touchY = touchY, screenWidth = screenW, screenHeight = screenH,
+                side = side, touchY = y, screenWidth = screenW, screenHeight = screenH,
                 width = style.listWidthDp * density, rowHeight = style.listHeightDp * density,
-                gap = style.gapDp.coerceAtLeast(3f) * density, edgeDistance = style.listEdgeDistanceDp.coerceAtLeast(MIN_EDGE_DISTANCE_DP) * density,
+                gap = (if (style.listRowGapDp >= 0f) style.listRowGapDp.coerceAtLeast(2f) else style.gapDp.coerceAtLeast(3f)) * density, edgeDistance = style.listEdgeDistanceDp.coerceAtLeast(MIN_EDGE_DISTANCE_DP) * density,
                 sliceCount = settings.slices.size,
                 buttonCount = if (style.listShowButtons) settings.ringButtons.size else 0,
                 showTopSlider = style.listShowSliders && settings.topSlider != SliderTarget.NONE,
                 showBottomSlider = style.listShowSliders && settings.bottomSlider != SliderTarget.NONE,
                 sliderButtons = settings.sliderButtons,
+                buttonColumns = style.listButtonColumns, sliderHeightPercent = style.listSliderHeightPercent,
+                stickyPercent = style.listStickyPercent, deadZone = style.listDeadZoneDp * density,
                 verticalMargin = verticalMargin,
+                subColumn = hasSliceSubExtensions(settings) || hasRingSubExtensions(settings),
             )
         }
         return PieGeometry.anchored(
@@ -79,7 +95,8 @@ object PieDimensions {
             flick = settings.flickToSelect,
             verticalMargin = verticalMargin,
             extReserve = hasExtensions(settings),
-            ext2Reserve = hasRingButtonExtensions(settings),
+            ext2Reserve = hasRingButtonExtensions(settings) || hasSliceSubExtensions(settings),
+            ext3Reserve = hasRingSubExtensions(settings),
             sliderLayout = settings.sliderLayout,
             sliderLengthPercent = settings.sliderLengthPercent,
             sliderButtons = settings.sliderButtons,
@@ -87,6 +104,7 @@ object PieDimensions {
             bottomSliderOn = settings.bottomSlider != SliderTarget.NONE,
             sliderStyle = settings.sliderStyle,
             sliderLinePercent = settings.sliderLineLengthPercent,
+            sliderEdgeGap = if (settings.sliderEdgeGapDp >= 0) settings.sliderEdgeGapDp * density else -1f,
             sliderThicknessPercent = settings.sliderThicknessPercent,
         )
     }
@@ -126,6 +144,7 @@ object PieDimensions {
             bottomSliderOn = settings.bottomSlider != SliderTarget.NONE,
             sliderStyle = settings.sliderStyle,
             sliderLinePercent = settings.sliderLineLengthPercent,
+            sliderEdgeGap = if (settings.sliderEdgeGapDp >= 0) settings.sliderEdgeGapDp * density else -1f,
             sliderThicknessPercent = settings.sliderThicknessPercent,
         )
         // Fit the pie and its straight sliders in the box, then center the whole group in it.
@@ -145,11 +164,12 @@ object PieDimensions {
         fun build(scale: Float) = ListGeometry.anchored(
             side = side, touchY = h / 2f, screenWidth = w, screenHeight = h,
             width = style.listWidthDp * density * scale, rowHeight = style.listHeightDp * density * scale,
-            gap = style.gapDp.coerceAtLeast(3f) * density * scale, edgeDistance = style.listEdgeDistanceDp.coerceAtLeast(MIN_EDGE_DISTANCE_DP) * density * scale,
+            gap = (if (style.listRowGapDp >= 0f) style.listRowGapDp.coerceAtLeast(2f) else style.gapDp.coerceAtLeast(3f)) * density * scale, edgeDistance = style.listEdgeDistanceDp.coerceAtLeast(MIN_EDGE_DISTANCE_DP) * density * scale,
             sliceCount = sliceCount, buttonCount = if (style.listShowButtons) settings.ringButtons.size else 0,
             showTopSlider = style.listShowSliders && settings.topSlider != SliderTarget.NONE,
                 showBottomSlider = style.listShowSliders && settings.bottomSlider != SliderTarget.NONE,
                 sliderButtons = settings.sliderButtons,
+            buttonColumns = style.listButtonColumns, sliderHeightPercent = style.listSliderHeightPercent,
         )
         val full = build(1f)
         val fitH = (h - 16f * density) / full.totalHeight

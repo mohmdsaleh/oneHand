@@ -42,6 +42,8 @@ class GestureEngine(
     private val listener: GestureListener = object : GestureListener {},
     private val extensionCount: (Int) -> Int = { 0 },
     private val extensionHold: (Int) -> Boolean = { false },
+    /** A release sooner than this after the finger reached a button picks nothing, so a swipe that just passes over rows does nothing. */
+    private val releaseGuardMs: () -> Long = { 0L },
 ) {
     enum class Phase { IDLE, PENDING, ACTIVE }
 
@@ -58,6 +60,10 @@ class GestureEngine(
 
     /** Slice whose extension is currently shown. */
     var extOwner: Int? = null
+        private set
+
+    /** The extension whose tile is under the finger (the shown one, or the one it grew out of). */
+    var hitExtOwner: Int? = null
         private set
 
     private var downX = 0f
@@ -147,12 +153,15 @@ class GestureEngine(
                 onTick(timeMs)
                 val captured = capturedSliderTop
                 val h = hit
+                val guard = releaseGuardMs()
+                val tooSoon = guard > 0 && timeMs - hitSince < guard
                 when {
+                    tooSoon && (h is PieHit.Slice || h is PieHit.RingButton || h is PieHit.Ext || h is PieHit.ExtClose) -> GestureResult.Cancelled
                     captured != null && h is PieHit.Slider -> GestureResult.SliderReleased(captured, h.value)
                     h is PieHit.Slice -> GestureResult.Slice(h.index, holdActive)
                     h is PieHit.RingButton -> GestureResult.RingButton(h.index)
-                    h is PieHit.Ext -> GestureResult.Extension(extOwner ?: -1, h.index, holdActive)
-                    h is PieHit.ExtClose -> GestureResult.ExtensionClose(extOwner ?: -1, h.index)
+                    h is PieHit.Ext -> GestureResult.Extension(hitExtOwner ?: extOwner ?: -1, h.index, holdActive)
+                    h is PieHit.ExtClose -> GestureResult.ExtensionClose(hitExtOwner ?: extOwner ?: -1, h.index)
                     else -> GestureResult.Cancelled
                 }
             }
@@ -175,6 +184,7 @@ class GestureEngine(
         hit = PieHit.None
         holdActive = false
         extOwner = null
+        hitExtOwner = null
         capturedSliderTop = null
         lastSliderValue = -1f
     }
@@ -214,14 +224,38 @@ class GestureEngine(
         if (owner != null) {
             val count = extensionCount(owner)
             geo.extHitAt(x, y, owner, count)?.let { i ->
+                hitExtOwner = owner
                 // Closable tiles (recent apps) have an X of their own where the layout draws one.
                 if (geo.hasExtClose && extensionHold(owner) && geo.extCloseAt(x, y, owner, count, i)) return PieHit.ExtClose(i)
+                // A tile that opens a ring fans it out one band further, up to three bands.
+                if (!ExtOwner.isSub(owner)) {
+                    val so = ExtOwner.sub(owner, i, count)
+                    if (extensionCount(so) > 0) extOwner = so
+                }
                 return PieHit.Ext(i)
+            }
+            if (ExtOwner.isSub(owner)) {
+                // Back on a tile of the extension it grew out of: that one is current again.
+                val po = ExtOwner.parentOf(owner)
+                val pc = ExtOwner.parentCount(owner)
+                geo.extHitAt(x, y, po, pc)?.let { i ->
+                    hitExtOwner = po
+                    val so = ExtOwner.sub(po, i, pc)
+                    extOwner = if (extensionCount(so) > 0) so else po
+                    return PieHit.Ext(i)
+                }
             }
             // Between tiles of the extension: nothing, but keep the extension open.
             if (geo.inExtZone(x, y, owner, count)) return PieHit.None
+            if (ExtOwner.isSub(owner) && geo.inExtZone(x, y, ExtOwner.parentOf(owner), ExtOwner.parentCount(owner))) {
+                extOwner = ExtOwner.parentOf(owner)
+                return PieHit.None
+            }
         }
 
+        if (hit is PieHit.Slice || hit is PieHit.RingButton) {
+            if (geo.keepsHit(x, y, hit)) return hit
+        }
         val h = geo.hitTest(x, y)
         when (h) {
             is PieHit.Slice -> extOwner = if (extensionCount(h.index) > 0) h.index else null

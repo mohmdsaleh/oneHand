@@ -36,6 +36,46 @@ data class ThemeCustomization(
     val listShowButtons: Boolean = true,
     /** List theme: show the two sliders as bars under the list. */
     val listShowSliders: Boolean = true,
+    /** List theme: space between rows, -1 follows the general gap. */
+    val listRowGapDp: Int = -1,
+    /** List theme: how solid the rows are, percent. */
+    val listRowOpacityPercent: Int = 100,
+    /** List theme: width of a line around each row, 0 for none. */
+    val listBorderDp: Int = 0,
+    /** List theme: text weight, 0 = light, 1 = normal, 2 = semi-bold, 3 = bold. */
+    val listTextWeight: Int = 2,
+    /** List theme: center the text in the row instead of starting at the icon. */
+    val listCenterText: Boolean = false,
+    /** List theme: show the icons next to the text. */
+    val listShowIcons: Boolean = true,
+    /** List theme: a coloured bar on the edge of every row. */
+    val listAccentBar: Boolean = false,
+    /** List theme: how much the row under the finger grows. */
+    val listGrowDp: Int = 3,
+    /** List theme: the icon's own background tile in the row. */
+    val listIconTile: Boolean = false,
+    /** Gives every button a color of its own, picked from the action, so they can be told apart quickly. */
+    val autoButtonColors: Boolean = false,
+    /** List rows: a second, smaller line under the name (what kind of action it is). */
+    val listSubtitles: Boolean = false,
+    /** List rows: a thin line between rows. */
+    val listDividers: Boolean = false,
+    /** How much of the button color shows in the fill, percent (20-100). */
+    val buttonColorStrength: Int = 70,
+    /** List theme: icons on the right end of the row. */
+    val listIconRight: Boolean = false,
+    /** List theme: where the list sits on the screen: 0 follows the finger, 1 centered, 2 at the top, 3 at the bottom. */
+    val listAnchor: Int = 0,
+    /** List theme: round buttons per row under the list (2-6). */
+    val listButtonColumns: Int = 4,
+    /** List theme: height of the slider bars relative to a row, percent. */
+    val listSliderHeightPercent: Int = 82,
+    /** List theme: how far past a row's edge the finger may go before the next row is picked, percent of a row. */
+    val listStickyPercent: Int = 20,
+    /** List theme: strip at the top and bottom of every row where nothing is picked. */
+    val listDeadZoneDp: Int = 0,
+    /** List theme: lifting the finger sooner than this after it reached a row picks nothing (0 = off). */
+    val listReleaseGuardMs: Int = 0,
     /** Size of text used as a button's icon, 100 = automatic. The text is fitted to the button either way. */
     val textScalePercent: Int = 100,
 ) {
@@ -43,6 +83,7 @@ data class ThemeCustomization(
     fun mapSizes(f: (Int) -> Int): ThemeCustomization = copy(
         cornerDp = f(cornerDp), gapDp = f(gapDp), iconSizeDp = f(iconSizeDp),
         listWidthDp = f(listWidthDp), listHeightDp = f(listHeightDp), listEdgeDistanceDp = f(listEdgeDistanceDp),
+        listRowGapDp = if (listRowGapDp < 0) listRowGapDp else f(listRowGapDp), listDeadZoneDp = f(listDeadZoneDp),
     )
 }
 
@@ -102,6 +143,34 @@ object PieThemeDefaults {
             colorSource = ColorSource.CUSTOM, highlightColor = 0xFF39FFB0, backgroundColor = 0xFF0B0F1A,
             colorStyle = ColorStyle.VIBRANT, holePercent = 46, cornerDp = 8, gapDp = 4,
             shadowPercent = 10, dimPercent = 50,
+        )
+    }
+}
+
+/** Ready-made looks for the list theme; they change only the list's own fields. */
+enum class ListPreset { COMPACT, CARDS, PILLS, MINIMAL, OUTLINED }
+
+object ListPresets {
+    fun apply(c: ThemeCustomization, p: ListPreset): ThemeCustomization = when (p) {
+        ListPreset.COMPACT -> c.copy(
+            listHeightDp = 36, listWidthDp = 170, listTextSp = 13, iconSizeDp = 20, cornerDp = 10, listRowGapDp = 3,
+            listRowOpacityPercent = 100, listBorderDp = 0, listIconTile = false, listAccentBar = false, listTextWeight = 2, listGrowDp = 2,
+        )
+        ListPreset.CARDS -> c.copy(
+            listHeightDp = 56, listWidthDp = 210, listTextSp = 16, iconSizeDp = 26, cornerDp = 16, listRowGapDp = 8,
+            shadowPercent = 35, listRowOpacityPercent = 100, listBorderDp = 0, listIconTile = true, listAccentBar = false, listTextWeight = 2, listGrowDp = 4,
+        )
+        ListPreset.PILLS -> c.copy(
+            listHeightDp = 44, listWidthDp = 190, listTextSp = 15, iconSizeDp = 22, cornerDp = 40, listRowGapDp = 6,
+            listRowOpacityPercent = 100, listBorderDp = 0, listIconTile = true, listAccentBar = false, listTextWeight = 2, listGrowDp = 4,
+        )
+        ListPreset.MINIMAL -> c.copy(
+            listHeightDp = 42, listTextSp = 15, cornerDp = 12, listRowGapDp = 4, shadowPercent = 0,
+            listRowOpacityPercent = 45, listBorderDp = 1, listIconTile = false, listAccentBar = false, listTextWeight = 1, listGrowDp = 2,
+        )
+        ListPreset.OUTLINED -> c.copy(
+            listHeightDp = 46, cornerDp = 14, listRowGapDp = 6, shadowPercent = 0,
+            listRowOpacityPercent = 30, listBorderDp = 2, listIconTile = false, listAccentBar = true, listTextWeight = 3, listGrowDp = 3,
         )
     }
 }

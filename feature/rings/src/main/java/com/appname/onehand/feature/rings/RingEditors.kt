@@ -10,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Circle
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -121,6 +122,37 @@ fun RingEditorScreen(ringId: String, onBack: () -> Unit, viewModel: SettingsEdit
             )
         },
         footer = {
+            androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 6.dp)) {
+                listOf(com.appname.onehand.core.model.RingLook.PIE to R.string.ring_style_pie, com.appname.onehand.core.model.RingLook.GRID to R.string.ring_style_grid).forEach { (st, label) ->
+                    androidx.compose.material3.FilterChip(
+                        selected = ring.look == st,
+                        onClick = { viewModel.edit { s -> s.copy(rings = s.rings.map { if (it.id == ringId) it.copy(look = st) else it }) } },
+                        label = { Text(stringResource(label)) },
+                    )
+                }
+            }
+            if (ring.look == com.appname.onehand.core.model.RingLook.GRID) {
+                Text(stringResource(R.string.ring_grid_hint), style = androidx.compose.material3.MaterialTheme.typography.bodySmall, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant)
+                androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.ring_grid_columns))
+                    (3..6).forEach { n ->
+                        androidx.compose.material3.FilterChip(
+                            selected = ring.gridColumns == n,
+                            onClick = { viewModel.edit { s -> s.copy(rings = s.rings.map { if (it.id == ringId) it.copy(gridColumns = n) else it }) } },
+                            label = { Text("$n") },
+                        )
+                    }
+                }
+                GridSlider(stringResource(R.string.ring_grid_opacity), ring.gridOpacity, 40..100, "%") { v -> viewModel.edit { s -> s.copy(rings = s.rings.map { if (it.id == ringId) it.copy(gridOpacity = v) else it }) } }
+                GridSlider(stringResource(R.string.ring_grid_icon), ring.gridIconDp, 44..84, " dp") { v -> viewModel.edit { s -> s.copy(rings = s.rings.map { if (it.id == ringId) it.copy(gridIconDp = v) else it }) } }
+                GridSlider(stringResource(R.string.ring_grid_round), ring.gridRoundness, 10..50, "%") { v -> viewModel.edit { s -> s.copy(rings = s.rings.map { if (it.id == ringId) it.copy(gridRoundness = v) else it }) } }
+                SwitchRow(
+                    title = stringResource(R.string.ring_grid_labels),
+                    subtitle = null,
+                    checked = ring.gridLabels,
+                    onCheckedChange = { v -> viewModel.edit { s -> s.copy(rings = s.rings.map { if (it.id == ringId) it.copy(gridLabels = v) else it }) } },
+                )
+            }
             SwitchRow(
                 title = stringResource(R.string.ring_extend),
                 subtitle = stringResource(R.string.ring_extend_sub),
@@ -166,6 +198,7 @@ private fun ActionListEditor(
     val resolver = deps.resolver()
     val keyed = refs.mapIndexed { i, r -> Keyed(i * 31 + r.key.hashCode(), r) }
     var iconIndex by remember { mutableStateOf<Int?>(null) }
+    var colorIndex by remember { mutableStateOf<Int?>(null) }
 
     ScreenList {
         item { ScreenHeader(title, subtitle, onBack) }
@@ -193,6 +226,12 @@ private fun ActionListEditor(
                             IconButton(onClick = { iconIndex = index }) {
                                 Icon(Icons.Rounded.Palette, stringResource(R.string.change_icon))
                             }
+                            IconButton(onClick = { colorIndex = index }) {
+                                Icon(
+                                    Icons.Rounded.Circle, stringResource(R.string.change_color),
+                                    tint = if (entry.ref.color != 0L) androidx.compose.ui.graphics.Color(entry.ref.color) else androidx.compose.material3.LocalContentColor.current.copy(alpha = 0.5f),
+                                )
+                            }
                             IconButton(onClick = { onChange(refs.filterIndexed { i, _ -> i != index }) }) {
                                 Icon(Icons.Rounded.Delete, stringResource(R.string.remove_item))
                             }
@@ -213,6 +252,17 @@ private fun ActionListEditor(
             }
         }
         if (footer != null) item { Spacer(Modifier.height(16.dp)); footer() }
+    }
+
+    colorIndex?.let { idx ->
+        val ref = refs.getOrNull(idx)
+        if (ref != null) {
+            com.appname.onehand.core.ui.components.ButtonColorDialog(
+                current = ref.color,
+                onDismiss = { colorIndex = null },
+                onPick = { c -> onChange(refs.mapIndexed { i, r -> if (i == idx) r.withColor(c) else r }) },
+            )
+        } else colorIndex = null
     }
 
     iconIndex?.let { idx ->
@@ -244,6 +294,17 @@ private fun ActionListEditor(
                     EditTarget.Add -> if (refs.size < max) onChange(refs + ref)
                 }
             },
+        )
+    }
+}
+
+@Composable
+private fun GridSlider(title: String, value: Int, range: IntRange, unit: String, onChange: (Int) -> Unit) {
+    androidx.compose.foundation.layout.Column {
+        Text("$title: $value$unit", style = androidx.compose.material3.MaterialTheme.typography.bodyMedium)
+        androidx.compose.material3.Slider(
+            value = value.toFloat(), onValueChange = { onChange(it.toInt().coerceIn(range.first, range.last)) },
+            valueRange = range.first.toFloat()..range.last.toFloat(),
         )
     }
 }

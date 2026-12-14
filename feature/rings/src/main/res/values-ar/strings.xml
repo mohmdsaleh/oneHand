@@ -78,4 +78,18 @@
         <item quantity="other">%1$d عنصر</item>
     </plurals>
 
+    <string name="ring_style_pie">دائري</string>
+    <string name="ring_style_grid">شبكة (مثل المجلد)</string>
+    <string name="ring_grid_hint">تُفتح كبطاقة مستديرة فيها شبكة أيقونات. انقر أيقونة لتنفيذها. الشبكة لا تتفرع حول الحلقة.</string>
+    <string name="ring_grid_columns">الأعمدة</string>
+    <string name="ring_grid_labels">الأسماء تحت الأيقونات</string>
+    <string name="ring_grid_opacity">شفافية البطاقة</string>
+    <string name="ring_grid_icon">حجم الأيقونة</string>
+    <string name="ring_grid_round">استدارة الحواف</string>
+    <string name="slider_edge_gap">المسافة عن حافة الشاشة</string>
+    <string name="slider_edge_auto">تلقائي</string>
+    <string name="slider_edge_gap_hint">أبعده عن الحافة حتى لا يغيّر الإبهام القيمة بالخطأ عند السحب للداخل. أقصى اليسار يعني تلقائي.</string>
+    <string name="slider_relative">منزلق آمن (بلا قفزات)</string>
+    <string name="slider_relative_sub">تتبع القيمة مقدار تحريك إصبعك من نقطة اللمس، فلا تقفز القيمة (مثل الصوت) بمجرد اللمس.</string>
+    <string name="change_color">تغيير لون الزر</string>
 </resources>

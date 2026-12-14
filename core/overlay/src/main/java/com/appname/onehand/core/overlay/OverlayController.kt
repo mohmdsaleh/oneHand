@@ -51,6 +51,7 @@ import com.appname.onehand.core.model.HandleColorMode
 import com.appname.onehand.core.model.PieLayout
 import com.appname.onehand.core.model.PieHit
 import com.appname.onehand.core.ui.pie.CenterText
+import com.appname.onehand.core.ui.pie.withTint
 import com.appname.onehand.core.ui.pie.ExtensionUi
 import com.appname.onehand.core.ui.pie.PieDimensions
 import com.appname.onehand.core.ui.pie.PieItemUi
@@ -256,6 +257,10 @@ class OverlayController(
     private var ringItems: List<PieItemUi> = emptyList()
     private var style: PieStyle? = null
     private var topValue = 0f
+    private var touchAnchorTop: Float? = null
+    private var touchAnchorBottom: Float? = null
+    private var startTop = 0f
+    private var startBottom = 0f
     private var bottomValue = 0f
     private var lastGeometry: PieLayout? = null
     private var centerCache: Pair<String?, String?> = null to null
@@ -287,6 +292,8 @@ class OverlayController(
 
         override fun onHitChanged(hit: PieHit, previous: PieHit) {
             if (hit is PieHit.SliderStep) startStepRepeat(hit.top, hit.plus) else stopStepRepeat()
+            if (hit !is PieHit.Slider) { touchAnchorTop = null; touchAnchorBottom = null }
+            if (hit is PieHit.Slider) { startTop = topValue; startBottom = bottomValue }
             if (hit != PieHit.None && hit !is PieHit.SliderStep) deps.feedback.tick()
             main.removeCallbacks(holdCheck)
             if (hit is PieHit.Slice) main.postDelayed(holdCheck, settings.holdDelayMs.toLong() + 5)
@@ -296,8 +303,19 @@ class OverlayController(
             deps.feedback.hold()
         }
 
-        override fun onSliderChanged(top: Boolean, value: Float) {
+        override fun onSliderChanged(top: Boolean, rawValue: Float) {
             val target = if (top) settings.topSlider else settings.bottomSlider
+            var value = rawValue
+            if (settings.sliderRelative) {
+                // Follow the movement, not the position: where the finger lands is only the starting point.
+                val anchor = if (top) touchAnchorTop else touchAnchorBottom
+                if (anchor == null) {
+                    if (top) touchAnchorTop = rawValue else touchAnchorBottom = rawValue
+                    value = if (top) topValue else bottomValue
+                } else {
+                    value = ((if (top) startTop else startBottom) + (rawValue - anchor)).coerceIn(0f, 1f)
+                }
+            }
             if (top) topValue = value else bottomValue = value
             // Only touch system settings when the value moved by at least 1%.
             val percent = (value * 100).toInt()
@@ -326,6 +344,7 @@ class OverlayController(
         listener = listener,
         extensionCount = { extRefs.getOrNull(it)?.size ?: 0 },
         extensionHold = { extRecent.getOrNull(it) == true },
+        releaseGuardMs = { style?.takeIf { it.listMode }?.listReleaseGuardMs?.toLong() ?: 0L },
     )
 
     // ------------------------------------------------------------------ public API
@@ -471,7 +490,11 @@ class OverlayController(
         val geo = lastGeometry
         val (sw, sh) = screenSize()
         val refs = ring.items
-        val ringItemsUi = refs.map { r -> deps.resolver.resolve(r, settings.rings).toPieItem() }
+        val ringItemsUi = refs.map { r -> deps.resolver.resolve(r, settings.rings).toPieItem().withTint(0L, r, settings.customization().autoButtonColors) }
+        if (ring.look == com.appname.onehand.core.model.RingLook.GRID) {
+            showPanel(PanelContent.Grid(ring.name, ringItemsUi, refs, ring.gridColumns.coerceIn(3, 6), ring.gridLabels, ring.gridOpacity / 100f, ring.gridIconDp, ring.gridRoundness))
+            return
+        }
         showPanel(
             PanelContent.SubRing(
                 title = ring.name,
@@ -833,6 +856,13 @@ class OverlayController(
 
             is GestureResult.Extension -> {
                 stickyExt = result.owner
+                val so = com.appname.onehand.core.model.ExtOwner.sub(result.owner, result.index, extRefs[result.owner]?.size ?: 0)
+                if (!com.appname.onehand.core.model.ExtOwner.isSub(result.owner) && (extRefs[so]?.size ?: 0) > 0 && !result.hold) {
+                    // A tile that opens a ring fans it out instead of running, so its tiles can be picked.
+                    stickyExt = so
+                    if (stickyOpen) pushRender()
+                    return
+                }
                 val ref = extRefs.getOrNull(result.owner)?.getOrNull(result.index)
                 val staysOpen = runExtension(result)
                 // Closing a recent app keeps the pie open so several can be closed in a row.
@@ -940,8 +970,16 @@ class OverlayController(
             centerSubtitle = center.second,
             ringStyle = settings.ringStyle,
             drawScrim = true,
-            ext = owner?.let { o -> extUi.getOrNull(o)?.takeIf { it.isNotEmpty() }?.let { ExtensionUi(o, it, closable = extRecent.getOrNull(o) == true) } },
+            ext = owner?.let { o -> extensionUi(o) },
+            hitOwner = if (active) engine.hitExtOwner else owner,
         )
+    }
+
+    /** The extension of [owner] with the ones it grew out of, for drawing. */
+    private fun extensionUi(owner: Int): ExtensionUi? {
+        val items = extUi.getOrNull(owner)?.takeIf { it.isNotEmpty() } ?: return null
+        val parent = if (com.appname.onehand.core.model.ExtOwner.isSub(owner)) extensionUi(com.appname.onehand.core.model.ExtOwner.parentOf(owner)) else null
+        return ExtensionUi(owner, items, closable = extRecent.getOrNull(owner) == true, parent = parent)
     }
 
     /** Resolves what every slice's extension shows (ring items, or the recent apps). */
@@ -951,7 +989,7 @@ class OverlayController(
         val recent = HashMap<Int, Boolean>()
         fun add(owner: Int, tap: ActionRef) {
             val ring = if (tap.kind == ActionKind.RING) settings.ring(tap.id) else null
-            if (ring == null || !ring.extend) return
+            if (ring == null || !ring.fans) return
             val list = if (ring.source == RingSource.RECENT_APPS) {
                 deps.recents.view(deps.recents.excludeFor(host.activePackage() ?: host.foregroundPackage))
                     .map { ActionRef.app(it.packageName, it.activity, it.label) }
@@ -959,11 +997,16 @@ class OverlayController(
                 ring.items.take(RecentApps.MAX_ITEMS)
             }
             refs[owner] = list
-            ui[owner] = list.map { r -> deps.resolver.resolve(r, settings.rings).toPieItem() }
+            ui[owner] = list.map { r -> deps.resolver.resolve(r, settings.rings).toPieItem().withTint(0L, r, settings.customization().autoButtonColors) }
             recent[owner] = ring.source == RingSource.RECENT_APPS
         }
         settings.slices.forEachIndexed { i, s -> add(i, s.tap) }
         settings.ringButtons.forEachIndexed { i, b -> add(com.appname.onehand.core.model.ExtOwner.ring(i), b) }
+        // Third level: a tile of an extension that is itself a ring fans out its own tiles one band further.
+        refs.entries.toList().forEach { (owner, list) ->
+            if (recent[owner] == true) return@forEach
+            list.forEachIndexed { i, r -> add(com.appname.onehand.core.model.ExtOwner.sub(owner, i, list.size), r) }
+        }
         extRefs = refs
         extUi = ui
         extRecent = recent
@@ -993,8 +1036,9 @@ class OverlayController(
     private fun scheme() = appColorScheme(service, settings, isDark(settings, systemIsDark(service)))
 
     private fun resolveItems() {
-        items = settings.slices.map { s -> deps.resolver.resolve(s.tap, settings.rings).toPieItem() }
-        ringItems = settings.ringButtons.map { b -> deps.resolver.resolve(b, settings.rings).toPieItem() }
+        val auto = settings.customization().autoButtonColors
+        items = settings.slices.map { s -> deps.resolver.resolve(s.tap, settings.rings).toPieItem().withTint(s.color, s.tap, auto).copy(header = s.header) }
+        ringItems = settings.ringButtons.map { b -> deps.resolver.resolve(b, settings.rings).toPieItem().withTint(0L, b, auto) }
     }
 
     private fun screenSize(): Pair<Int, Int> {

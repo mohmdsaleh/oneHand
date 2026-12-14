@@ -34,6 +34,10 @@ data class PieProfile(
     val stickyMode: Boolean = false,
     /** With [stickyMode]: close the pie once the final action ran. */
     val closePieAfterAction: Boolean = false,
+    /** Distance of straight sliders from the screen edge, in the size unit; -1 is automatic. */
+    val sliderEdgeGapDp: Int = -1,
+    /** A slider follows how far the finger moves from where it landed, so touching it never makes the value jump. */
+    val sliderRelative: Boolean = false,
 )
 
 /**
@@ -98,6 +102,7 @@ data class HandleConfig(
             sliderLengthPercent = profile.sliderLengthPercent.coerceIn(5, 60),
             sliderStepPercent = profile.sliderStepPercent.coerceIn(1, 50),
             sliderLineLengthPercent = profile.sliderLineLengthPercent.coerceIn(20, 400),
+            sliderEdgeGapDp = profile.sliderEdgeGapDp.coerceIn(-1, 400),
             sliderThicknessPercent = profile.sliderThicknessPercent.coerceIn(20, 300),
             pieSizeDp = profile.pieSizeDp.coerceIn(20, 5000),
         ),

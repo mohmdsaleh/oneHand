@@ -38,13 +38,14 @@ import kotlinx.coroutines.delay
 @Composable
 fun rememberPieItems(settings: AppSettings): Pair<List<PieItemUi>, List<PieItemUi>> {
     val deps = rememberUiDeps()
-    return remember(settings.slices, settings.rings, settings.ringButtons) {
+    return remember(settings.slices, settings.rings, settings.ringButtons, settings.customization().autoButtonColors) {
         val resolver = deps.resolver()
+        val auto = settings.customization().autoButtonColors
         val slices = settings.slices.map { s ->
-            resolver.resolve(s.tap, settings.rings).toPieItem()
+            resolver.resolve(s.tap, settings.rings).toPieItem().withTint(s.color, s.tap, auto).copy(header = s.header)
         }
         val ring = settings.ringButtons.map { b ->
-            resolver.resolve(b, settings.rings).toPieItem()
+            resolver.resolve(b, settings.rings).toPieItem().withTint(0L, b, auto)
         }
         slices to ring
     }

@@ -437,3 +437,30 @@ An outer-ring button that opens a ring (with "Open as an extension" on) now fans
 ## Batch 4
 - Remove system notices ("… is displaying over other apps") through Shizuku (`ShizukuShell.setChannelImportance`) plus a listener-side cancel; works best with root-started Shizuku.
 - Repeat-last action, Caps/Ctrl swap, rule hour windows (quiet hours).
+
+## Third extension level
+- A tile of an extension that is itself a ring (with "Extend" on) fans out its own ring one band further: slice -> ring -> ring, or outer-ring button -> ring -> ring (three bands). `ExtOwner.sub(parent, tile, parentCount)`; the list theme shows a second column.
+
+## Grid rings
+- A ring can open as a rounded translucent card with a grid of icons (like an app folder): Ring editor > "Grid". 3-6 columns, optional names. Items are any actions; a grid never fans out around the pie.
+- Grid rings: opacity, icon size and roundness sliders; pages with dots (5 rows per page, swipe); search field when there are more than 20 items.
+
+## Slider handle and list style
+- Straight sliders: "Distance from the screen edge" (auto or your own) and a "Safe slider" mode where the value follows finger movement, never jumping on touch. A handle with only sliders no longer reserves a whole pie radius.
+- List theme: more options (row gap, opacity, border, text weight, centered text, icons on/off, icon circle, accent bar, growth under the finger).
+- List theme round 2: presets (Compact, Cards, Pills, Minimal, Outlined), position on screen (follows finger / center / top / bottom), round buttons per row, slider bar height, icons on the right.
+
+## List theme round 3: touch behaviour (rows with no gap)
+- **Hold-on-row (sticky)**: the selected row stays selected until the finger is clearly past its edge (default 20% of row height; 0–60%). Stops jumping to the next row at the boundary.
+- **Dead strip**: optional neutral band (0–14 dp) at each row edge that selects nothing.
+- **Pause-before-pick**: ignore lifting within N ms (0–400) of reaching a row; the action is cancelled instead of firing the wrong row.
+- Settings: Look → List rows → Touch behaviour. Not tested on a device.
+
+## Button colors
+- Per slice: Slices → open a slice → "Button color" (palette or custom). Saved in `SliceConfig.color`.
+- Automatic: Look → "Automatic color per button" gives each action a stable color (`ActionTint`); strength slider 20–100%. Works in pie, ring buttons, extensions and list rows; text/icon switch to black/white for contrast. Not tested on a device.
+- Ring buttons and ring items now take their own color too (circle button in the ring editor lists); stored in `ActionRef.color`.
+
+## List: section titles, subtitles, dividers
+- Slice → "Section title (list)" (`SliceConfig.header`): a divider and a small title pill on the edge above that row. No geometry change, so touch behaviour is unchanged.
+- Look → List rows: "Second line under the name" (shows the action category when the row is tall enough) and "Lines between rows" (`listSubtitles`, `listDividers`).

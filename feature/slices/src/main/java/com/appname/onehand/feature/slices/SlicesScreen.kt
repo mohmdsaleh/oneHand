@@ -41,6 +41,7 @@ import com.appname.onehand.core.model.ActionRef
 import com.appname.onehand.core.model.AppSettings
 import com.appname.onehand.core.model.PieHit
 import com.appname.onehand.core.model.SliceConfig
+import androidx.compose.foundation.lazy.items
 import com.appname.onehand.core.ui.SettingsEditorViewModel
 import com.appname.onehand.core.ui.components.ChevronIcon
 import com.appname.onehand.core.ui.components.GroupCard
@@ -152,6 +153,8 @@ fun SlicesScreen(onOpenRings: () -> Unit, viewModel: SettingsEditorViewModel = h
             onPickHold = { picker = PickerTarget.Hold(slice.id) },
             onPickIcon = { iconPicker = true },
             onClearHold = { viewModel.edit { s -> s.copy(slices = s.slices.map { if (it.id == slice.id) it.copy(hold = ActionRef.None) else it }) } },
+            onPickColor = { c -> viewModel.edit { s -> s.copy(slices = s.slices.map { if (it.id == slice.id) it.copy(color = c) else it }) } },
+            onHeader = { h -> viewModel.edit { s -> s.copy(slices = s.slices.map { if (it.id == slice.id) it.copy(header = h.take(24)) else it }) } },
             onRemove = {
                 editing = null
                 viewModel.edit { s -> s.copy(slices = s.slices.filterNot { it.id == slice.id }) }
@@ -217,6 +220,8 @@ private fun SliceSheet(
     onPickHold: () -> Unit,
     onPickIcon: () -> Unit,
     onClearHold: () -> Unit,
+    onPickColor: (Long) -> Unit,
+    onHeader: (String) -> Unit,
     onRemove: () -> Unit,
 ) {
     val deps = rememberUiDeps()
@@ -265,6 +270,32 @@ private fun SliceSheet(
                 onClick = onPickIcon,
                 leading = { PieIconCircle(tap.icon) },
                 trailing = { ChevronIcon() },
+            )
+            Text(stringResource(R.string.btn_color_title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 8.dp, top = 10.dp))
+            var customDialog by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+                item {
+                    TextButton(onClick = { onPickColor(0L) }) { Text(stringResource(R.string.btn_color_none), fontWeight = if (slice.color == 0L) FontWeight.Bold else FontWeight.Normal) }
+                }
+                items(com.appname.onehand.core.model.ActionTint.palette) { p ->
+                    com.appname.onehand.core.ui.components.ColorSwatch(androidx.compose.ui.graphics.Color(p), slice.color == p, { onPickColor(p) }, stringResource(R.string.btn_color_title), size = 36.dp)
+                }
+                item { TextButton(onClick = { customDialog = true }) { Text(stringResource(R.string.btn_color_custom)) } }
+            }
+            if (customDialog) {
+                com.appname.onehand.core.ui.components.ColorPickerDialog(
+                    initial = if (slice.color != 0L) slice.color else 0xFF4F8DF7,
+                    onDismiss = { customDialog = false },
+                    onPick = { onPickColor(it); customDialog = false },
+                )
+            }
+            androidx.compose.material3.OutlinedTextField(
+                value = slice.header,
+                onValueChange = onHeader,
+                label = { Text(stringResource(R.string.slice_header_label)) },
+                supportingText = { Text(stringResource(R.string.slice_header_hint)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
             )
             Text(
                 stringResource(R.string.hold_hint, settings.holdDelayMs),

@@ -40,11 +40,21 @@ data class ListGeometry(
     val gap: Float,
     val edgeDistance: Float,
     val screenHeight: Float = 0f,
+    /** Room for a second extension column, where a tile that opens a ring fans it out. */
+    val subColumn: Boolean = false,
+    /** Round buttons per row under the list (2-6). */
+    val buttonColumns: Int = 4,
+    /** Height of a slider bar relative to a row, percent. */
+    val sliderHeightPercent: Int = 82,
+    /** A button stays selected until the finger is this far past its edge, percent of a row's height. */
+    val stickyPercent: Int = 0,
+    /** Strip at the top and bottom of each row where nothing is selected, px; the finger must be well inside a row to pick it. */
+    val deadZone: Float = 0f,
 ) : PieLayout {
-    private val buttonCols: Int get() = min(max(buttonCount, 1), 4)
+    private val buttonCols: Int get() = min(max(buttonCount, 1), buttonColumns.coerceIn(2, 6))
     private val buttonRows: Int get() = if (buttonCount <= 0) 0 else ceil(buttonCount / buttonCols.toFloat()).toInt()
     val buttonSize: Float get() = min(rowHeight, (width - (buttonCols - 1) * gap) / buttonCols)
-    val sliderRowHeight: Float get() = rowHeight * 0.82f
+    val sliderRowHeight: Float get() = rowHeight * sliderHeightPercent.coerceIn(50, 120) / 100f
 
     private val rowsBlock: Float get() = if (sliceCount > 0) sliceCount * rowHeight + (sliceCount - 1) * gap else 0f
     private val buttonsBlock: Float get() = if (buttonCount > 0) buttonRows * buttonSize + (buttonRows - 1) * gap else 0f
@@ -136,13 +146,20 @@ data class ListGeometry(
     private fun extColumn(owner: Int, count: Int): RectF {
         val h = extItemHeight(count)
         val colH = count * h + (count - 1) * gap
-        var t = (if (ExtOwner.isRing(owner)) buttonRect(ExtOwner.buttonIndex(owner)) else rowRect(owner)).centerY - colH / 2f
+        val anchorY = when {
+            ExtOwner.isSub(owner) -> extRect(ExtOwner.parentOf(owner), ExtOwner.parentCount(owner), ExtOwner.tileOf(owner)).centerY
+            ExtOwner.isRing(owner) -> buttonRect(ExtOwner.buttonIndex(owner)).centerY
+            else -> rowRect(owner).centerY
+        }
+        var t = anchorY - colH / 2f
         if (screenHeight > 0f) {
             val margin = gap * 2f
             t = t.coerceIn(margin, max(margin, screenHeight - margin - colH))
         }
         val w = width * 0.92f
-        val l = if (side == Edge.RIGHT) left - gap * 2f - w else right + gap * 2f
+        // A third level sits in a column of its own, one further out.
+        val shift = if (ExtOwner.isSub(owner)) w + gap * 2f else 0f
+        val l = if (side == Edge.RIGHT) left - gap * 2f - w - shift else right + gap * 2f + shift
         return RectF(l, t, l + w, t + colH)
     }
 
@@ -168,8 +185,11 @@ data class ListGeometry(
 
     override fun hitTest(x: Float, y: Float): PieHit {
         val half = gap / 2f
+        val dz = min(deadZone, rowHeight * 0.33f)
         for (i in 0 until sliceCount) {
-            if (rowRect(i).inflate(gap, half).contains(x, y)) return PieHit.Slice(i)
+            val r = rowRect(i)
+            val area = if (dz > 0f) RectF(r.left - gap, r.top + dz, r.right + gap, r.bottom - dz) else r.inflate(gap, half)
+            if (area.contains(x, y)) return PieHit.Slice(i)
         }
         for (i in 0 until buttonCount) {
             if (buttonRect(i).inflate(half, half).contains(x, y)) return PieHit.RingButton(i)
@@ -189,6 +209,16 @@ data class ListGeometry(
         return PieHit.None
     }
 
+    override fun keepsHit(x: Float, y: Float, current: PieHit): Boolean {
+        if (stickyPercent <= 0) return false
+        val margin = rowHeight * stickyPercent.coerceIn(0, 60) / 100f
+        return when (current) {
+            is PieHit.Slice -> current.index in 0 until sliceCount && rowRect(current.index).inflate(gap, gap / 2f + margin).contains(x, y)
+            is PieHit.RingButton -> current.index in 0 until buttonCount && buttonRect(current.index).inflate(gap / 2f + margin, gap / 2f + margin).contains(x, y)
+            else -> false
+        }
+    }
+
     override fun extHitAt(x: Float, y: Float, owner: Int, count: Int): Int? {
         if (count <= 0) return null
         for (i in 0 until count) if (extRect(owner, count, i).inflate(gap, gap / 2f).contains(x, y)) return i
@@ -198,8 +228,9 @@ data class ListGeometry(
     override fun inExtZone(x: Float, y: Float, owner: Int, count: Int): Boolean {
         if (count <= 0) return false
         val col = extColumn(owner, count)
-        val zone = if (side == Edge.RIGHT) RectF(col.left, col.top, left + 4f, col.bottom)
-        else RectF(right - 4f, col.top, col.right, col.bottom)
+        val inner = if (ExtOwner.isSub(owner)) extColumn(ExtOwner.parentOf(owner), ExtOwner.parentCount(owner)) else null
+        val zone = if (side == Edge.RIGHT) RectF(col.left, col.top, (inner?.left ?: left) + 4f, col.bottom)
+        else RectF((inner?.right ?: right) - 4f, col.top, col.right, col.bottom)
         return zone.contains(x, y)
     }
 
@@ -211,7 +242,7 @@ data class ListGeometry(
     }
 
     override fun contains(x: Float, y: Float, slop: Float): Boolean {
-        val reach = width * 0.92f + gap * 2f
+        val reach = (width * 0.92f + gap * 2f) * (if (subColumn) 2f else 1f)
         val l = if (side == Edge.RIGHT) left - reach - slop else centerX - slop
         val r = if (side == Edge.RIGHT) centerX + slop else right + reach + slop
         return RectF(l, top - slop, r, top + totalHeight + slop).contains(x, y)
@@ -236,17 +267,22 @@ data class ListGeometry(
             showBottomSlider: Boolean,
             sliderButtons: Boolean,
             verticalMargin: Float = 0f,
+            subColumn: Boolean = false,
+            buttonColumns: Int = 4,
+            sliderHeightPercent: Int = 82,
+            stickyPercent: Int = 0,
+            deadZone: Float = 0f,
         ): ListGeometry {
             val cx = if (side == Edge.RIGHT) screenWidth else 0f
             val probe = ListGeometry(
                 side, cx, 0f, sliceCount, buttonCount, showTopSlider, showBottomSlider, sliderButtons,
-                width, rowHeight, gap, edgeDistance, screenHeight,
+                width, rowHeight, gap, edgeDistance, screenHeight, false, buttonColumns, sliderHeightPercent,
             )
             val half = probe.totalHeight / 2f
             val minY = half + verticalMargin
             val maxY = screenHeight - half - verticalMargin
             val cy = if (minY > maxY) screenHeight / 2f else touchY.coerceIn(minY, maxY)
-            return probe.copy(centerY = cy)
+            return probe.copy(centerY = cy, subColumn = subColumn, buttonColumns = buttonColumns, sliderHeightPercent = sliderHeightPercent, stickyPercent = stickyPercent, deadZone = deadZone)
         }
     }
 }

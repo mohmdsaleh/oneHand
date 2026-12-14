@@ -46,6 +46,25 @@ data class PieStyle(
     val listEdgeDistanceDp: Float = 44f,
     val listShowButtons: Boolean = true,
     val listShowSliders: Boolean = true,
+    val listRowGapDp: Float = -1f,
+    val listRowOpacity: Float = 1f,
+    val listBorderDp: Float = 0f,
+    val listTextWeight: Int = 2,
+    val listCenterText: Boolean = false,
+    val listShowIcons: Boolean = true,
+    val listAccentBar: Boolean = false,
+    val listGrowDp: Float = 3f,
+    val listIconTile: Boolean = false,
+    val buttonColorStrength: Float = 0.7f,
+    val listSubtitles: Boolean = false,
+    val listDividers: Boolean = false,
+    val listStickyPercent: Int = 20,
+    val listDeadZoneDp: Float = 0f,
+    val listReleaseGuardMs: Int = 0,
+    val listIconRight: Boolean = false,
+    val listAnchor: Int = 0,
+    val listButtonColumns: Int = 4,
+    val listSliderHeightPercent: Int = 82,
     /** Multiplier for text used as an icon; 1 = automatic fit. */
     val textScale: Float = 1f,
     /** Radius of the pie, resolved to dp for this screen. */
@@ -183,6 +202,33 @@ fun resolvePieStyle(theme: PieThemeId, c: ThemeCustomization, scheme: ColorSchem
         listEdgeDistanceDp = sizes.dp(c.listEdgeDistanceDp),
         listShowButtons = c.listShowButtons,
         listShowSliders = c.listShowSliders,
+        listRowGapDp = if (c.listRowGapDp < 0) -1f else sizes.dp(c.listRowGapDp),
+        listRowOpacity = c.listRowOpacityPercent.coerceIn(30, 100) / 100f,
+        listBorderDp = c.listBorderDp.coerceIn(0, 6).toFloat(),
+        listTextWeight = c.listTextWeight.coerceIn(0, 3),
+        listCenterText = c.listCenterText,
+        listShowIcons = c.listShowIcons,
+        listAccentBar = c.listAccentBar,
+        listGrowDp = c.listGrowDp.coerceIn(0, 10).toFloat(),
+        listIconTile = c.listIconTile,
+        listSubtitles = c.listSubtitles,
+        listDividers = c.listDividers,
+        buttonColorStrength = (c.buttonColorStrength / 100f).coerceIn(0.2f, 1f),
+        listStickyPercent = c.listStickyPercent.coerceIn(0, 60),
+        listDeadZoneDp = sizes.dp(c.listDeadZoneDp).coerceIn(0f, 30f),
+        listReleaseGuardMs = c.listReleaseGuardMs.coerceIn(0, 600),
+        listIconRight = c.listIconRight,
+        listAnchor = c.listAnchor.coerceIn(0, 3),
+        listButtonColumns = c.listButtonColumns.coerceIn(2, 6),
+        listSliderHeightPercent = c.listSliderHeightPercent.coerceIn(50, 120),
         textScale = c.textScalePercent / 100f,
     )
 }
+
+/** Fill of a button: the theme fill, tinted with the button's own color when it has one. */
+fun PieStyle.itemFill(base: Color, item: PieItemUi, highlighted: Boolean = false): Color =
+    if (item.tint == 0L) base else lerp(base, Color(item.tint), if (highlighted) minOf(1f, buttonColorStrength + 0.25f) else buttonColorStrength)
+
+/** Icon and text color on [fill]; readable on any tint. Untinted items keep [default]. */
+fun contentOn(fill: Color, item: PieItemUi, default: Color): Color =
+    if (item.tint == 0L) default else if (fill.luminance() > 0.55f) Color(0xFF111111) else Color.White

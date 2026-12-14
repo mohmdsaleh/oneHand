@@ -31,6 +31,12 @@ interface PieLayout {
 
     fun hitTest(x: Float, y: Float): PieHit
 
+    /**
+     * True when the finger, though it left the button it was on by a little, should still count as on it. This is what
+     * keeps a list whose rows touch from flipping to the next row at the first pixel of the boundary.
+     */
+    fun keepsHit(x: Float, y: Float, current: PieHit): Boolean = false
+
     /** Extension tile under the point, or null. */
     fun extHitAt(x: Float, y: Float, owner: Int, count: Int): Int?
 
@@ -49,10 +55,29 @@ interface PieLayout {
     fun translated(dx: Float, dy: Float): PieLayout
 }
 
-/** Extensions are owned by a slice (0, 1, 2 …) or by an outer-ring button (100 + its index). */
+/**
+ * Extensions are owned by a slice (0, 1, 2 …), by an outer-ring button (100 + its index), or, as a third
+ * level, by one tile of another extension ([sub]): the number carries the parent, the tile and how many
+ * tiles the parent has, so the geometry can place it without any other lookup.
+ */
 object ExtOwner {
     const val RING_BASE = 100
+    const val SUB_BASE = 1000
+    private const val W = 64
     fun ring(buttonIndex: Int) = RING_BASE + buttonIndex
-    fun isRing(owner: Int) = owner >= RING_BASE
+    fun isRing(owner: Int) = owner in RING_BASE until SUB_BASE
     fun buttonIndex(owner: Int) = owner - RING_BASE
+
+    fun sub(parent: Int, tile: Int, parentCount: Int) = SUB_BASE + (parent * W + tile.coerceIn(0, W - 1)) * W + parentCount.coerceIn(0, W - 1)
+    fun isSub(owner: Int) = owner >= SUB_BASE
+    fun parentOf(owner: Int) = (owner - SUB_BASE) / W / W
+    fun tileOf(owner: Int) = (owner - SUB_BASE) / W % W
+    fun parentCount(owner: Int) = (owner - SUB_BASE) % W
+
+    /** Which band out from the slices the extension is drawn in: 0 is the outer ring's place, 1 and 2 lie outside it. */
+    fun band(owner: Int): Int = when {
+        isSub(owner) -> band(parentOf(owner)) + 1
+        isRing(owner) -> 1
+        else -> 0
+    }
 }

@@ -25,4 +25,9 @@
     <string name="icon_default_summary">Default icon. Pick an icon or type a text</string>
     <string name="icon_text_summary">Text: %1$s</string>
     <string name="slices_empty">No slices. A pie can have any number from none to 7. With none it only shows the outer ring and the sliders, and if those are off too, swiping from the handle opens nothing.</string>
+    <string name="btn_color_title">Button color</string>
+    <string name="btn_color_none">None</string>
+    <string name="btn_color_custom">Custom…</string>
+    <string name="slice_header_label">Section title (list)</string>
+    <string name="slice_header_hint">Shown above this row in the List theme, with a divider. Leave empty for none.</string>
 </resources>

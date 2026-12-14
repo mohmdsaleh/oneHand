@@ -35,4 +35,39 @@ class SecondRingTest {
         assertNull(g.extHitAt(x2, y2, owner, 3))
         assertFalse(g.extInner(owner) == g.extInner(0))
     }
+
+    @Test fun thirdBandSitsOutsideTheSecondAndOpensFromATile() {
+        val g = PieGeometry.anchored(
+            Edge.RIGHT, 1000f, 1000f, 2000f, 300f, 0.4f, 4, false, true, 20f, 80f, 3, false, false, ext2Reserve = true, ext3Reserve = true,
+        )
+        assertEquals(g.ring3Outer, g.outerExtent, 0.001f)
+        val parent = ExtOwner.ring(1)
+        val so = ExtOwner.sub(parent, 2, 4)
+        assertTrue(ExtOwner.isSub(so)); assertFalse(ExtOwner.isRing(so))
+        assertEquals(parent, ExtOwner.parentOf(so)); assertEquals(2, ExtOwner.tileOf(so)); assertEquals(4, ExtOwner.parentCount(so))
+        assertEquals(2, ExtOwner.band(so))
+        assertEquals(g.ring3Inner, g.extInner(so), 0.001f)
+        // The third band is centered on the tile it grew out of.
+        val c = g.extItemCenter(parent, 4, 2)
+        val total = g.extPerItemDeg(3) * 3
+        val start = g.extStart(so, 3)
+        assertEquals(c.coerceIn(-90f + total / 2f, 90f - total / 2f), start + total / 2f, 0.01f)
+        // A slice's tile fans out into the second band.
+        assertEquals(1, ExtOwner.band(ExtOwner.sub(0, 1, 3)))
+    }
+
+    private fun bar(gap: Float) = PieGeometry.anchored(
+        Edge.RIGHT, 1000f, 1000f, 2000f, 300f, 0.4f, 0, false, false, 20f, 80f, 0, true, false,
+        sliderStyle = SliderStyle.VERTICAL, sliderEdgeGap = gap,
+    )
+
+    @Test fun aSliderOnlyHandleKeepsItsBarAtTheChosenDistanceFromTheEdge() {
+        val near = bar(30f).lineRect(0)!!
+        val far = bar(120f).lineRect(0)!!
+        assertEquals(1000f - 30f, near.right, 0.5f)
+        assertTrue(far.right < near.right)
+        // Automatic: close to the edge, not a whole pie radius away.
+        val auto = bar(-1f).lineRect(0)!!
+        assertTrue(1000f - auto.right < 300f)
+    }
 }

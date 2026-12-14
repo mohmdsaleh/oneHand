@@ -104,7 +104,7 @@ fun PracticeScreen(onBack: () -> Unit, viewModel: SettingsEditorViewModel = hilt
     fun extRefs(i: Int): List<ActionRef> {
         val slice = settings.slices.getOrNull(i) ?: return emptyList()
         val ring = if (slice.tap.kind == ActionKind.RING) settings.ring(slice.tap.id) else null
-        if (ring == null || !ring.extend) return emptyList()
+        if (ring == null || !ring.fans) return emptyList()
         return if (ring.source == RingSource.RECENT_APPS) {
             deps.recents().cached.map { ActionRef.app(it.packageName, it.activity, it.label) }
         } else ring.items.take(10)

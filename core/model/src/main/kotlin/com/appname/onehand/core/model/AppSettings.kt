@@ -46,6 +46,8 @@ data class AppSettings(
     val sliderStyle: SliderStyle = SliderStyle.ARC,
     /** Length of a straight slider as a percent of the pie's radius. */
     val sliderLineLengthPercent: Int = 100,
+    val sliderEdgeGapDp: Int = -1,
+    val sliderRelative: Boolean = false,
     /** Thickness of the sliders, percent of the normal thickness. */
     val sliderThicknessPercent: Int = 100,
     val topSlider: SliderTarget = SliderTarget.BRIGHTNESS,
@@ -197,7 +199,7 @@ data class AppSettings(
         slices, rings, outerRingEnabled, ringStyle, ringButtons, slidersEnabled, sliderLayout,
         sliderLengthPercent, sliderButtons, sliderStepPercent, sliderStyle, sliderLineLengthPercent, sliderThicknessPercent,
         topSlider, bottomSlider, pieTheme, themeCustomizations, pieSizeDp, fillEdge, centerContent, centerCustomText,
-        stickyMode, closePieAfterAction,
+        stickyMode, closePieAfterAction, sliderEdgeGapDp, sliderRelative,
     )
 
     /** Puts [p] into the flat fields. */
@@ -210,7 +212,7 @@ data class AppSettings(
         topSlider = p.topSlider, bottomSlider = p.bottomSlider,
         pieTheme = p.pieTheme, themeCustomizations = p.themeCustomizations, pieSizeDp = p.pieSizeDp,
         fillEdge = p.fillEdge, centerContent = p.centerContent, centerCustomText = p.centerCustomText,
-        stickyMode = p.stickyMode, closePieAfterAction = p.closePieAfterAction,
+        stickyMode = p.stickyMode, closePieAfterAction = p.closePieAfterAction, sliderEdgeGapDp = p.sliderEdgeGapDp, sliderRelative = p.sliderRelative,
     )
 
     /** The handle being edited (the first one when none is selected or the selection is gone). */
@@ -302,6 +304,7 @@ data class AppSettings(
             keyboardWidthPercent = if (keyboardWidthPercent == 0) 0 else keyboardWidthPercent.coerceIn(40, 100),
             keyboardKeyHeightDp = keyboardKeyHeightDp.coerceIn(28, 64),
             keyboardOpacityPercent = keyboardOpacityPercent.coerceIn(30, 100),
+            rings = rings.map { it.copy(gridColumns = it.gridColumns.coerceIn(3, 6), gridOpacity = it.gridOpacity.coerceIn(40, 100), gridIconDp = it.gridIconDp.coerceIn(44, 84), gridRoundness = it.gridRoundness.coerceIn(10, 50)) },
             keyboardExtraKeys = keyboardExtraKeys.filter { !it.isWhitespace() }.take(24),
             keyboardCornerDp = keyboardCornerDp.coerceIn(4, 28),
             keyboardRepeatDelayMs = keyboardRepeatDelayMs.coerceIn(200, 800),
@@ -328,6 +331,7 @@ data class AppSettings(
             sliderStepPercent = sliderStepPercent.coerceIn(1, 50),
             sliderLengthPercent = sliderLengthPercent.coerceIn(5, 60),
             sliderLineLengthPercent = sliderLineLengthPercent.coerceIn(20, 400),
+            sliderEdgeGapDp = sliderEdgeGapDp.coerceIn(-1, 400),
             sliderThicknessPercent = sliderThicknessPercent.coerceIn(20, 300),
             pieSizeDp = pieSizeDp.coerceIn(20, 5000),
             presets = presets.distinctBy { it.id }.take(50).map { it.copy(name = it.name.take(40), profile = it.profile.copy(slices = it.profile.slices.take(MAX_SLICES), ringButtons = it.profile.ringButtons.take(MAX_RING_BUTTONS))) },

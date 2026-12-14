@@ -244,4 +244,40 @@ class ListGeometryTest {
         assertEquals(GestureEngine.Phase.IDLE, list.phase)
         assertEquals(GestureResult.None, list.onUp(1000f, 1000f, 20))
     }
+
+    @Test
+    fun aRowStaysSelectedUntilTheFingerIsClearlyPastItsEdge() {
+        val g = ListGeometry.anchored(Edge.RIGHT, 1000f, 1080f, 2400f, 500f, 120f, 0f, 120f, 7, 0, false, false, false, stickyPercent = 30, deadZone = 0f)
+        val r3 = g.rowRect(3)
+        val y = r3.bottom + 10f // already inside row 4 by position
+        assertEquals(PieHit.Slice(4), g.hitTest(r3.centerX, y))
+        assertTrue(g.keepsHit(r3.centerX, y, PieHit.Slice(3)))
+        assertFalse(g.keepsHit(r3.centerX, r3.bottom + 60f, PieHit.Slice(3)))
+        assertFalse(geo().keepsHit(r3.centerX, y, PieHit.Slice(3)))
+    }
+
+    @Test
+    fun aDeadStripBetweenRowsPicksNothing() {
+        val g = ListGeometry.anchored(Edge.RIGHT, 1000f, 1080f, 2400f, 500f, 120f, 0f, 120f, 7, 0, false, false, false, deadZone = 20f)
+        val r = g.rowRect(3)
+        assertEquals(PieHit.None, g.hitTest(r.centerX, r.bottom - 5f))
+        assertEquals(PieHit.Slice(3), g.hitTest(r.centerX, r.centerY))
+    }
+
+    @Test
+    fun liftingTooSoonAfterReachingARowPicksNothing() {
+        val e = GestureEngine(
+            activationPx = 20f,
+            geometryFactory = { side, y -> ListGeometry.anchored(side, y, 1080f, 2400f, 500f, 120f, 16f, 120f, 7, 0, false, false, false) },
+            releaseGuardMs = { 150L },
+        )
+        e.onDown(Edge.RIGHT, 1075f, 1000f, 0)
+        e.onMove(1050f, 1000f, 10)
+        e.onMove(700f, 1000f, 1000)
+        assertEquals(GestureResult.Cancelled, e.onUp(700f, 1000f, 1050))
+        e.onDown(Edge.RIGHT, 1075f, 1000f, 2000)
+        e.onMove(1050f, 1000f, 2010)
+        e.onMove(700f, 1000f, 3000)
+        assertTrue(e.onUp(700f, 1000f, 3300) is GestureResult.Slice)
+    }
 }

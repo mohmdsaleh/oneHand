@@ -10,6 +10,8 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -134,6 +136,12 @@ sealed interface PanelContent {
         val style: PieStyle,
     ) : PanelContent
 
+    /** A ring shown as a rounded card with a grid of icons, like an app folder. */
+    data class Grid(
+        val title: String, val items: List<PieItemUi>, val refs: List<ActionRef>, val columns: Int, val labels: Boolean,
+        val opacity: Float = 0.86f, val iconDp: Int = 62, val roundness: Int = 35,
+    ) : PanelContent
+
     data object AppDrawer : PanelContent
 }
 
@@ -169,6 +177,7 @@ fun PanelRoot(
             }
 
             is PanelContent.SubRing -> SubRingPanel(content, onClose, onRun)
+            is PanelContent.Grid -> GridRingPanel(content, onClose, onRun)
             PanelContent.AppDrawer -> PanelCard(wide = true) { AppDrawerPanel(apps) { onRun(it); onClose() } }
         }
     }
@@ -461,6 +470,84 @@ private fun SubRingPanel(content: PanelContent.SubRing, onClose: () -> Unit, onR
                     )
                 },
         )
+    }
+}
+
+/** The folder look: a translucent rounded card, icons in rows, pages to swipe between, a search for long lists. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun GridRingPanel(content: PanelContent.Grid, onClose: () -> Unit, onRun: (ActionRef) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape((content.iconDp * content.roundness / 100f * 1.4f + 14f).dp)
+    var query by remember { mutableStateOf("") }
+    val searchable = content.items.size > 20
+    val shown = remember(query, content) {
+        content.items.indices.filter { query.isBlank() || content.items[it].label.contains(query.trim(), ignoreCase = true) }
+    }
+    val rowsPerPage = 5
+    val perPage = content.columns * rowsPerPage
+    val pages = shown.chunked(perPage).ifEmpty { listOf(emptyList()) }
+    val pager = androidx.compose.foundation.pager.rememberPagerState { pages.size }
+    Column(
+        Modifier
+            .padding(20.dp)
+            .widthIn(max = 440.dp)
+            .fillMaxWidth()
+            .clip(shape)
+            .background(c.surfaceContainerHigh.copy(alpha = content.opacity))
+            .border(1.dp, c.outlineVariant.copy(alpha = 0.6f), shape)
+            // Swallow taps so they don't close the panel.
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+            .padding(horizontal = 14.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (searchable) OutlinedTextField(
+            query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, shape = CircleShape,
+            placeholder = { Text(stringRes(R.string.panel_search_apps)) }, leadingIcon = { Icon(Icons.Rounded.Search, null) },
+        )
+        androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxWidth()) { page ->
+            val idx = pages.getOrElse(page) { emptyList() }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                idx.chunked(content.columns).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        row.forEach { i ->
+                            val item = content.items[i]
+                            Column(
+                                Modifier.width((content.iconDp + 8).dp).clip(RoundedCornerShape(18.dp))
+                                    .clickable { content.refs.getOrNull(i)?.let(onRun); onClose() }.padding(2.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                GridIcon(item, content.iconDp, content.roundness)
+                                if (content.labels) Text(item.label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+                            }
+                        }
+                        // Keep the last row's icons on the same columns as the rows above.
+                        repeat(content.columns - row.size) { Spacer(Modifier.width((content.iconDp + 8).dp)) }
+                    }
+                }
+            }
+        }
+        if (pages.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            repeat(pages.size) { p ->
+                Box(Modifier.size(if (p == pager.currentPage) 8.dp else 6.dp).clip(CircleShape).background(if (p == pager.currentPage) c.onSurface else c.onSurface.copy(alpha = 0.35f)))
+            }
+        }
+    }
+}
+
+/** One icon of the grid: app pictures as they are, other icons on a soft rounded tile. */
+@Composable
+private fun GridIcon(item: PieItemUi, size: Int, roundness: Int) {
+    val c = MaterialTheme.colorScheme
+    val painter = com.appname.onehand.core.ui.pie.rememberPieIconPainter(item.icon)
+    val tile = RoundedCornerShape((size * roundness / 100f).dp)
+    when (item.icon) {
+        is com.appname.onehand.core.actions.PieIcon.Bitmap -> Image(painter!!, item.label, Modifier.size(size.dp).clip(tile), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+        else -> Box(Modifier.size(size.dp).clip(tile).background(c.secondaryContainer), contentAlignment = Alignment.Center) {
+            if (painter != null) Icon(painter, item.label, Modifier.size((size / 2).dp), tint = c.onSecondaryContainer)
+            else Text((item.icon as? com.appname.onehand.core.actions.PieIcon.Text)?.text ?: item.label.take(2), style = MaterialTheme.typography.titleMedium, color = c.onSecondaryContainer)
+        }
     }
 }
 

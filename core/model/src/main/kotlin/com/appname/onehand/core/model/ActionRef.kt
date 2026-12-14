@@ -59,7 +59,10 @@ data class ActionRef(
     val icon: String? = null,
     /** Short text drawn instead of an icon (for example "9" or "Apps"). Wins over [icon]. */
     val iconText: String? = null,
+    /** Own color of the button, ARGB; 0 means the theme color (or the automatic one). */
+    val color: Long = 0L,
 ) {
+    fun withColor(color: Long) = copy(color = color)
     fun withIcon(icon: String?, text: String?) = copy(icon = icon, iconText = text?.takeIf { it.isNotBlank() })
     val hasCustomIcon: Boolean get() = !icon.isNullOrBlank() || !iconText.isNullOrBlank()
 
@@ -151,6 +154,10 @@ data class SliceConfig(
     val id: String,
     val tap: ActionRef,
     val hold: ActionRef = ActionRef.None,
+    /** Own color of this button, ARGB; 0 means none (the theme color, or the automatic one). */
+    val color: Long = 0L,
+    /** List theme: title of the section that starts at this row ("Apps", "System"); empty for none. */
+    val header: String = "",
 )
 
 /** A named ring of items that a slice can open as a sub-ring. */
@@ -166,7 +173,25 @@ data class RingConfig(
     val source: RingSource = RingSource.ITEMS,
     /** Hovering the slice fans the items out as an extension; releasing on the slice still opens the panel. */
     val extend: Boolean = true,
-)
+    /** How the ring opens as a panel: fanned around the pie, or as a grid of icons like an app folder. */
+    val look: RingLook = RingLook.PIE,
+    /** Columns of the grid (3 to 6). */
+    val gridColumns: Int = 4,
+    /** Names under the icons of the grid. */
+    val gridLabels: Boolean = false,
+    /** Opacity of the card, percent (40-100). */
+    val gridOpacity: Int = 86,
+    /** Size of an icon, dp (44-84). */
+    val gridIconDp: Int = 62,
+    /** Rounding of the card and the icon tiles, percent of their size (10-50). */
+    val gridRoundness: Int = 35,
+) {
+    /** True when hovering its slice or button fans the items out around the pie. */
+    val fans: Boolean get() = extend && look == RingLook.PIE
+}
+
+@Serializable
+enum class RingLook { PIE, GRID }
 
 /** Rings that always exist. */
 object BuiltinRings {

@@ -194,6 +194,24 @@ fun RingsScreen(
             }
         }
         item {
+            SwitchRow(
+                title = stringResource(R.string.slider_relative), subtitle = stringResource(R.string.slider_relative_sub),
+                checked = settings.sliderRelative, onCheckedChange = { v -> viewModel.edit { it.copy(sliderRelative = v) } },
+                pos = GroupPos.MIDDLE,
+            )
+        }
+        item {
+            SliderRow(
+                title = stringResource(R.string.slider_edge_gap),
+                valueLabel = if (settings.sliderEdgeGapDp < 0) stringResource(R.string.slider_edge_auto) else "${settings.sliderEdgeGapDp}",
+                value = settings.sliderEdgeGapDp.toFloat(),
+                onValueChange = { v -> viewModel.edit { it.copy(sliderEdgeGapDp = (v / 4f).roundToInt() * 4) } },
+                range = -1f..160f,
+                pos = GroupPos.MIDDLE,
+                subtitle = stringResource(R.string.slider_edge_gap_hint),
+            )
+        }
+        item {
             SliderRow(
                 title = stringResource(R.string.slider_thickness),
                 valueLabel = "${settings.sliderThicknessPercent}%",

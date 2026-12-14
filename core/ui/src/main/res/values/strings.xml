@@ -275,4 +275,8 @@
     <string name="panel_link">Choose action</string>
     <string name="panel_add">Add button</string>
     <string name="cat_yours_header">Your own</string>
+    <string name="btn_color_dialog_title">Button color</string>
+    <string name="btn_color_dialog_custom">Custom…</string>
+    <string name="btn_color_dialog_none">No color</string>
+    <string name="btn_color_dialog_close">Close</string>
 </resources>

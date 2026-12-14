@@ -296,6 +296,90 @@ fun LookScreen(viewModel: SettingsEditorViewModel = hiltViewModel()) {
                     )
                 }
             }
+            item {
+                ExpandableCard(
+                    stringResource(R.string.card_list_rows), stringResource(R.string.card_list_rows_sub),
+                    GroupPos.MIDDLE, Icons.Rounded.ViewList,
+                    initiallyExpanded = false,
+                ) {
+                    @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class) androidx.compose.foundation.layout.FlowRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
+                        listOf(
+                            com.appname.onehand.core.model.ListPreset.COMPACT to R.string.lp_compact, com.appname.onehand.core.model.ListPreset.CARDS to R.string.lp_cards,
+                            com.appname.onehand.core.model.ListPreset.PILLS to R.string.lp_pills, com.appname.onehand.core.model.ListPreset.MINIMAL to R.string.lp_minimal,
+                            com.appname.onehand.core.model.ListPreset.OUTLINED to R.string.lp_outlined,
+                        ).forEach { (p, label) ->
+                            androidx.compose.material3.AssistChip(
+                                onClick = { viewModel.editTheme(theme) { com.appname.onehand.core.model.ListPresets.apply(it, p) } },
+                                label = { Text(stringResource(label)) },
+                            )
+                        }
+                    }
+                    @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class) androidx.compose.foundation.layout.FlowRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
+                        listOf(0 to R.string.la_touch, 1 to R.string.la_center, 2 to R.string.la_top, 3 to R.string.la_bottom).forEach { (a, label) ->
+                            androidx.compose.material3.FilterChip(
+                                selected = c.listAnchor == a,
+                                onClick = { viewModel.editTheme(theme) { it.copy(listAnchor = a) } },
+                                label = { Text(stringResource(label)) },
+                            )
+                        }
+                    }
+                    LabeledSlider(
+                        stringResource(R.string.list_button_cols), "${c.listButtonColumns}", c.listButtonColumns.toFloat(),
+                        { v -> viewModel.editTheme(theme) { it.copy(listButtonColumns = v.roundToInt()) } }, 2f..6f,
+                    )
+                    LabeledSlider(
+                        stringResource(R.string.list_slider_height), "${c.listSliderHeightPercent}%", c.listSliderHeightPercent.toFloat(),
+                        { v -> viewModel.editTheme(theme) { it.copy(listSliderHeightPercent = (v / 5f).roundToInt() * 5) } }, 50f..120f,
+                    )
+                    Text(stringResource(R.string.list_touch_title), style = MaterialTheme.typography.titleSmall)
+                    LabeledSlider(
+                        stringResource(R.string.list_sticky), "${c.listStickyPercent}%", c.listStickyPercent.toFloat(),
+                        { v -> viewModel.editTheme(theme) { it.copy(listStickyPercent = (v / 5f).roundToInt() * 5) } }, 0f..60f,
+                    )
+                    LabeledSlider(
+                        stringResource(R.string.list_dead_zone), "${c.listDeadZoneDp}", c.listDeadZoneDp.toFloat(),
+                        { v -> viewModel.editTheme(theme) { it.copy(listDeadZoneDp = v.roundToInt()) } }, 0f..14f,
+                    )
+                    LabeledSlider(
+                        stringResource(R.string.list_guard), if (c.listReleaseGuardMs == 0) stringResource(R.string.list_auto_off) else "${c.listReleaseGuardMs} ms", c.listReleaseGuardMs.toFloat(),
+                        { v -> viewModel.editTheme(theme) { it.copy(listReleaseGuardMs = (v / 10f).roundToInt() * 10) } }, 0f..400f,
+                    )
+                    Text(stringResource(R.string.list_touch_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    InlineSwitch(stringResource(R.string.list_icon_right), c.listIconRight) { v -> viewModel.editTheme(theme) { it.copy(listIconRight = v) } }
+                    LabeledSlider(
+                        stringResource(R.string.list_row_gap), if (c.listRowGapDp < 0) stringResource(R.string.list_auto) else "${c.listRowGapDp}", c.listRowGapDp.toFloat(),
+                        { v -> viewModel.editTheme(theme) { it.copy(listRowGapDp = v.roundToInt()) } }, -1f..20f,
+                    )
+                    LabeledSlider(
+                        stringResource(R.string.list_row_opacity), "${c.listRowOpacityPercent}%", c.listRowOpacityPercent.toFloat(),
+                        { v -> viewModel.editTheme(theme) { it.copy(listRowOpacityPercent = (v / 5f).roundToInt() * 5) } }, 30f..100f,
+                    )
+                    LabeledSlider(
+                        stringResource(R.string.list_border), "${c.listBorderDp}", c.listBorderDp.toFloat(),
+                        { v -> viewModel.editTheme(theme) { it.copy(listBorderDp = v.roundToInt()) } }, 0f..4f,
+                    )
+                    LabeledSlider(
+                        stringResource(R.string.list_grow), "${c.listGrowDp}", c.listGrowDp.toFloat(),
+                        { v -> viewModel.editTheme(theme) { it.copy(listGrowDp = v.roundToInt()) } }, 0f..8f,
+                    )
+                    LabeledSlider(
+                        stringResource(R.string.list_weight), listOf("Light", "Normal", "Semi-bold", "Bold")[c.listTextWeight.coerceIn(0, 3)], c.listTextWeight.toFloat(),
+                        { v -> viewModel.editTheme(theme) { it.copy(listTextWeight = v.roundToInt()) } }, 0f..3f,
+                    )
+                    InlineSwitch(stringResource(R.string.list_center_text), c.listCenterText) { v -> viewModel.editTheme(theme) { it.copy(listCenterText = v) } }
+                    InlineSwitch(stringResource(R.string.list_show_icons), c.listShowIcons) { v -> viewModel.editTheme(theme) { it.copy(listShowIcons = v) } }
+                    InlineSwitch(stringResource(R.string.list_icon_tile), c.listIconTile) { v -> viewModel.editTheme(theme) { it.copy(listIconTile = v) } }
+                    InlineSwitch(stringResource(R.string.list_accent_bar), c.listAccentBar) { v -> viewModel.editTheme(theme) { it.copy(listAccentBar = v) } }
+                    InlineSwitch(stringResource(R.string.list_subtitles), c.listSubtitles) { v -> viewModel.editTheme(theme) { it.copy(listSubtitles = v) } }
+                    InlineSwitch(stringResource(R.string.list_dividers), c.listDividers) { v -> viewModel.editTheme(theme) { it.copy(listDividers = v) } }
+                    InlineSwitch(stringResource(R.string.btn_auto_colors), c.autoButtonColors) { v -> viewModel.editTheme(theme) { it.copy(autoButtonColors = v) } }
+                    LabeledSlider(
+                        stringResource(R.string.btn_color_strength), "${c.buttonColorStrength}%", c.buttonColorStrength.toFloat(),
+                        { v -> viewModel.editTheme(theme) { it.copy(buttonColorStrength = (v / 5f).roundToInt() * 5) } }, 20f..100f,
+                    )
+                    Text(stringResource(R.string.btn_colors_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
         item {
             SettingRow(

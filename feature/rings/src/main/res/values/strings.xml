@@ -73,4 +73,18 @@
     <string name="slider_line_length_hint">As a share of the pie radius, so 100 percent is about as long as the pie is wide.</string>
     <string name="slider_thickness">Thickness</string>
     <string name="slider_thickness_hint">How thick the sliders are. Arcs never get wider than the ring.</string>
+    <string name="ring_style_pie">Pie</string>
+    <string name="ring_style_grid">Grid (like a folder)</string>
+    <string name="ring_grid_hint">Opens as a rounded card with a grid of icons. Tap an icon to run it. A grid does not fan out around the pie.</string>
+    <string name="ring_grid_columns">Columns</string>
+    <string name="ring_grid_labels">Names under the icons</string>
+    <string name="ring_grid_opacity">Card opacity</string>
+    <string name="ring_grid_icon">Icon size</string>
+    <string name="ring_grid_round">Roundness</string>
+    <string name="slider_edge_gap">Distance from the screen edge</string>
+    <string name="slider_edge_auto">Auto</string>
+    <string name="slider_edge_gap_hint">Keep it away from the edge so a thumb sliding in does not change the value by accident. All the way left is automatic.</string>
+    <string name="slider_relative">Safe slider (no jumps)</string>
+    <string name="slider_relative_sub">The value follows how far you move your finger from where it landed, so touching the slider never makes it jump, for example the volume.</string>
+    <string name="change_color">Change button color</string>
 </resources>

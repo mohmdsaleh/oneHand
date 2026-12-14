@@ -52,16 +52,28 @@ data class PieItemUi(
     val icon: PieIcon,
     val customText: String? = null,
     val baseIcon: PieIcon = icon,
+    /** ARGB color of the button; 0 means the theme color. */
+    val tint: Long = 0L,
+    /** Second line of a list row. */
+    val subtitle: String? = null,
+    /** Section title drawn on the edge above this row in the list. */
+    val header: String? = null,
 )
 
-fun com.appname.onehand.core.actions.ResolvedAction.toPieItem() = PieItemUi(title, icon, customText, listIcon)
+fun PieItemUi.withTint(own: Long, ref: com.appname.onehand.core.model.ActionRef, auto: Boolean): PieItemUi =
+    copy(tint = com.appname.onehand.core.model.ActionTint.pick(own, ref, auto))
+
+fun com.appname.onehand.core.actions.ResolvedAction.toPieItem() = PieItemUi(title, icon, customText, listIcon, 0L, category.takeIf { it.isNotBlank() })
 
 @Immutable
 data class SliderUi(val label: String, val icon: ImageVector, val value: Float)
 
 /** The extension of one slice: tiles fanned out around the pie. */
 @Immutable
-data class ExtensionUi(val owner: Int, val items: List<PieItemUi>, val closable: Boolean = false)
+data class ExtensionUi(val owner: Int, val items: List<PieItemUi>, val closable: Boolean = false, val parent: ExtensionUi? = null) {
+    /** This extension and the ones it grew out of, the innermost first. */
+    fun chain(): List<ExtensionUi> = generateSequence(this) { it.parent }.toList().reversed()
+}
 
 enum class ChipAnchor { ABOVE_PIE, TOP_END }
 
@@ -84,7 +96,11 @@ data class PieRenderState(
     val showChip: Boolean = true,
     val chipAnchor: ChipAnchor = ChipAnchor.ABOVE_PIE,
     val ext: ExtensionUi? = null,
+    /** The extension the hit tile belongs to; null means the one shown last. */
+    val hitOwner: Int? = null,
 ) {
+    private fun hitExt(): ExtensionUi? = ext?.chain()?.firstOrNull { it.owner == (hitOwner ?: ext.owner) } ?: ext
+
     /** The round pie geometry; only valid when the style is not the list. */
     val pie: PieGeometry get() = geometry as PieGeometry
 
@@ -93,8 +109,8 @@ data class PieRenderState(
         is PieHit.RingButton -> ringItems.getOrNull(h.index)?.label
         is PieHit.Slider -> (if (h.top) topSlider else bottomSlider)?.let { "${it.label} ${(h.value * 100).roundToInt()}%" }
         is PieHit.SliderStep -> (if (h.top) topSlider else bottomSlider)?.let { "${it.label} ${if (h.plus) "+" else "−"}" }
-        is PieHit.ExtClose -> ext?.items?.getOrNull(h.index)?.let { holdLabel ?: it.label }
-        is PieHit.Ext -> ext?.items?.getOrNull(h.index)?.let { if (holdActive) holdLabel ?: it.label else it.label }
+        is PieHit.ExtClose -> hitExt()?.items?.getOrNull(h.index)?.let { holdLabel ?: it.label }
+        is PieHit.Ext -> hitExt()?.items?.getOrNull(h.index)?.let { if (holdActive) holdLabel ?: it.label else it.label }
         PieHit.None -> null
     }
 }
@@ -113,7 +129,7 @@ fun PieView(state: PieRenderState, modifier: Modifier = Modifier, progress: Floa
     val listMode = state.geometry is ListGeometry
     val itemPainters = state.items.map { rememberPieIconPainter(if (listMode) it.baseIcon else it.icon) }
     val ringPainters = state.ringItems.map { rememberPieIconPainter(it.icon) }
-    val extPainters = state.ext?.items?.map { rememberPieIconPainter(if (listMode) it.baseIcon else it.icon) }.orEmpty()
+    val extPainters = state.ext?.chain().orEmpty().map { e -> e.items.map { rememberPieIconPainter(if (listMode) it.baseIcon else it.icon) } }
     val topPainter = state.topSlider?.let { rememberVectorPainter(it.icon) }
     val bottomPainter = state.bottomSlider?.let { rememberVectorPainter(it.icon) }
     val measurer = rememberTextMeasurer()
@@ -149,12 +165,14 @@ fun PieView(state: PieRenderState, modifier: Modifier = Modifier, progress: Floa
         val g = state.pie
         withTransform({ scale(scaleAll, scaleAll, Offset(cx, cy)); rotate(spin, Offset(cx, cy)) }) {
             drawSlices(state, cx, cy, p, alphaAll, itemPainters, measurer)
-            val ext = state.ext
-            val second = ext != null && com.appname.onehand.core.model.ExtOwner.isRing(ext.owner)
-            // A slice's extension takes the place of the outer ring; an outer-ring button's extension is a second band outside it.
-            if (ext != null && !second) drawExtension(state, cx, cy, alphaAll, extPainters, measurer)
+            val chain = state.ext?.chain().orEmpty()
+            val root = chain.firstOrNull()
+            val rootInRing = root != null && com.appname.onehand.core.model.ExtOwner.band(root.owner) == 0
+            // A slice's extension takes the place of the outer ring; an outer-ring button's extension is a band outside it,
+            // and a tile that opens a ring adds one more band beyond that.
+            if (rootInRing) drawExtension(state, root!!, cx, cy, alphaAll, extPainters.getOrNull(0).orEmpty(), measurer)
             else if (g.ringEnabled) drawRing(state, cx, cy, p, alphaAll, ringPainters, topPainter, bottomPainter, measurer)
-            if (ext != null && second) drawExtension(state, cx, cy, alphaAll, extPainters, measurer)
+            chain.forEachIndexed { i, e -> if (!(i == 0 && rootInRing)) drawExtension(state, e, cx, cy, alphaAll, extPainters.getOrNull(i).orEmpty(), measurer) }
             drawCenter(state, cx, cy, alphaAll, measurer)
             if (g.slidersStraight) drawStraightSliders(state, g, alphaAll, topPainter, bottomPainter)
         }
@@ -261,20 +279,20 @@ private fun DrawScope.drawSlices(
         if (st.shadowAlpha > 0f) {
             translate(0f, 3.dp.toPx()) { drawPath(path, Color.Black, alpha = st.shadowAlpha * 0.55f * a) }
         }
-        val fill = if (isHl) (if (state.holdActive) st.wedgeHold else st.wedgeHighlight) else st.wedge
+        val fill = st.itemFill(if (isHl) (if (state.holdActive) st.wedgeHold else st.wedgeHighlight) else st.wedge, state.items[i], isHl)
         drawPath(path, fill, alpha = a)
         st.outline?.let { drawPath(path, it, alpha = a, style = Stroke(st.outlineWidthDp.dp.toPx())) }
 
         val iconPx = st.iconSizeDp.dp.toPx() * (if (isHl) 1.12f else 1f)
         val center = polar(cx, cy, (r1 + outerR) / 2f, g.screenAngle(g.sliceCenter(i)))
-        val tint = if (isHl) st.iconHighlight else st.icon
+        val tint = contentOn(fill, state.items[i], if (isHl) st.iconHighlight else st.icon)
         val icon = state.items[i].icon
         val arcPx = radOf(g.perSliceDeg) * ((r1 + outerR) / 2f)
         val textBox = Size((outerR - r1) * 0.8f, min(arcPx * 0.8f, (outerR - r1) * 0.55f))
         if (st.showLabels) {
             val layout = measurer.measure(
                 state.items[i].label,
-                TextStyle(color = if (isHl) st.iconHighlight else st.icon, fontSize = (10f * st.textScale).sp, fontWeight = FontWeight.Medium),
+                TextStyle(color = tint, fontSize = (10f * st.textScale).sp, fontWeight = FontWeight.Medium),
                 overflow = TextOverflow.Ellipsis, maxLines = 1,
                 constraints = Constraints(maxWidth = max(1, ((outerR - r1) * 1.2f).toInt())),
             )
@@ -310,7 +328,7 @@ private fun DrawScope.drawRing(
         var br = min(g.ringWidth * 0.46f, arcLen * 0.44f) * rp
         val isHl = hlButton == i
         if (isHl) br *= 1.15f
-        val fill = if (isHl) st.wedgeHighlight else st.wedge
+        val fill = st.itemFill(if (isHl) st.wedgeHighlight else st.wedge, state.ringItems[i], isHl)
         when (state.ringStyle) {
             RingStyle.FILLED -> drawCircle(fill, br, c, alpha = a)
             RingStyle.OUTLINED -> {
@@ -326,7 +344,7 @@ private fun DrawScope.drawRing(
         // Text fills the button; it is fitted to a box inside the circle, not to the small icon size.
         val textBox = Size(br * 2f * 0.9f, br * 2f * 0.74f)
         if (showIcon) {
-            drawPieIcon(ringIcon, painters[i], c, min(iconBase, br * 1.15f), if (isHl) st.iconHighlight else st.icon, a, measurer, textBox, st.textScale)
+            drawPieIcon(ringIcon, painters[i], c, min(iconBase, br * 1.15f), contentOn(fill, state.ringItems[i], if (isHl) st.iconHighlight else st.icon), a, measurer, textBox, st.textScale)
         } else {
             drawPieIcon(ringIcon, painters[i], c, min(iconBase, br * 1.15f) * 0.7f, st.icon, a, measurer, textBox, st.textScale)
         }
@@ -431,9 +449,8 @@ internal fun DrawScope.drawStepButton(c: Offset, radius: Float, plus: Boolean, h
 
 /** The extension band: one tile per item around the pie, centered on the slice that owns it. */
 private fun DrawScope.drawExtension(
-    state: PieRenderState, cx: Float, cy: Float, alpha: Float, painters: List<Painter?>, measurer: TextMeasurer,
+    state: PieRenderState, ext: ExtensionUi, cx: Float, cy: Float, alpha: Float, painters: List<Painter?>, measurer: TextMeasurer,
 ) {
-    val ext = state.ext ?: return
     val g = state.pie
     val st = state.style
     val n = ext.items.size
@@ -444,7 +461,7 @@ private fun DrawScope.drawExtension(
     val r2 = g.extOuter(ext.owner)
     val gapDeg = degOf(3.dp.toPx() / max(1f, (r1 + r2) / 2f))
     val corner = min(st.cornerDp.dp.toPx(), (r2 - r1) / 2.4f)
-    val hl = (state.hit as? PieHit.Ext)?.index
+    val hl = if ((state.hitOwner ?: state.ext?.owner) == ext.owner) (state.hit as? PieHit.Ext)?.index else null
     for (i in 0 until n) {
         val isHl = hl == i
         val grow = if (isHl) (r2 - r1) * 0.22f else 0f
@@ -452,14 +469,14 @@ private fun DrawScope.drawExtension(
         val a1 = g.screenAngle(start + per * (i + 1) - gapDeg / 2f)
         val path = annularSectorPath(cx, cy, r1 - grow * 0.4f, r2 + grow, min(a0, a1), max(a0, a1), corner)
         if (st.shadowAlpha > 0f) translate(0f, 3.dp.toPx()) { drawPath(path, Color.Black, alpha = st.shadowAlpha * 0.5f * alpha) }
-        val fill = if (isHl) (if (state.holdActive) st.wedgeHold else st.wedgeHighlight) else st.wedge
+        val fill = st.itemFill(if (isHl) (if (state.holdActive) st.wedgeHold else st.wedgeHighlight) else st.wedge, ext.items[i], isHl)
         drawPath(path, fill, alpha = alpha)
         st.outline?.let { drawPath(path, it, alpha = alpha, style = Stroke(st.outlineWidthDp.dp.toPx())) }
         val c = polar(cx, cy, (r1 + r2) / 2f, g.screenAngle(g.extItemCenter(ext.owner, n, i)))
         val size = min((r2 - r1) * 0.62f, st.iconSizeDp.dp.toPx() * 1.15f) * (if (isHl) 1.15f else 1f)
         val arcPx = radOf(per) * ((r1 + r2) / 2f)
         val textBox = Size((r2 - r1) * 0.9f, min(arcPx * 0.85f, (r2 - r1) * 0.8f))
-        drawPieIcon(ext.items[i].icon, painters.getOrNull(i), c, size, if (isHl) st.iconHighlight else st.icon, alpha, measurer, textBox, st.textScale)
+        drawPieIcon(ext.items[i].icon, painters.getOrNull(i), c, size, contentOn(fill, ext.items[i], if (isHl) st.iconHighlight else st.icon), alpha, measurer, textBox, st.textScale)
     }
 }
 

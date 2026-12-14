@@ -26,4 +26,9 @@
     <string name="icon_text_summary">النص: %1$s</string>
     <string name="slices_empty">لا توجد شرائح. يمكن أن تحتوي الدائرة على أي عدد من صفر إلى 7. بدون شرائح تُعرض الحلقة الخارجية والمنزلقات فقط، وإذا أُوقفت هي أيضًا فلن يفتح السحب من المقبض شيئًا.</string>
 
+    <string name="btn_color_title">لون الزر</string>
+    <string name="btn_color_none">بدون</string>
+    <string name="btn_color_custom">مخصص…</string>
+    <string name="slice_header_label">عنوان القسم (list)</string>
+    <string name="slice_header_hint">يظهر فوق هذا الصف في ثيم list مع فاصل. اتركه فارغاً لعدم الإظهار.</string>
 </resources>
