@@ -258,4 +258,8 @@
     <string name="kind_panel_sub">%1$d أزرار</string>
     <string name="a_repeat_last">تكرار آخر إجراء</string>
     <string name="a_repeat_last_sub">يعيد تشغيل الإجراء الذي استخدمته قبل هذا مباشرة</string>
+    <string name="a_ocr">قراءة نص الشاشة (OCR)</string>
+    <string name="a_ocr_sub">يلتقط صورة للشاشة ويقرأ النص العربي والإنجليزي من كلها أو من مربع ترسمه، ويعرضه في نافذة عائمة</string>
+    <string name="m_ocr">نص الشاشة</string>
+    <string name="m_ocr_sub">النص المقروء من آخر صورة للشاشة</string>
 </resources>

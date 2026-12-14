@@ -16,6 +16,11 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // Only for the text recognition library.
+        maven {
+            url = uri("https://jitpack.io")
+            content { includeGroupByRegex("com\\.github.*") }
+        }
     }
 }
 

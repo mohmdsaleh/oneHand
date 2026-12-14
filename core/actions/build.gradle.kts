@@ -35,6 +35,7 @@ dependencies {
     implementation(libs.shizuku.provider)
     implementation(libs.hiddenapibypass)
     implementation(libs.hilt.android)
+    implementation(libs.tesseract4android)
     ksp(libs.hilt.compiler)
     testImplementation(libs.junit)
 }

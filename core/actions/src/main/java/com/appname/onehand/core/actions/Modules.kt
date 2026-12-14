@@ -10,6 +10,7 @@ import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Schedule
@@ -37,6 +38,7 @@ object Modules {
         ModuleInfo(ModuleIds.NOTES, R.string.m_notes, R.string.m_notes_sub, Icons.Rounded.EditNote),
         ModuleInfo(ModuleIds.TIMER, R.string.m_timer, R.string.m_timer_sub, Icons.Rounded.Timer),
         ModuleInfo(ModuleIds.CALCULATOR, R.string.m_calculator, R.string.m_calculator_sub, Icons.Rounded.Calculate),
+        ModuleInfo(ModuleIds.OCR_RESULT, R.string.m_ocr, R.string.m_ocr_sub, Icons.Rounded.DocumentScanner),
         ModuleInfo(ModuleIds.VOLUMES, R.string.m_volumes, R.string.m_volumes_sub, Icons.Rounded.Equalizer),
     )
 

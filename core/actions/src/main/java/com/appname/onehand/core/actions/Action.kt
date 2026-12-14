@@ -58,6 +58,12 @@ interface ActionHost {
     /** Backspace, Enter, arrows … in the focused field through accessibility (no Shizuku needed). */
     fun editText(op: com.appname.onehand.core.model.TextEdit): Boolean
 
+    /** A picture of what is on the screen right now, or null when the system refuses (Android 10 or older, a protected screen). */
+    suspend fun captureScreen(): android.graphics.Bitmap?
+
+    /** Starts reading the text on the screen: take a picture, let the user pick the whole screen or a box, show the text. */
+    fun startOcr()
+
     /** Opens the pie at the handle without a swipe (used by hardware-keyboard shortcuts). */
     fun showPie()
 

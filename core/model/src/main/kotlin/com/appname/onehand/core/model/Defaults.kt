@@ -33,6 +33,7 @@ object ActionIds {
     const val PASTE_LAST = "paste_last"
     const val REPEAT_LAST = "repeat_last"
     const val OPEN_PIE = "open_pie"
+    const val OCR_SCREEN = "ocr_screen"
     const val FLASHLIGHT = "flashlight"
     const val AUTO_ROTATE = "auto_rotate"
     const val ROTATE_LEFT = "rotate_left"
@@ -107,6 +108,7 @@ object ModuleIds {
     const val NOTES = "notes"
     const val TIMER = "timer_module"
     const val CALCULATOR = "calculator"
+    const val OCR_RESULT = "ocr_result"
 }
 
 object Defaults {

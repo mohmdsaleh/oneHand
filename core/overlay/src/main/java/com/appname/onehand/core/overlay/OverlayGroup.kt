@@ -119,6 +119,8 @@ class OverlayGroup(
     fun toggleMousePad() = default.toggleMousePad()
     fun toggleKeyboard() = default.toggleKeyboard()
     fun showFromShortcut() = default.showFromShortcut()
+
+    fun startOcr() = default.startOcr()
     fun closeSticky() = controllers.values.forEach { it.closeSticky() }
     fun rebuild() = controllers.values.forEach { it.rebuild() }
     fun verify(): Boolean = controllers.values.map { it.verify() }.all { it }

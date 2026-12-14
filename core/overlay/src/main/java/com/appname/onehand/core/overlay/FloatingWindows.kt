@@ -101,7 +101,7 @@ class FloatingWindows(
         if (isOpen(id)) return
         val (sw, sh) = screen()
         val custom = customs[id]
-        val wide = id == ModuleIds.NOTES || id == ModuleIds.NOTIFICATION_LIST
+        val wide = id == ModuleIds.NOTES || id == ModuleIds.NOTIFICATION_LIST || id == ModuleIds.OCR_RESULT
         val tall = custom == null && id == ModuleIds.NOTIFICATION_LIST
         val defW = minOf(dp(custom?.widthDp ?: if (wide) 380 else 320), sw)
         // The notification list is tall by default: most of the screen's height, against the right edge.

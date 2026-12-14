@@ -253,4 +253,8 @@
     <string name="kind_panel_sub">%1$d buttons</string>
     <string name="a_repeat_last">Repeat last action</string>
     <string name="a_repeat_last_sub">Runs the action you used just before this one again</string>
+    <string name="a_ocr">Read screen text (OCR)</string>
+    <string name="a_ocr_sub">Takes a picture of the screen, reads Arabic and English text from all of it or from a box you draw, and shows it in a floating window</string>
+    <string name="m_ocr">Screen text</string>
+    <string name="m_ocr_sub">The text read from the last screen picture</string>
 </resources>

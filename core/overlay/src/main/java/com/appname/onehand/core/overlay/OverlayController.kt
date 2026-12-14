@@ -41,6 +41,9 @@ import com.appname.onehand.core.model.RingSource
 import com.appname.onehand.core.model.SizeContext
 import com.appname.onehand.core.model.AppSettings
 import com.appname.onehand.core.model.Edge
+import com.appname.onehand.core.actions.OcrBridge
+import com.appname.onehand.core.actions.OcrEngine
+import com.appname.onehand.core.actions.OcrState
 import com.appname.onehand.core.model.GestureEngine
 import com.appname.onehand.core.model.HandleGesture
 import com.appname.onehand.core.model.HandleGestureClassifier
@@ -488,6 +491,48 @@ class OverlayController(
     }
 
     fun showAppDrawer() = showPanel(PanelContent.AppDrawer)
+
+    // ------------------------------------------------------------------ reading the screen's text
+
+    private var ocrShot: android.graphics.Bitmap? = null
+
+    /** Takes a picture of the screen (after the pie is gone), then lets the user pick all of it or draw a box. */
+    fun startOcr() {
+        OcrBridge.inserter = { host.insertText(it) }
+        scope.launch {
+            if (stickyOpen) closePie()
+            closePanel()
+            // The pie and any panel must be off the screen before the picture is taken.
+            kotlinx.coroutines.delay(380)
+            val shot = host.captureScreen()
+            if (shot == null) {
+                android.widget.Toast.makeText(service, ui.getString(R.string.ocr_capture_failed), android.widget.Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            ocrShot = shot
+            showPanel(PanelContent.OcrSelect(shot))
+        }
+    }
+
+    /** [region] is left, top, right, bottom as fractions of the picture; null reads the whole screen. */
+    private fun onOcrPicked(region: FloatArray?) {
+        val shot = ocrShot ?: return
+        ocrShot = null
+        closePanel()
+        OcrBridge.state.value = OcrState.Working
+        if (!floating.isOpen(ModuleIds.OCR_RESULT)) floating.show(ModuleIds.OCR_RESULT)
+        scope.launch {
+            val r = region?.let { com.appname.onehand.core.model.OcrText.region(shot.width, shot.height, it[0], it[1], it[2], it[3]) }
+            val crop = if (r == null) shot else android.graphics.Bitmap.createBitmap(shot, r[0], r[1], r[2], r[3])
+            val result = OcrEngine(service).recognize(crop)
+            if (crop !== shot) crop.recycle()
+            shot.recycle()
+            OcrBridge.state.value = result.fold(
+                onSuccess = { OcrState.Done(it) },
+                onFailure = { OcrState.Failed(it.message ?: it.javaClass.simpleName) },
+            )
+        }
+    }
 
     fun openRing(ringId: String) {
         val ring = settings.ring(ringId) ?: return
@@ -1232,6 +1277,7 @@ class OverlayController(
                             closePanel()
                             deps.permissions.request(Requirement.NOTIFICATION_ACCESS)
                         },
+                        onOcrPick = { region -> onOcrPicked(region) },
                     )
                 }
             }

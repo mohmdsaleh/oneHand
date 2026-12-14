@@ -131,4 +131,22 @@
     <string name="swipe_more_snooze">more to snooze</string>
     <string name="swipe_open">Open app</string>
     <string name="swipe_nothing">Nothing</string>
+    <string name="ocr_hint">Drag to draw a box around the text, or read the whole screen</string>
+    <string name="ocr_cancel">Cancel</string>
+    <string name="ocr_full_screen">Whole screen</string>
+    <string name="ocr_read_box">Read the box</string>
+    <string name="ocr_idle">Nothing read yet. Use the “Read screen text” action.</string>
+    <string name="ocr_working">Reading the text…</string>
+    <string name="ocr_failed">Could not read the text: %1$s</string>
+    <string name="ocr_nothing">No text was found in that part of the screen.</string>
+    <string name="ocr_mode_text">Text</string>
+    <string name="ocr_mode_lines">Lines</string>
+    <string name="ocr_select_all">Select all</string>
+    <string name="ocr_select_none">Clear</string>
+    <string name="ocr_copy_all">Copy all</string>
+    <string name="ocr_copy_selected">Copy selected</string>
+    <string name="ocr_paste_all">Paste all</string>
+    <string name="ocr_paste_selected">Paste selected</string>
+    <string name="ocr_no_field">Tap a text field in the app first, then press paste.</string>
+    <string name="ocr_capture_failed">Could not take a picture of the screen. This needs Android 11 or newer, and protected screens can’t be captured.</string>
 </resources>

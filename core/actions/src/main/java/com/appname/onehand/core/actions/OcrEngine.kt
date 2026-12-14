@@ -1,0 +1,107 @@
+package com.appname.onehand.core.actions
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
+import com.appname.onehand.core.model.OcrText
+import com.googlecode.tesseract.android.TessBaseAPI
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.withContext
+
+/** What the text window shows. */
+sealed interface OcrState {
+    data object Idle : OcrState
+    data object Working : OcrState
+    data class Done(val text: String) : OcrState
+    data class Failed(val reason: String) : OcrState
+}
+
+/** Passes the latest result to the floating window, and lets that window type into the app underneath. */
+object OcrBridge {
+    val state = MutableStateFlow<OcrState>(OcrState.Idle)
+
+    /** Types text into the focused field of the app underneath; set by the overlay. */
+    var inserter: ((String) -> Boolean)? = null
+}
+
+/** Reads Arabic and English text from a picture on the device, with Tesseract. The language files ship inside the app. */
+class OcrEngine(private val context: Context) {
+
+    suspend fun recognize(source: Bitmap): Result<String> = withContext(Dispatchers.Default) {
+        runCatching {
+            val dir = prepareData()
+            val prepared = prepare(source)
+            val api = TessBaseAPI()
+            try {
+                check(api.init(dir.absolutePath, OcrText.LANGUAGES)) { "The text reader could not start" }
+                api.setPageSegMode(TessBaseAPI.PageSegMode.PSM_AUTO)
+                api.setImage(prepared)
+                OcrText.clean(api.getUTF8Text())
+            } finally {
+                api.recycle()
+                if (prepared !== source) prepared.recycle()
+            }
+        }
+    }
+
+    /** Copies the language files out of the app once; Tesseract needs them as real files in a "tessdata" folder. */
+    private fun prepareData(): File {
+        val root = File(context.filesDir, "ocr")
+        val tess = File(root, "tessdata").apply { mkdirs() }
+        for (lang in listOf("ara", "eng")) {
+            val target = File(tess, "$lang.traineddata")
+            val name = "tessdata/$lang.traineddata"
+            val size = context.assets.openFd(name).use { it.length }
+            if (!target.exists() || target.length() != size) {
+                context.assets.open(name).use { input -> target.outputStream().use { input.copyTo(it) } }
+            }
+        }
+        return root
+    }
+
+    /** Makes the picture easier to read: small ones are enlarged, light-on-dark ones are turned around. */
+    private fun prepare(src: Bitmap): Bitmap {
+        val soft = if (src.config == Bitmap.Config.ARGB_8888) src else src.copy(Bitmap.Config.ARGB_8888, false)
+        val scale = when {
+            maxOf(soft.width, soft.height) < 1400 -> 2f
+            maxOf(soft.width, soft.height) > 3600 -> 3600f / maxOf(soft.width, soft.height)
+            else -> 1f
+        }
+        val w = (soft.width * scale).toInt().coerceAtLeast(1)
+        val h = (soft.height * scale).toInt().coerceAtLeast(1)
+        val dark = meanLuminance(soft) < 0.42f
+        if (scale == 1f && !dark) return soft
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+        val gray = ColorMatrix().apply { setSaturation(0f) }
+        if (dark) gray.postConcat(ColorMatrix(floatArrayOf(-1f, 0f, 0f, 0f, 255f, 0f, -1f, 0f, 0f, 255f, 0f, 0f, -1f, 0f, 255f, 0f, 0f, 0f, 1f, 0f)))
+        paint.colorFilter = ColorMatrixColorFilter(gray)
+        Canvas(out).drawBitmap(soft, null, android.graphics.Rect(0, 0, w, h), paint)
+        if (soft !== src) soft.recycle()
+        return out
+    }
+
+    private fun meanLuminance(b: Bitmap): Float {
+        var sum = 0f
+        var n = 0
+        val stepX = maxOf(1, b.width / 40)
+        val stepY = maxOf(1, b.height / 40)
+        var y = 0
+        while (y < b.height) {
+            var x = 0
+            while (x < b.width) {
+                val p = b.getPixel(x, y)
+                sum += (0.299f * ((p shr 16) and 255) + 0.587f * ((p shr 8) and 255) + 0.114f * (p and 255)) / 255f
+                n++
+                x += stepX
+            }
+            y += stepY
+        }
+        return if (n == 0) 1f else sum / n
+    }
+}

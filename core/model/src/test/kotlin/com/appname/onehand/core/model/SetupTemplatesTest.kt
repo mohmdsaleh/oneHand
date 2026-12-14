@@ -52,4 +52,13 @@ class SetupTemplatesTest {
         assertEquals(0xFF112233L, ActionTint.pick(0xFF112233L, a, true))
         assertTrue(ActionTint.pick(0L, a, true) in ActionTint.palette)
     }
+
+    @Test
+    fun recognisedTextIsTidiedAndSplitIntoLines() {
+        assertEquals("a\n\nb", OcrText.clean("a  \r\n\n\n\nb\n"))
+        assertEquals(listOf("مرحبا", "hello"), OcrText.lines("مرحبا\n\n  hello \n"))
+        assertEquals(null, OcrText.region(1000, 2000, 0.1f, 0.1f, 0.1f, 0.5f))
+        val r = OcrText.region(1000, 2000, 0.5f, 0.5f, 0.1f, 0.2f)!!
+        assertEquals(listOf(100, 400, 400, 600), r.toList())
+    }
 }

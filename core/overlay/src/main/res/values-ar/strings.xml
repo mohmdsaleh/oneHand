@@ -132,4 +132,22 @@
     <string name="swipe_more_snooze">أكثر للتأجيل</string>
     <string name="swipe_open">فتح التطبيق</string>
     <string name="swipe_nothing">لا شيء</string>
+    <string name="ocr_hint">اسحب لرسم مربع حول النص، أو اقرأ الشاشة كلها</string>
+    <string name="ocr_cancel">إلغاء</string>
+    <string name="ocr_full_screen">الشاشة كاملة</string>
+    <string name="ocr_read_box">اقرأ المربع</string>
+    <string name="ocr_idle">لم يُقرأ شيء بعد. استخدم إجراء «قراءة نص الشاشة».</string>
+    <string name="ocr_working">جارٍ قراءة النص…</string>
+    <string name="ocr_failed">تعذّرت قراءة النص: %1$s</string>
+    <string name="ocr_nothing">لم يُعثر على نص في هذا الجزء من الشاشة.</string>
+    <string name="ocr_mode_text">نص</string>
+    <string name="ocr_mode_lines">أسطر</string>
+    <string name="ocr_select_all">تحديد الكل</string>
+    <string name="ocr_select_none">مسح التحديد</string>
+    <string name="ocr_copy_all">نسخ الكل</string>
+    <string name="ocr_copy_selected">نسخ المحدد</string>
+    <string name="ocr_paste_all">لصق الكل</string>
+    <string name="ocr_paste_selected">لصق المحدد</string>
+    <string name="ocr_no_field">المس حقل نص في التطبيق أولاً ثم اضغط لصق.</string>
+    <string name="ocr_capture_failed">تعذّر التقاط صورة للشاشة. هذا يحتاج أندرويد 11 أو أحدث، والشاشات المحمية لا يمكن التقاطها.</string>
 </resources>

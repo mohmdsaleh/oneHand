@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.AirplanemodeActive
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.Assistant
 import androidx.compose.material.icons.rounded.BatteryAlert
 import androidx.compose.material.icons.rounded.BatteryFull
@@ -188,6 +189,9 @@ object ActionCatalog {
         },
         CustomAction(ActionIds.OPEN_PIE, R.string.a_open_pie, R.string.a_open_pie_sub, D, Icons.Rounded.Keyboard, listOf(Requirement.ACCESSIBILITY)) { ctx ->
             ctx.requireHost()?.showPie()?.let { true } ?: false
+        },
+        CustomAction(ActionIds.OCR_SCREEN, R.string.a_ocr, R.string.a_ocr_sub, D, Icons.Rounded.DocumentScanner, listOf(Requirement.ACCESSIBILITY)) { ctx ->
+            ctx.requireHost()?.startOcr()?.let { true } ?: false
         },
         CustomAction(ActionIds.NEW_NOTE, R.string.a_new_note, R.string.a_new_note_sub, D, Icons.Rounded.NoteAdd) { ctx ->
             ctx.requireHost()?.newNote(false)?.let { true } ?: false

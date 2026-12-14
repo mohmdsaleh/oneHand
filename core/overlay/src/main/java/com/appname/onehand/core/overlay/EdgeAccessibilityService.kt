@@ -375,6 +375,36 @@ class EdgeAccessibilityService : AccessibilityService(), ActionHost {
         overlay?.openRing(ringId)
     }
 
+    override suspend fun captureScreen(): android.graphics.Bitmap? {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R) return null
+        return kotlinx.coroutines.suspendCancellableCoroutine { cont -> screenshotApi30 { cont.resume(it) {} } }
+    }
+
+    @Suppress("NewApi")
+    private fun screenshotApi30(done: (android.graphics.Bitmap?) -> Unit) {
+        runCatching {
+            takeScreenshot(android.view.Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
+                override fun onSuccess(result: ScreenshotResult) {
+                    val bmp = runCatching {
+                        val hb = result.hardwareBuffer
+                        try {
+                            android.graphics.Bitmap.wrapHardwareBuffer(hb, result.colorSpace)?.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+                        } finally {
+                            hb.close()
+                        }
+                    }.getOrNull()
+                    done(bmp)
+                }
+
+                override fun onFailure(errorCode: Int) = done(null)
+            })
+        }.onFailure { done(null) }
+    }
+
+    override fun startOcr() {
+        overlay?.startOcr()
+    }
+
     override fun showMousePad() {
         overlay?.toggleMousePad()
     }

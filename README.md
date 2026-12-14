@@ -489,3 +489,7 @@ An outer-ring button that opens a ring (with "Open as an extension" on) now fans
 
 ## Where the grid appears
 - Ring editor (Grid look) → "Where the grid appears": At the ring (default; the card sits on the handle's side, centred on the height where the pie opened), Side/middle, Center, Top, Bottom (`RingConfig.gridPlace`, `GridPlace`). Not tested on a device.
+
+## Read screen text (OCR)
+- New action "Read screen text (OCR)" (`ActionIds.OCR_SCREEN`, Device category; also listed as the module "Screen text"). Flow: the pie closes → `AccessibilityService.takeScreenshot` (Android 11+, `canTakeScreenshot` in the service config; re-enable the accessibility service once after updating) → a frozen picture where you drag a box or press "Whole screen" → Tesseract reads it on the device (`OcrEngine`, Arabic + English, `tessdata_fast` files bundled in `core/actions/src/main/assets/tessdata`) → a floating window with the text: free selection or line picking, copy, and paste into the focused field of the app below (`OcrBridge.inserter` → `insertText`).
+- Dependency: Tesseract4Android through JitPack (`settings.gradle.kts` repository, `libs.versions.toml` entry `tesseract4android`). Dark screens are inverted before reading. Not run on a device; the dependency coordinates could not be resolved from the build container, so the first CI build is the real test.
