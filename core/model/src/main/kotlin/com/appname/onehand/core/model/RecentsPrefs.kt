@@ -22,11 +22,18 @@ data class RecentsPrefs(
     val cornerDp: Int = 18,
     val opacity: Int = 94,
     val closeButton: Boolean = true,
+    /** Colors; 0 follows the app theme. */
+    val bgColor: Long = 0,
+    val textColor: Long = 0,
+    val borderColor: Long = 0,
+    val borderDp: Int = 0,
+    val boldText: Boolean = true,
+    val showText: Boolean = true,
 ) {
     fun sanitized() = copy(
         count = count.coerceIn(1, 20), rowDp = rowDp.coerceIn(28, 120), gapDp = gapDp.coerceIn(0, 40),
         iconDp = iconDp.coerceIn(16, 96), textSp = textSp.coerceIn(9, 28), widthDp = widthDp.coerceIn(120, 600),
-        cornerDp = cornerDp.coerceIn(0, 60), opacity = opacity.coerceIn(30, 100),
+        cornerDp = cornerDp.coerceIn(0, 60), opacity = opacity.coerceIn(30, 100), borderDp = borderDp.coerceIn(0, 8),
     )
 
     /** Every length multiplied by [pct] percent, for a screen that needs bigger or smaller lists. */

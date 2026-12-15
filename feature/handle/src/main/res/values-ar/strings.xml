@@ -135,4 +135,6 @@
     <string name="tpl_grid_sub">السحب يفتح شبكة فيها ودجتات واختصارات جاهزة للتعديل</string>
     <string name="tpl_nested">مقبض حلقات متداخلة</string>
     <string name="tpl_nested_sub">السحب يفتح حلقة أول شريحة فيها تفتح حلقة أخرى</string>
+    <string name="swipe_release">الفتح برفع الإصبع</string>
+    <string name="swipe_release_sub">بعد أن يفتح السحب شبكة أو قائمة أو التطبيقات الأخيرة، مرّر إصبعك فوق تطبيق ثم ارفعه ليُفتح دون نقر. الرفع في مكان آخر يُبقي اللوحة مفتوحة.</string>
 </resources>

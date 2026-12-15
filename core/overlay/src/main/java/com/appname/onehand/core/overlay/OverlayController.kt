@@ -664,7 +664,7 @@ class OverlayController(
         val refs = ring.items
         val ringItemsUi = refs.map { r -> deps.resolver.resolve(r, settings.rings).toPieItem().withTint(0L, r, settings.customization().autoButtonColors) }
         if (ring.look == com.appname.onehand.core.model.RingLook.GRID) {
-            showPanel(PanelContent.Grid(ring.name, ringItemsUi, refs, ring.gridColumns.coerceIn(3, 6), ring.gridLabels, ring.gridOpacity / 100f, ring.gridIconDp, ring.gridRoundness, ring.gridPlace, geo?.side ?: Edge.RIGHT, geo?.centerY ?: -1f, ring.id, free = ring.gridFree, freeHeightDp = ring.gridFreeHeightDp))
+            showPanel(PanelContent.Grid(ring.name, ringItemsUi, refs, ring.gridColumns.coerceIn(3, 6), ring.gridLabels, ring.gridOpacity / 100f, ring.gridIconDp, ring.gridRoundness, ring.gridPlace, geo?.side ?: Edge.RIGHT, geo?.centerY ?: -1f, ring.id, free = ring.gridFree, freeHeightDp = ring.gridFreeHeightDp, style = ring.gridStyle.sanitized()))
             return
         }
         if (ring.look == com.appname.onehand.core.model.RingLook.LIST) {
@@ -714,8 +714,12 @@ class OverlayController(
                         cancelHandleLongPress()
                         global.handles.firstOrNull { it.id == touchHandleId }?.let { h -> lastGeometry = buildGeometry(h.edge, touchDownY) }
                         forceBesideUntil = android.os.SystemClock.uptimeMillis() + 1500
+                        HoverBridge.clear()
                         run(trigger)
                     }
+                }
+                if (swipeFired && global.handles.firstOrNull { it.id == handleId }?.swipeLaunchOnRelease == true) {
+                    HoverBridge.pointer.value = androidx.compose.ui.geometry.Offset(e.rawX, e.rawY)
                 }
                 if (engine.onMove(e.rawX, e.rawY, e.eventTime)) pushRender()
                 if (engine.phase == GestureEngine.Phase.ACTIVE) cancelHandleLongPress()
@@ -728,6 +732,10 @@ class OverlayController(
                     swipeFired = false
                     swipeRef = null
                     engine.cancel()
+                    // Lifting the finger over an item of the opened panel opens it, like the quick launcher.
+                    val picked = if (global.handles.firstOrNull { it.id == handleId }?.swipeLaunchOnRelease == true) HoverBridge.hit() else null
+                    HoverBridge.clear()
+                    if (picked != null) { run(picked); closeIfFinal(picked); closePanel() }
                     return
                 }
                 if (!wasActive) {

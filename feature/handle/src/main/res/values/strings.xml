@@ -134,4 +134,6 @@
     <string name="tpl_grid_sub">Swipe opens a grid with widgets and shortcuts, ready to edit</string>
     <string name="tpl_nested">Nested rings handle</string>
     <string name="tpl_nested_sub">Swipe opens a ring whose first slice opens another ring</string>
+    <string name="swipe_release">Open by lifting the finger</string>
+    <string name="swipe_release_sub">After the swipe opens a grid, list or recent apps, slide over an app and lift your finger to open it, no tap needed. Lifting elsewhere keeps the panel open.</string>
 </resources>

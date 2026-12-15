@@ -199,6 +199,8 @@ data class RingConfig(
     val gridFreeHeightDp: Int = 320,
     /** Free layout: items snap to a grid of this many dp (0 = off); they also line up with each other's edges. */
     val gridSnapDp: Int = 0,
+    /** Colors, border, text size and spacing of the grid card. */
+    val gridStyle: GridStyle = GridStyle(),
 ) {
     /** True when hovering its slice or button fans the items out around the pie. */
     val fans: Boolean get() = extend && look == RingLook.PIE
@@ -216,4 +218,23 @@ object BuiltinRings {
     const val RECENT_ID = "ring_recent_apps"
     val recent = RingConfig(RECENT_ID, "Recent apps", emptyList(), RingSource.RECENT_APPS, extend = true)
     val all: List<RingConfig> = listOf(recent)
+}
+
+/** Extra look of a grid card; a color of 0 follows the app theme. */
+@Serializable
+data class GridStyle(
+    val bgColor: Long = 0,
+    val textColor: Long = 0,
+    /** Tile behind icons that are not app pictures. */
+    val tileColor: Long = 0,
+    val iconColor: Long = 0,
+    val borderDp: Int = 1,
+    val borderColor: Long = 0,
+    val labelSp: Int = 11,
+    /** Space between rows of icons. */
+    val gapDp: Int = 10,
+    val showTitle: Boolean = false,
+    val shadow: Boolean = true,
+) {
+    fun sanitized() = copy(borderDp = borderDp.coerceIn(0, 8), labelSp = labelSp.coerceIn(8, 20), gapDp = gapDp.coerceIn(0, 32))
 }

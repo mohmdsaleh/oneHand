@@ -1,5 +1,9 @@
 package com.appname.onehand.feature.rings
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -210,6 +214,20 @@ fun RingEditorScreen(ringId: String, onBack: () -> Unit, viewModel: SettingsEdit
                     checked = ring.gridLabels,
                     onCheckedChange = { v -> viewModel.edit { s -> s.copy(rings = s.rings.map { if (it.id == ringId) it.copy(gridLabels = v) else it }) } },
                 )
+                fun gs(t: (com.appname.onehand.core.model.GridStyle) -> com.appname.onehand.core.model.GridStyle) =
+                    viewModel.edit { s -> s.copy(rings = s.rings.map { if (it.id == ringId) it.copy(gridStyle = t(it.gridStyle)) else it }) }
+                val st = ring.gridStyle
+                Text(stringResource(R.string.gs_title), style = androidx.compose.material3.MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp))
+                ColorRow(stringResource(R.string.gs_bg), st.bgColor) { v -> gs { it.copy(bgColor = v) } }
+                ColorRow(stringResource(R.string.gs_text), st.textColor) { v -> gs { it.copy(textColor = v) } }
+                ColorRow(stringResource(R.string.gs_tile), st.tileColor) { v -> gs { it.copy(tileColor = v) } }
+                ColorRow(stringResource(R.string.gs_icon), st.iconColor) { v -> gs { it.copy(iconColor = v) } }
+                ColorRow(stringResource(R.string.gs_border_color), st.borderColor) { v -> gs { it.copy(borderColor = v) } }
+                GridSlider(stringResource(R.string.gs_border), st.borderDp, 0..8, " dp") { v -> gs { it.copy(borderDp = v) } }
+                GridSlider(stringResource(R.string.gs_label_size), st.labelSp, 8..20, " sp") { v -> gs { it.copy(labelSp = v) } }
+                GridSlider(stringResource(R.string.gs_gap), st.gapDp, 0..32, " dp") { v -> gs { it.copy(gapDp = v) } }
+                SwitchRow(title = stringResource(R.string.gs_show_title), subtitle = null, checked = st.showTitle, onCheckedChange = { v -> gs { it.copy(showTitle = v) } })
+                SwitchRow(title = stringResource(R.string.gs_shadow), subtitle = null, checked = st.shadow, onCheckedChange = { v -> gs { it.copy(shadow = v) } })
             }
             }
         },
@@ -402,6 +420,30 @@ private fun GridSlider(title: String, value: Int, range: IntRange, unit: String,
     }
 }
 
+/** A color setting: a swatch to pick with, and a button to go back to the theme color (0). */
+@Composable
+private fun ColorRow(title: String, color: Long, onPick: (Long) -> Unit) {
+    var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.foundation.layout.Row(
+        Modifier.fillMaxWidth().clickable { open = true }.padding(vertical = 4.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+    ) {
+        androidx.compose.foundation.layout.Box(
+            Modifier.size(28.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                .background(if (color != 0L) androidx.compose.ui.graphics.Color(color) else androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant)
+                .border(1.dp, androidx.compose.material3.MaterialTheme.colorScheme.outline, androidx.compose.foundation.shape.CircleShape),
+        )
+        Text(title, Modifier.weight(1f), style = androidx.compose.material3.MaterialTheme.typography.bodyMedium)
+        if (color != 0L) androidx.compose.material3.TextButton(onClick = { onPick(0L) }) { Text(stringResource(R.string.gs_theme)) }
+    }
+    if (open) com.appname.onehand.core.ui.components.ColorPickerDialog(
+        initial = if (color != 0L) color else 0xFFA8D1FF,
+        onDismiss = { open = false },
+        onPick = { onPick(it); open = false },
+    )
+}
+
 /** How many recent apps show, where the list opens and how it looks. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
@@ -429,6 +471,12 @@ private fun RecentsLookCard(settings: AppSettings, viewModel: SettingsEditorView
         GridSlider(stringResource(R.string.recents_width), r.widthDp, 120..600, " dp") { v -> set { it.copy(widthDp = v) } }
         GridSlider(stringResource(R.string.recents_corner), r.cornerDp, 0..60, " dp") { v -> set { it.copy(cornerDp = v) } }
         GridSlider(stringResource(R.string.recents_opacity), r.opacity, 30..100, "%") { v -> set { it.copy(opacity = v) } }
+        ColorRow(stringResource(R.string.gs_bg), r.bgColor) { v -> set { it.copy(bgColor = v) } }
+        ColorRow(stringResource(R.string.gs_text), r.textColor) { v -> set { it.copy(textColor = v) } }
+        ColorRow(stringResource(R.string.gs_border_color), r.borderColor) { v -> set { it.copy(borderColor = v) } }
+        GridSlider(stringResource(R.string.gs_border), r.borderDp, 0..8, " dp") { v -> set { it.copy(borderDp = v) } }
+        SwitchRow(title = stringResource(R.string.recents_bold), subtitle = null, checked = r.boldText, onCheckedChange = { v -> set { it.copy(boldText = v) } })
+        SwitchRow(title = stringResource(R.string.recents_show_text), subtitle = null, checked = r.showText, onCheckedChange = { v -> set { it.copy(showText = v) } })
         SwitchRow(
             title = stringResource(R.string.recents_close_button), subtitle = null,
             checked = r.closeButton, onCheckedChange = { v -> set { it.copy(closeButton = v) } },

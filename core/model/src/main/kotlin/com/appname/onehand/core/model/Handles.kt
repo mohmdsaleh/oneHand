@@ -90,6 +90,8 @@ data class HandleConfig(
     val swipeRing: String = "",
     /** What swiping inward does: any action, ring, module, panel or app. None: the normal pie (or [swipeRing]). */
     val swipeAction: ActionRef = ActionRef.None,
+    /** After a swipe opens a grid, a list or a panel: lifting the finger over an item opens it, no tap needed. Off: the panel just stays open. */
+    val swipeLaunchOnRelease: Boolean = true,
     /** Look of the single bar shown by a slider-only swipe; inherits the pie's slider settings until [QuickSliderLook.custom]. */
     val quickSlider: QuickSliderLook = QuickSliderLook(),
     /** With [swipeOpens] off: a swipe from this handle is left to the phone (back gesture and so on). */

@@ -1,5 +1,6 @@
 package com.appname.onehand.feature.rings
 
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -37,15 +38,19 @@ fun GridPreview(ring: RingConfig, rings: List<RingConfig>) {
     val c = MaterialTheme.colorScheme
     val deps = rememberUiDeps()
     val items = remember(ring.items, rings) { ring.items.map { deps.resolver().resolve(it, rings).toPieItem() } }
+    val gs = ring.gridStyle
+    val textColor = if (gs.textColor != 0L) androidx.compose.ui.graphics.Color(gs.textColor) else c.onSurface
+    val tileColor = if (gs.tileColor != 0L) androidx.compose.ui.graphics.Color(gs.tileColor) else c.secondaryContainer
+    val iconColor = if (gs.iconColor != 0L) androidx.compose.ui.graphics.Color(gs.iconColor) else c.onSecondaryContainer
     val shape = RoundedCornerShape((ring.gridIconDp * ring.gridRoundness / 100f * 1.4f + 14f).dp)
     val size = (ring.gridIconDp * 0.7f).dp
     val rows = remember(ring.items, ring.gridColumns) { com.appname.onehand.core.model.GridLayout.rows(ring.items, ring.items.indices.toList(), ring.gridColumns) }
     Column(
         Modifier.fillMaxWidth().clip(shape)
-            .background(c.surfaceContainerHigh.copy(alpha = ring.gridOpacity / 100f))
-            .border(1.dp, c.outlineVariant.copy(alpha = 0.6f), shape)
+            .background((if (gs.bgColor != 0L) androidx.compose.ui.graphics.Color(gs.bgColor) else c.surfaceContainerHigh).copy(alpha = ring.gridOpacity / 100f))
+            .then(if (gs.borderDp > 0) Modifier.border(gs.borderDp.dp, if (gs.borderColor != 0L) androidx.compose.ui.graphics.Color(gs.borderColor) else c.outlineVariant.copy(alpha = 0.6f), shape) else Modifier)
             .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy((gs.gapDp * 0.8f).dp),
     ) {
         if (items.isEmpty()) Text(stringResource(R.string.ring_preview_empty), style = MaterialTheme.typography.bodySmall)
         rows.forEach { row ->
@@ -70,11 +75,11 @@ fun GridPreview(ring: RingConfig, rings: List<RingConfig>) {
                             val painter = rememberPieIconPainter(item.icon)
                             val tile = RoundedCornerShape((size.value * ring.gridRoundness / 100f).dp)
                             if (item.icon is PieIcon.Bitmap && painter != null) Image(painter, item.label, Modifier.size(size).clip(tile))
-                            else Box(Modifier.size(size).clip(tile).background(c.secondaryContainer), contentAlignment = Alignment.Center) {
-                                if (painter != null) Icon(painter, item.label, Modifier.size(size / 2), tint = c.onSecondaryContainer)
-                                else Text(item.label.take(2), color = c.onSecondaryContainer)
+                            else Box(Modifier.size(size).clip(tile).background(tileColor), contentAlignment = Alignment.Center) {
+                                if (painter != null) Icon(painter, item.label, Modifier.size(size / 2), tint = iconColor)
+                                else Text(item.label.take(2), color = iconColor)
                             }
-                            if (ring.gridLabels) Text(item.label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                            if (ring.gridLabels) Text(item.label, fontSize = (gs.labelSp * 0.9f).sp, color = textColor, maxLines = 1)
                         }
                     }
                 }

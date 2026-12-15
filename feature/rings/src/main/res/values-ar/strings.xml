@@ -134,4 +134,18 @@
     <string name="free_snap">جذب</string>
     <string name="free_snap_off">إيقاف</string>
     <string name="recents_pills">كبسولات بزر إغلاق</string>
+    <string name="gs_title">الألوان والبطاقة</string>
+    <string name="gs_bg">لون الخلفية</string>
+    <string name="gs_text">لون النص</string>
+    <string name="gs_tile">لون خلفية الأيقونة</string>
+    <string name="gs_icon">لون الأيقونة</string>
+    <string name="gs_border_color">لون الحدّ</string>
+    <string name="gs_border">سُمك الحدّ</string>
+    <string name="gs_label_size">حجم الأسماء</string>
+    <string name="gs_gap">المسافة بين الصفوف</string>
+    <string name="gs_show_title">إظهار اسم الحلقة في الأعلى</string>
+    <string name="gs_shadow">ظل تحت البطاقة</string>
+    <string name="gs_theme">السمة</string>
+    <string name="recents_bold">نص عريض</string>
+    <string name="recents_show_text">إظهار أسماء التطبيقات</string>
 </resources>

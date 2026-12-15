@@ -338,6 +338,15 @@ fun HandleScreen(viewModel: SettingsEditorViewModel = hiltViewModel()) {
             )
         }
         item {
+            SwitchRow(
+                title = stringResource(R.string.swipe_release), subtitle = stringResource(R.string.swipe_release_sub),
+                checked = handle.swipeLaunchOnRelease,
+                onCheckedChange = { v -> viewModel.editHandle(handle.id) { it.copy(swipeLaunchOnRelease = v) } },
+                pos = GroupPos.SINGLE,
+                enabled = handle.swipeOpens,
+            )
+        }
+        item {
             GroupCard(GroupPos.SINGLE) {
                 Text(stringResource(R.string.swipe_ring), style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.swipe_ring_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

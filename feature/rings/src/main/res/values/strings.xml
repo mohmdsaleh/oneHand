@@ -129,4 +129,18 @@
     <string name="free_snap">Snap</string>
     <string name="free_snap_off">Off</string>
     <string name="recents_pills">Pills with close button</string>
+    <string name="gs_title">Colors and card</string>
+    <string name="gs_bg">Background color</string>
+    <string name="gs_text">Text color</string>
+    <string name="gs_tile">Icon tile color</string>
+    <string name="gs_icon">Icon color</string>
+    <string name="gs_border_color">Border color</string>
+    <string name="gs_border">Border width</string>
+    <string name="gs_label_size">Label size</string>
+    <string name="gs_gap">Space between rows</string>
+    <string name="gs_show_title">Show the ring name on top</string>
+    <string name="gs_shadow">Shadow under the card</string>
+    <string name="gs_theme">Theme</string>
+    <string name="recents_bold">Bold text</string>
+    <string name="recents_show_text">Show app names</string>
 </resources>

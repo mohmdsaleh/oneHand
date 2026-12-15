@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import android.app.AlarmManager
 import android.content.Intent
@@ -76,6 +77,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
@@ -154,6 +156,7 @@ sealed interface PanelContent {
         val place: com.appname.onehand.core.model.GridPlace = com.appname.onehand.core.model.GridPlace.AT_RING,
         val side: Edge = Edge.RIGHT, val anchorY: Float = -1f, val ringId: String = "",
         val free: Boolean = false, val freeHeightDp: Int = 320,
+        val style: com.appname.onehand.core.model.GridStyle = com.appname.onehand.core.model.GridStyle(),
     ) : PanelContent
 
     /** A ring shown as a short scrolling list beside the screen edge. */
@@ -512,7 +515,11 @@ private fun SubRingPanel(content: PanelContent.SubRing, onClose: () -> Unit, onR
 @Composable
 private fun GridRingPanel(content: PanelContent.Grid, controls: SystemControls, onClose: () -> Unit, onRun: (ActionRef) -> Unit) {
     val c = MaterialTheme.colorScheme
+    val gs = content.style
     val shape = RoundedCornerShape((content.iconDp * content.roundness / 100f * 1.4f + 14f).dp)
+    val textColor = if (gs.textColor != 0L) Color(gs.textColor) else c.onSurface
+    val tileColor = if (gs.tileColor != 0L) Color(gs.tileColor) else null
+    val iconTint = if (gs.iconColor != 0L) Color(gs.iconColor) else null
     var query by remember { mutableStateOf("") }
     val searchable = content.items.size > 20
     // Local order so icons can be dragged into place; saved to the ring when dropped.
@@ -539,22 +546,24 @@ private fun GridRingPanel(content: PanelContent.Grid, controls: SystemControls, 
             .padding(20.dp)
             .widthIn(max = 440.dp)
             .fillMaxWidth()
+            .then(if (gs.shadow) Modifier.shadow(14.dp, shape) else Modifier)
             .clip(shape)
-            .background(c.surfaceContainerHigh.copy(alpha = content.opacity))
-            .border(1.dp, c.outlineVariant.copy(alpha = 0.6f), shape)
+            .background((if (gs.bgColor != 0L) Color(gs.bgColor) else c.surfaceContainerHigh).copy(alpha = content.opacity))
+            .then(if (gs.borderDp > 0) Modifier.border(gs.borderDp.dp, if (gs.borderColor != 0L) Color(gs.borderColor) else c.outlineVariant.copy(alpha = 0.6f), shape) else Modifier)
             // Swallow taps so they don't close the panel.
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
             .padding(horizontal = 14.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        if (gs.showTitle && content.title.isNotBlank()) Text(content.title, style = MaterialTheme.typography.titleMedium, color = textColor, fontWeight = FontWeight.Bold)
         if (searchable) OutlinedTextField(
             query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, shape = CircleShape,
             placeholder = { Text(stringRes(R.string.panel_search_apps)) }, leadingIcon = { Icon(Icons.Rounded.Search, null) },
         )
         if (content.free) FreeGridBox(content, controls, onClose, onRun) else androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxWidth()) { page ->
             val idx = pages.getOrElse(page) { emptyList() }
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(gs.gapDp.dp)) {
                 com.appname.onehand.core.model.GridLayout.rows(content.refs, idx, content.columns).forEach { row ->
                     val first = content.refs.getOrNull(row[0])
                     if (row.size == 1 && first?.id == com.appname.onehand.core.model.ActionIds.GRID_DIVIDER) {
@@ -574,6 +583,7 @@ private fun GridRingPanel(content: PanelContent.Grid, controls: SystemControls, 
                             Column(
                                 Modifier.width(((content.iconDp + 8) * span).dp)
                                     .onGloballyPositioned { bounds[i] = it.boundsInRoot() }
+                                    .hoverTarget(i, content.refs.getOrNull(i))
                                     .graphicsLayer {
                                         if (isDragged) { translationX = dragOff.x; translationY = dragOff.y; scaleX = 1.12f; scaleY = 1.12f; alpha = 0.9f }
                                     }
@@ -604,8 +614,8 @@ private fun GridRingPanel(content: PanelContent.Grid, controls: SystemControls, 
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 if (content.refs.getOrNull(i)?.id == com.appname.onehand.core.model.ActionIds.GRID_SPACE) Spacer(Modifier.size(iconSize.dp))
-                                else GridIcon(item, iconSize, content.roundness)
-                                if (content.labels && content.refs.getOrNull(i)?.id != com.appname.onehand.core.model.ActionIds.GRID_SPACE) Text(item.label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+                                else GridIcon(item, iconSize, content.roundness, tileColor, iconTint)
+                                if (content.labels && content.refs.getOrNull(i)?.id != com.appname.onehand.core.model.ActionIds.GRID_SPACE) Text(item.label, fontSize = gs.labelSp.sp, color = textColor, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
                             }
                         }
                         // Keep the last row's icons on the same columns as the rows above.
@@ -625,15 +635,15 @@ private fun GridRingPanel(content: PanelContent.Grid, controls: SystemControls, 
 
 /** One icon of the grid: app pictures as they are, other icons on a soft rounded tile. */
 @Composable
-private fun GridIcon(item: PieItemUi, size: Int, roundness: Int) {
+private fun GridIcon(item: PieItemUi, size: Int, roundness: Int, tileColor: Color? = null, iconTint: Color? = null) {
     val c = MaterialTheme.colorScheme
     val painter = com.appname.onehand.core.ui.pie.rememberPieIconPainter(item.icon)
     val tile = RoundedCornerShape((size * roundness / 100f).dp)
     when (item.icon) {
         is com.appname.onehand.core.actions.PieIcon.Bitmap -> Image(painter!!, item.label, Modifier.size(size.dp).clip(tile), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
-        else -> Box(Modifier.size(size.dp).clip(tile).background(c.secondaryContainer), contentAlignment = Alignment.Center) {
-            if (painter != null) Icon(painter, item.label, Modifier.size((size / 2).dp), tint = c.onSecondaryContainer)
-            else Text((item.icon as? com.appname.onehand.core.actions.PieIcon.Text)?.text ?: item.label.take(2), style = MaterialTheme.typography.titleMedium, color = c.onSecondaryContainer)
+        else -> Box(Modifier.size(size.dp).clip(tile).background(tileColor ?: c.secondaryContainer), contentAlignment = Alignment.Center) {
+            if (painter != null) Icon(painter, item.label, Modifier.size((size / 2).dp), tint = iconTint ?: c.onSecondaryContainer)
+            else Text((item.icon as? com.appname.onehand.core.actions.PieIcon.Text)?.text ?: item.label.take(2), style = MaterialTheme.typography.titleMedium, color = iconTint ?: c.onSecondaryContainer)
         }
     }
 }
@@ -676,6 +686,44 @@ private fun AppDrawerPanel(apps: InstalledApps, onLaunch: (ActionRef) -> Unit) {
 @Composable
 private fun stringRes(id: Int, vararg args: Any): String = androidx.compose.ui.res.stringResource(id, *args)
 
+/**
+ * Lets a finger that is still down on a handle point at items of the panel that its swipe opened:
+ * panels register where their items are, the controller feeds the finger position, and lifting the finger runs the item under it.
+ */
+object HoverBridge {
+    val pointer = kotlinx.coroutines.flow.MutableStateFlow<androidx.compose.ui.geometry.Offset?>(null)
+    private val targets = java.util.concurrent.ConcurrentHashMap<Any, Pair<androidx.compose.ui.geometry.Rect, ActionRef>>()
+
+    fun set(key: Any, rect: androidx.compose.ui.geometry.Rect, ref: ActionRef) { targets[key] = rect to ref }
+    fun remove(key: Any) { targets.remove(key) }
+    fun rect(key: Any) = targets[key]?.first
+    fun clear() { targets.clear(); pointer.value = null }
+
+    /** The item under the finger, if any. */
+    fun hit(): ActionRef? {
+        val p = pointer.value ?: return null
+        return targets.values.firstOrNull { it.first.contains(p) }?.second
+    }
+}
+
+/** Marks an item of a panel as something a finger can point at (see [HoverBridge]); it lights up while pointed at. */
+@Composable
+internal fun Modifier.hoverTarget(key: Any, ref: ActionRef?, shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(18.dp)): Modifier {
+    if (ref == null || ref.id == com.appname.onehand.core.model.ActionIds.GRID_SPACE) return this
+    val view = LocalView.current
+    val pointer by HoverBridge.pointer.collectAsState()
+    androidx.compose.runtime.DisposableEffect(key) { onDispose { HoverBridge.remove(key) } }
+    val on = pointer?.let { HoverBridge.rect(key)?.contains(it) } == true
+    val tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
+    return this
+        .onGloballyPositioned {
+            val loc = IntArray(2)
+            view.getLocationOnScreen(loc)
+            HoverBridge.set(key, it.boundsInWindow().translate(loc[0].toFloat(), loc[1].toFloat()), ref)
+        }
+        .then(if (on) Modifier.background(tint, shape) else Modifier)
+}
+
 /** Lets the grid panel save a new icon order without knowing about settings storage. */
 object RingReorderBridge {
     var handler: ((ringId: String, refs: List<ActionRef>) -> Unit)? = null
@@ -698,6 +746,10 @@ private fun RingListPanel(content: PanelContent.RingList, onClose: () -> Unit, o
     val shape = RoundedCornerShape((p.cornerDp + 6).dp)
     val iconsOnly = content.recents && p.shape == com.appname.onehand.core.model.RecentsShape.ICONS
     val pills = content.recents && p.shape == com.appname.onehand.core.model.RecentsShape.PILLS
+    val rowBg = if (p.bgColor != 0L) Color(p.bgColor) else null
+    val rowText = if (p.textColor != 0L) Color(p.textColor) else Color.Unspecified
+    val rowBorder = if (p.borderDp > 0) Modifier.border(p.borderDp.dp, if (p.borderColor != 0L) Color(p.borderColor) else c.outlineVariant, if (pills) CircleShape else shape) else Modifier
+    val weight = if (p.boldText) FontWeight.Bold else FontWeight.Normal
     val place = if (content.anchorY < 0f) Modifier else Modifier.layout { measurable, constraints ->
         val pl = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
         val x = if (content.side == Edge.RIGHT) constraints.maxWidth - pl.width else 0
@@ -709,7 +761,7 @@ private fun RingListPanel(content: PanelContent.RingList, onClose: () -> Unit, o
             .padding(12.dp)
             .then(if (iconsOnly) Modifier.width((p.iconDp + 20).dp) else Modifier.width(p.widthDp.dp))
             .heightIn(max = 520.dp)
-            .then(if (pills) Modifier else Modifier.clip(shape).background(c.surfaceContainerHigh.copy(alpha = p.opacity / 100f)).border(1.dp, c.outlineVariant.copy(alpha = 0.6f), shape))
+            .then(if (pills) Modifier else Modifier.clip(shape).background((rowBg ?: c.surfaceContainerHigh).copy(alpha = p.opacity / 100f)).border(1.dp, c.outlineVariant.copy(alpha = 0.6f), shape))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
             .verticalScroll(rememberScrollState())
             .padding(if (pills) 0.dp else 8.dp),
@@ -721,15 +773,16 @@ private fun RingListPanel(content: PanelContent.RingList, onClose: () -> Unit, o
             if (pills) {
                 // The look of the list that opens from the pie: a rounded pill per app with a round close button.
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = p.rowDp.dp).clip(CircleShape)
-                        .background(c.surfaceContainerHighest.copy(alpha = p.opacity / 100f))
+                    Modifier.fillMaxWidth().heightIn(min = p.rowDp.dp).hoverTarget(i, content.refs.getOrNull(i), CircleShape).clip(CircleShape)
+                        .background((rowBg ?: c.surfaceContainerHighest).copy(alpha = p.opacity / 100f))
+                        .then(rowBorder)
                         .clickable { content.refs.getOrNull(i)?.let(onRun); onClose() }
                         .padding(start = 10.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     GridIcon(item, p.iconDp, 35)
-                    Text(item.label, fontSize = p.textSp.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    if (p.showText) Text(item.label, fontSize = p.textSp.sp, fontWeight = weight, color = rowText, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
                     if (p.closeButton) {
                         val pkg = content.refs.getOrNull(i)?.id
                         Box(
@@ -742,14 +795,14 @@ private fun RingListPanel(content: PanelContent.RingList, onClose: () -> Unit, o
                 return@forEachIndexed
             }
             Row(
-                Modifier.fillMaxWidth().heightIn(min = p.rowDp.dp).clip(RoundedCornerShape(p.cornerDp.dp))
+                Modifier.fillMaxWidth().heightIn(min = p.rowDp.dp).hoverTarget(i, content.refs.getOrNull(i), RoundedCornerShape(p.cornerDp.dp)).clip(RoundedCornerShape(p.cornerDp.dp))
                     .clickable { content.refs.getOrNull(i)?.let(onRun); onClose() }
                     .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = if (iconsOnly) Arrangement.Center else Arrangement.spacedBy(12.dp),
             ) {
                 GridIcon(item, p.iconDp, 35)
-                if (!iconsOnly) Text(item.label, fontSize = p.textSp.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                if (!iconsOnly && p.showText) Text(item.label, fontSize = p.textSp.sp, fontWeight = weight, color = rowText, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
         }
         if (content.ui.isEmpty()) Text(stringRes(R.string.panel_recent_empty), modifier = Modifier.padding(12.dp))
@@ -866,11 +919,11 @@ private fun FreeGridBox(content: PanelContent.Grid, controls: SystemControls, on
             val size = com.appname.onehand.core.model.GridFree.sizeDp(r.span.coerceIn(1, 4), content.iconDp)
             val (x, y) = com.appname.onehand.core.model.GridFree.xy(r, i, content.columns, content.iconDp, w, h)
             Column(
-                Modifier.offset(x.dp, y.dp).width(size.dp).clip(RoundedCornerShape(18.dp)).clickable { onRun(r); onClose() },
+                Modifier.offset(x.dp, y.dp).width(size.dp).hoverTarget(i, r).clip(RoundedCornerShape(18.dp)).clickable { onRun(r); onClose() },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                GridIcon(content.items[i], size, content.roundness)
-                if (content.labels) Text(content.items[i].label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                GridIcon(content.items[i], size, content.roundness, if (content.style.tileColor != 0L) Color(content.style.tileColor) else null, if (content.style.iconColor != 0L) Color(content.style.iconColor) else null)
+                if (content.labels) Text(content.items[i].label, fontSize = content.style.labelSp.sp, color = if (content.style.textColor != 0L) Color(content.style.textColor) else MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
         }
     }
