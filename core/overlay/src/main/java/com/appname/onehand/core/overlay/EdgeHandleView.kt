@@ -34,6 +34,15 @@ class EdgeHandleView(
     var handleAlpha: Float = 0.6f
     var contrastOutline: Boolean = false
 
+    /** True: don't ask the phone to ignore swipes here, so its own gestures (back) work as usual. */
+    var leaveToSystem: Boolean = false
+        set(v) {
+            if (field == v) return
+            field = v
+            requestLayout()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) applyExclusion()
+        }
+
     private val drawScope = CanvasDrawScope()
     private val density = Density(context)
 
@@ -59,10 +68,21 @@ class EdgeHandleView(
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
-        // Ask gesture navigation to leave our handle alone so the back gesture doesn't fire too.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            systemGestureExclusionRects = listOf(Rect(0, 0, width, height))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) applyExclusion()
+    }
+
+    private fun applyExclusion() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        if (leaveToSystem || width == 0 || height == 0) {
+            systemGestureExclusionRects = emptyList()
+            return
         }
+        // Ask gesture navigation to leave our handle alone so the back gesture doesn't fire too.
+        // Android honours at most 200dp of height per edge, so keep the middle of a long handle.
+        val limit = (200 * resources.displayMetrics.density).toInt()
+        val h = minOf(height, limit)
+        val top = (height - h) / 2
+        systemGestureExclusionRects = listOf(Rect(0, top, width, top + h))
     }
 
     @SuppressLint("ClickableViewAccessibility")

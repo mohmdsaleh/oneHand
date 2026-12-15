@@ -311,6 +311,23 @@ fun HandleScreen(viewModel: SettingsEditorViewModel = hiltViewModel()) {
                 enabled = settings.stickyMode,
             )
         }
+        item {
+            SwitchRow(
+                title = stringResource(R.string.swipe_opens), subtitle = stringResource(R.string.swipe_opens_sub),
+                checked = handle.swipeOpens,
+                onCheckedChange = { v -> viewModel.editHandle(handle.id) { it.copy(swipeOpens = v) } },
+                pos = GroupPos.FIRST,
+            )
+        }
+        item {
+            SwitchRow(
+                title = stringResource(R.string.swipe_to_system), subtitle = stringResource(R.string.swipe_to_system_sub),
+                checked = handle.swipeToSystem,
+                onCheckedChange = { v -> viewModel.editHandle(handle.id) { it.copy(swipeToSystem = v) } },
+                pos = GroupPos.LAST,
+                enabled = !handle.swipeOpens,
+            )
+        }
         item { SectionHeader(stringResource(R.string.section_open_lock)) }
         item {
             GroupCard(GroupPos.SINGLE) {

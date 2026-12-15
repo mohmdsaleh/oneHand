@@ -587,7 +587,7 @@ class OverlayController(
                 if (stickyOpen) closePie()
                 activateHandle(handleId)
                 refreshStyleIfScheduleFlipped()
-                engine.onDown(edge, e.rawX, e.rawY, e.eventTime)
+                if (global.handles.firstOrNull { it.id == handleId }?.swipeOpens != false) engine.onDown(edge, e.rawX, e.rawY, e.eventTime)
                 refreshRecents()
                 beginHandleTouch(handleId, e)
             }
@@ -1185,6 +1185,7 @@ class OverlayController(
             view.shape = h.shape
             view.color = handleColor(h, scheme)
             view.contrastOutline = h.colorMode == HandleColorMode.CONTRAST
+            view.leaveToSystem = !h.swipeOpens && h.swipeToSystem
             view.thicknessPx = thicknessPx
             view.handleAlpha = h.opacity / 100f
             val lp = handleParams.getOrPut(h.id) {

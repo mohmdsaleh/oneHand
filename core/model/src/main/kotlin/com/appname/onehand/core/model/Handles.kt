@@ -80,6 +80,10 @@ data class HandleConfig(
     val gestures: HandleGestures = HandleGestures(),
     /** Milliseconds after the pie or list opens during which nothing can be picked, so you can look first. 0 is off. */
     val openLockMs: Int = 0,
+    /** Off: swiping inward from this handle opens nothing; only its tap, double tap and hold gestures work. */
+    val swipeOpens: Boolean = true,
+    /** With [swipeOpens] off: a swipe from this handle is left to the phone (back gesture and so on). */
+    val swipeToSystem: Boolean = true,
     /** Which screen this handle lives on. */
     val display: HandleDisplay = HandleDisplay.PHONE,
     /** Position and size for particular display resolutions ([DisplayKey]); the plain fields apply to the rest. */

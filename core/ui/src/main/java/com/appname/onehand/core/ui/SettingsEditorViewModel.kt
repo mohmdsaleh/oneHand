@@ -5,7 +5,10 @@ import androidx.lifecycle.viewModelScope
 import com.appname.onehand.core.data.SettingsRepository
 import com.appname.onehand.core.model.AppSettings
 import com.appname.onehand.core.model.HandleConfig
+import com.appname.onehand.core.model.Edge
 import com.appname.onehand.core.model.HandleIds
+import com.appname.onehand.core.model.PieProfile
+import com.appname.onehand.core.model.SliderTarget
 import com.appname.onehand.core.model.Preset
 import com.appname.onehand.core.model.PieThemeDefaults
 import com.appname.onehand.core.model.PieThemeId
@@ -60,12 +63,24 @@ class SettingsEditorViewModel @Inject constructor(
         raw.copy(handles = raw.handles.map { if (it.id == id) transform(it) else it })
     }
 
-    /** Adds a handle that starts as a copy of [from] (its look and its whole pie), on the same edge a bit lower. */
+    /** Adds a handle: a copy of [from] (look and whole pie) when given, otherwise a blank one with an empty pie. */
     fun addHandle(from: String? = null) = repository.edit { raw ->
         val s = raw.normalized()
         if (s.handles.size >= HandleIds.MAX_HANDLES) return@edit s
-        val source = s.handles.firstOrNull { it.id == from } ?: s.selectedHandle ?: return@edit s
         val number = (1..HandleIds.MAX_HANDLES + 1).first { n -> s.handles.none { it.name == "Handle $n" } }
+        val last = s.selectedHandle
+        // No source: a blank handle with nothing in its pie, to be set up from scratch.
+        val source = s.handles.firstOrNull { it.id == from } ?: run {
+            val blank = HandleConfig(
+                id = "", name = "", edge = last?.edge ?: Edge.RIGHT, positionPercent = last?.positionPercent ?: 55,
+                profile = PieProfile(
+                    slices = emptyList(), rings = emptyList(), ringButtons = emptyList(),
+                    outerRingEnabled = false, slidersEnabled = false,
+                    topSlider = SliderTarget.NONE, bottomSlider = SliderTarget.NONE,
+                ),
+            )
+            blank
+        }
         val copy = source.copy(
             id = "h_" + UUID.randomUUID().toString().take(8),
             name = "Handle $number",

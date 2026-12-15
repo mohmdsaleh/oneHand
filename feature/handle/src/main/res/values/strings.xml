@@ -86,4 +86,8 @@
     <string name="open_lock">Touch delay after opening</string>
     <string name="open_lock_off">Off</string>
     <string name="open_lock_hint">After a swipe opens the pie or list, nothing is highlighted or picked for this long, so you can look at what is under your finger first. Lifting your finger inside this time does nothing. Applies to this handle only.</string>
+    <string name="swipe_opens">Swipe inward opens the pie</string>
+    <string name="swipe_opens_sub">Turn off to use this handle only with tap, double tap and hold gestures.</string>
+    <string name="swipe_to_system">Leave swipes to the phone</string>
+    <string name="swipe_to_system_sub">With the swipe off, a swipe from this handle works as the phone\'s own gesture (back) instead of being ignored.</string>
 </resources>

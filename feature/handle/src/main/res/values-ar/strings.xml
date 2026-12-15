@@ -87,4 +87,8 @@
     <string name="open_lock">تأخير اللمس بعد الفتح</string>
     <string name="open_lock_off">متوقف</string>
     <string name="open_lock_hint">بعد أن يفتح السحب الـ pie أو الـ list لا يُحدَّد ولا يُختار شيء طوال هذه المدة، لتنظر إلى ما تحت إصبعك أولاً. رفع الإصبع خلالها لا يفعل شيئاً. ينطبق على هذا المقبض فقط.</string>
+    <string name="swipe_opens">السحب للداخل يفتح الدائرة</string>
+    <string name="swipe_opens_sub">أوقفه لتستعمل هذا المقبض بالنقر والنقر المزدوج والضغط المطوّل فقط.</string>
+    <string name="swipe_to_system">ترك السحب للهاتف</string>
+    <string name="swipe_to_system_sub">عند إيقاف السحب، يعمل السحب من هذا المقبض كإيماءة الهاتف نفسها (الرجوع) بدل تجاهله.</string>
 </resources>
