@@ -55,4 +55,5 @@
     <string name="qt_notifications">Notifications</string>
     <string name="qt_mouse">Mouse pad</string>
     <string name="qt_keyboard">Keyboard</string>
+    <string name="practice_locked">Locked — look first, touch is off for a moment</string>
 </resources>

@@ -166,6 +166,9 @@ data class AppSettings(
     val floatingWindows: Boolean = false,
 
     /** Text snippets: typing a trigger in any field offers or inserts a ready text. */
+    /** Language(s) the screen-text reader looks for. */
+    val ocrLanguage: OcrLanguage = OcrLanguage.BOTH,
+
     val snippetsEnabled: Boolean = true,
     val snippets: List<Snippet> = emptyList(),
 

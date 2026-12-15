@@ -149,4 +149,10 @@
     <string name="ocr_paste_selected">Paste selected</string>
     <string name="ocr_no_field">Tap a text field in the app first, then press paste.</string>
     <string name="ocr_capture_failed">Could not take a picture of the screen. This needs Android 11 or newer, and protected screens can’t be captured.</string>
+    <string name="ocr_hint_adjust">Drag the corners or edges to fit the box, or drag inside it to move it</string>
+    <string name="ocr_found">Found in the text (tap to copy)</string>
+    <string name="ocr_open">Open</string>
+    <string name="ocr_lang_both">Both</string>
+    <string name="ocr_lang_ar">Arabic</string>
+    <string name="ocr_lang_en">English</string>
 </resources>

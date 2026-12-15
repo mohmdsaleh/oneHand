@@ -98,6 +98,15 @@ class EdgeAccessibilityService : AccessibilityService(), ActionHost {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        runCatching {
+            val b = registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+            val lv = b?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            val sc = b?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100) ?: 100
+            com.appname.onehand.core.data.PerfStats.markStart(System.currentTimeMillis(), if (lv < 0) -1 else lv * 100 / sc)
+        }
+        RingReorderBridge.handler = { ringId, refs ->
+            repository.edit { st -> st.copy(rings = st.rings.map { if (it.id == ringId) it.copy(items = refs) else it }) }
+        }
         AppLog.init(this)
         AppLog.log("Service", "Connected")
         scope.cancel()

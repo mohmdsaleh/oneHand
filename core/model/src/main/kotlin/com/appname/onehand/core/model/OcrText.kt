@@ -5,6 +5,7 @@ object OcrText {
     /** Languages the screen text is read in: Arabic and English. */
     const val LANGUAGES = "ara+eng"
 
+
     fun clean(raw: String?): String =
         raw.orEmpty().replace("\r\n", "\n").replace('\r', '\n')
             .lines().joinToString("\n") { it.trimEnd() }

@@ -295,7 +295,9 @@ class OverlayController(
     private val listener: GestureListener = object : GestureListener {
         override fun onOpen(geometry: PieLayout) {
             resetSticky()
+            val t0 = android.os.SystemClock.elapsedRealtime()
             showPie(geometry)
+            com.appname.onehand.core.data.PerfStats.recordOpen(android.os.SystemClock.elapsedRealtime() - t0)
             val lock = global.handles.firstOrNull { it.id == activeHandleId }?.openLockMs ?: 0
             main.removeCallbacks(lockEnd)
             if (lock > 0) main.postDelayed(lockEnd, lock.toLong() + 5)
@@ -524,9 +526,20 @@ class OverlayController(
         scope.launch {
             val r = region?.let { com.appname.onehand.core.model.OcrText.region(shot.width, shot.height, it[0], it[1], it[2], it[3]) }
             val crop = if (r == null) shot else android.graphics.Bitmap.createBitmap(shot, r[0], r[1], r[2], r[3])
-            val result = OcrEngine(service).recognize(crop)
-            if (crop !== shot) crop.recycle()
-            shot.recycle()
+            if (crop !== shot) shot.recycle()
+            // Keep the picture so the language can be switched from the result window.
+            OcrBridge.keepImage(crop)
+            OcrBridge.rerun = { lang -> readOcr(lang) }
+            readOcr(settings.ocrLanguage)
+        }
+    }
+
+    private fun readOcr(lang: com.appname.onehand.core.model.OcrLanguage) {
+        val img = OcrBridge.image?.takeIf { !it.isRecycled } ?: return
+        OcrBridge.language.value = lang
+        OcrBridge.state.value = OcrState.Working
+        scope.launch {
+            val result = OcrEngine(service).recognize(img, lang)
             OcrBridge.state.value = result.fold(
                 onSuccess = { OcrState.Done(it) },
                 onFailure = { OcrState.Failed(it.message ?: it.javaClass.simpleName) },
@@ -546,7 +559,7 @@ class OverlayController(
         val refs = ring.items
         val ringItemsUi = refs.map { r -> deps.resolver.resolve(r, settings.rings).toPieItem().withTint(0L, r, settings.customization().autoButtonColors) }
         if (ring.look == com.appname.onehand.core.model.RingLook.GRID) {
-            showPanel(PanelContent.Grid(ring.name, ringItemsUi, refs, ring.gridColumns.coerceIn(3, 6), ring.gridLabels, ring.gridOpacity / 100f, ring.gridIconDp, ring.gridRoundness, ring.gridPlace, geo?.side ?: Edge.RIGHT, geo?.centerY ?: -1f))
+            showPanel(PanelContent.Grid(ring.name, ringItemsUi, refs, ring.gridColumns.coerceIn(3, 6), ring.gridLabels, ring.gridOpacity / 100f, ring.gridIconDp, ring.gridRoundness, ring.gridPlace, geo?.side ?: Edge.RIGHT, geo?.centerY ?: -1f, ring.id))
             return
         }
         showPanel(

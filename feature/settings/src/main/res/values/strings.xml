@@ -412,4 +412,16 @@
     <string name="swipe_act_snooze">Snooze</string>
     <string name="swipe_act_copy">Copy text</string>
     <string name="swipe_act_open">Open app</string>
+    <string name="perf_title">Performance</string>
+    <string name="perf_open">Pie opened %1$d times · average %2$d ms · 95%% under %3$d ms · slowest %4$d ms</string>
+    <string name="perf_memory">App memory in use: %1$d MB</string>
+    <string name="perf_battery">Battery since the service started: %1$d%% → %2$d%% over %3$d min</string>
+    <string name="perf_note">Rough numbers measured on this phone; battery also drops because of everything else you do.</string>
+    <string name="perf_refresh">Refresh</string>
+    <string name="backup_share">Share</string>
+    <string name="ocr_language">Screen text language</string>
+    <string name="ocr_both">Both</string>
+    <string name="ocr_arabic">Arabic</string>
+    <string name="ocr_english">English</string>
+    <string name="ocr_language_sub">Reading one language is faster and more accurate when the text is all in it.</string>
 </resources>

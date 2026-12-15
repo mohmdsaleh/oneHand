@@ -1,5 +1,11 @@
 package com.appname.onehand.core.overlay
 
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import android.app.AlarmManager
 import android.content.Intent
 import android.content.IntentFilter
@@ -142,7 +148,7 @@ sealed interface PanelContent {
         val title: String, val items: List<PieItemUi>, val refs: List<ActionRef>, val columns: Int, val labels: Boolean,
         val opacity: Float = 0.86f, val iconDp: Int = 62, val roundness: Int = 35,
         val place: com.appname.onehand.core.model.GridPlace = com.appname.onehand.core.model.GridPlace.AT_RING,
-        val side: Edge = Edge.RIGHT, val anchorY: Float = -1f,
+        val side: Edge = Edge.RIGHT, val anchorY: Float = -1f, val ringId: String = "",
     ) : PanelContent
 
     data object AppDrawer : PanelContent
@@ -498,9 +504,13 @@ private fun GridRingPanel(content: PanelContent.Grid, onClose: () -> Unit, onRun
     val shape = RoundedCornerShape((content.iconDp * content.roundness / 100f * 1.4f + 14f).dp)
     var query by remember { mutableStateOf("") }
     val searchable = content.items.size > 20
-    val shown = remember(query, content) {
-        content.items.indices.filter { query.isBlank() || content.items[it].label.contains(query.trim(), ignoreCase = true) }
-    }
+    // Local order so icons can be dragged into place; saved to the ring when dropped.
+    val order = remember(content) { mutableStateListOf<Int>().apply { addAll(content.items.indices) } }
+    var dragging by remember { mutableStateOf<Int?>(null) }
+    var dragOff by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    val bounds = remember { mutableMapOf<Int, androidx.compose.ui.geometry.Rect>() }
+    val canReorder = content.ringId.isNotBlank() && query.isBlank()
+    val shown = order.filter { query.isBlank() || content.items[it].label.contains(query.trim(), ignoreCase = true) }
     val rowsPerPage = 5
     val perPage = content.columns * rowsPerPage
     val pages = shown.chunked(perPage).ifEmpty { listOf(emptyList()) }
@@ -538,9 +548,37 @@ private fun GridRingPanel(content: PanelContent.Grid, onClose: () -> Unit, onRun
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                         row.forEach { i ->
                             val item = content.items[i]
+                            val isDragged = dragging == i
                             Column(
-                                Modifier.width((content.iconDp + 8).dp).clip(RoundedCornerShape(18.dp))
-                                    .clickable { content.refs.getOrNull(i)?.let(onRun); onClose() }.padding(2.dp),
+                                Modifier.width((content.iconDp + 8).dp)
+                                    .onGloballyPositioned { bounds[i] = it.boundsInRoot() }
+                                    .graphicsLayer {
+                                        if (isDragged) { translationX = dragOff.x; translationY = dragOff.y; scaleX = 1.12f; scaleY = 1.12f; alpha = 0.9f }
+                                    }
+                                    .zIndex(if (isDragged) 1f else 0f)
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .clickable { content.refs.getOrNull(i)?.let(onRun); onClose() }
+                                    .pointerInput(i, canReorder, idx) {
+                                        if (!canReorder) return@pointerInput
+                                        detectDragGesturesAfterLongPress(
+                                            onDragStart = { dragging = i; dragOff = androidx.compose.ui.geometry.Offset.Zero },
+                                            onDrag = { change, amount -> change.consume(); dragOff += amount },
+                                            onDragEnd = {
+                                                val from = bounds[i]
+                                                val centre = from?.center?.plus(dragOff)
+                                                val target = if (centre == null) null else idx.firstOrNull { it != i && bounds[it]?.contains(centre) == true }
+                                                if (target != null) {
+                                                    val a = order.indexOf(i)
+                                                    val b = order.indexOf(target)
+                                                    order.add(b, order.removeAt(a))
+                                                    RingReorderBridge.handler?.invoke(content.ringId, order.map { content.refs[it] })
+                                                }
+                                                dragging = null; dragOff = androidx.compose.ui.geometry.Offset.Zero
+                                            },
+                                            onDragCancel = { dragging = null; dragOff = androidx.compose.ui.geometry.Offset.Zero },
+                                        )
+                                    }
+                                    .padding(2.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 GridIcon(item, content.iconDp, content.roundness)
@@ -613,3 +651,8 @@ private fun AppDrawerPanel(apps: InstalledApps, onLaunch: (ActionRef) -> Unit) {
 
 @Composable
 private fun stringRes(id: Int, vararg args: Any): String = androidx.compose.ui.res.stringResource(id, *args)
+
+/** Lets the grid panel save a new icon order without knowing about settings storage. */
+object RingReorderBridge {
+    var handler: ((ringId: String, refs: List<ActionRef>) -> Unit)? = null
+}

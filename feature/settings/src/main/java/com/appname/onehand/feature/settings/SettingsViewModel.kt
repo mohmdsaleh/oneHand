@@ -63,6 +63,9 @@ class SettingsViewModel @Inject constructor(
         permissions.refresh()
     }
 
+    /** The settings as JSON text, for sharing. */
+    fun settingsJson(): String = com.appname.onehand.core.data.SettingsJson.encodePretty(repository.settings.value)
+
     fun export(uri: Uri) = viewModelScope.launch {
         _messages.emit(if (backup.export(uri).isSuccess) R.string.backup_saved else R.string.backup_failed)
     }

@@ -91,6 +91,7 @@ fun PracticeScreen(onBack: () -> Unit, viewModel: SettingsEditorViewModel = hilt
     var hold by remember { mutableStateOf(false) }
     var extOwner by remember { mutableStateOf<Int?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
+    var locked by remember { mutableStateOf(false) }
     val screen = remember { floatArrayOf(1f, 1f) }
     var topValue by remember { mutableStateOf(0.5f) }
     var bottomValue by remember { mutableStateOf(0.5f) }
@@ -119,6 +120,8 @@ fun PracticeScreen(onBack: () -> Unit, viewModel: SettingsEditorViewModel = hilt
             hasHoldAction = { i -> settings.slices.getOrNull(i)?.hold?.isNone == false },
             holdDelayMs = { settings.holdDelayMs.toLong() },
             extensionCount = { i -> extRefs(i).size },
+            releaseGuardMs = { if (style.listMode) style.listReleaseGuardMs.toLong() else 0L },
+            openLockMs = { (settings.selectedHandle?.openLockMs ?: 0).toLong() },
             listener = object : GestureListener {
                 override fun onHitChanged(hit: PieHit, previous: PieHit) {
                     if (hit != PieHit.None) deps.feedback().tick()
@@ -143,7 +146,11 @@ fun PracticeScreen(onBack: () -> Unit, viewModel: SettingsEditorViewModel = hilt
     LaunchedEffect(engine) {
         while (true) {
             delay(40)
-            if (engine.onTick(android.os.SystemClock.uptimeMillis())) sync()
+            val now = android.os.SystemClock.uptimeMillis()
+            val wasLocked = locked
+            locked = engine.isLocked(now)
+            if (wasLocked && !locked && engine.refresh(now)) sync()
+            if (engine.onTick(now)) sync()
         }
     }
 
@@ -244,6 +251,12 @@ fun PracticeScreen(onBack: () -> Unit, viewModel: SettingsEditorViewModel = hilt
                 color = Color.White,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 40.dp, vertical = 16.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            )
+            if (locked) Text(
+                stringResource(R.string.practice_locked),
+                style = MaterialTheme.typography.titleMedium,
+                color = Color(0xFFFFB74D),
+                textAlign = TextAlign.Center,
             )
             message?.let {
                 Text(

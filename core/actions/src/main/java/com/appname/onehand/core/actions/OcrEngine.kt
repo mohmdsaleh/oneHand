@@ -27,18 +27,33 @@ object OcrBridge {
 
     /** Types text into the focused field of the app underneath; set by the overlay. */
     var inserter: ((String) -> Boolean)? = null
+
+    /** The picture just read, kept so it can be read again in another language. */
+    @Volatile var image: Bitmap? = null
+
+    /** Language used for the current result. */
+    val language = MutableStateFlow(com.appname.onehand.core.model.OcrLanguage.BOTH)
+
+    /** Reads [image] again in the given language; set by the overlay. */
+    var rerun: ((com.appname.onehand.core.model.OcrLanguage) -> Unit)? = null
+
+    fun keepImage(b: Bitmap?) {
+        val old = image
+        image = b
+        if (old != null && old !== b && !old.isRecycled) old.recycle()
+    }
 }
 
 /** Reads Arabic and English text from a picture on the device, with Tesseract. The language files ship inside the app. */
 class OcrEngine(private val context: Context) {
 
-    suspend fun recognize(source: Bitmap): Result<String> = withContext(Dispatchers.Default) {
+    suspend fun recognize(source: Bitmap, language: com.appname.onehand.core.model.OcrLanguage = com.appname.onehand.core.model.OcrLanguage.BOTH): Result<String> = withContext(Dispatchers.Default) {
         runCatching {
             val dir = prepareData()
             val prepared = prepare(source)
             val api = TessBaseAPI()
             try {
-                check(api.init(dir.absolutePath, OcrText.LANGUAGES)) { "The text reader could not start" }
+                check(api.init(dir.absolutePath, language.tess)) { "The text reader could not start" }
                 api.setPageSegMode(TessBaseAPI.PageSegMode.PSM_AUTO)
                 api.setImage(prepared)
                 OcrText.clean(api.getUTF8Text())

@@ -835,14 +835,14 @@ internal fun shareText(context: android.content.Context, subject: String, text: 
     }
 }
 
-private fun openLink(context: android.content.Context, url: String) {
+internal fun openLink(context: android.content.Context, url: String) {
     val u = if (url.startsWith("www.", ignoreCase = true)) "https://$url" else url
     runCatching {
         context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }
 
-private fun dial(context: android.content.Context, number: String) {
+internal fun dial(context: android.content.Context, number: String) {
     runCatching {
         context.startActivity(android.content.Intent(android.content.Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + android.net.Uri.encode(number))).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
     }

@@ -415,4 +415,16 @@
     <string name="swipe_act_snooze">تأجيل</string>
     <string name="swipe_act_copy">نسخ النص</string>
     <string name="swipe_act_open">فتح التطبيق</string>
+    <string name="perf_title">الأداء</string>
+    <string name="perf_open">فُتحت الدائرة %1$d مرة · المتوسط %2$d مللي ثانية · 95%% أقل من %3$d · الأبطأ %4$d</string>
+    <string name="perf_memory">ذاكرة التطبيق المستخدمة: %1$d ميغابايت</string>
+    <string name="perf_battery">البطارية منذ تشغيل الخدمة: %1$d%% ← %2$d%% خلال %3$d دقيقة</string>
+    <string name="perf_note">أرقام تقريبية على هذا الهاتف؛ البطارية تنخفض أيضًا بسبب كل ما تفعله غيره.</string>
+    <string name="perf_refresh">تحديث</string>
+    <string name="backup_share">مشاركة</string>
+    <string name="ocr_language">لغة نص الشاشة</string>
+    <string name="ocr_both">كلاهما</string>
+    <string name="ocr_arabic">عربي</string>
+    <string name="ocr_english">إنجليزي</string>
+    <string name="ocr_language_sub">قراءة لغة واحدة أسرع وأدقّ عندما يكون النص كله بها.</string>
 </resources>

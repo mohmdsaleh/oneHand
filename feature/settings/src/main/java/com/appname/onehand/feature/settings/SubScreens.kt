@@ -1,5 +1,7 @@
 package com.appname.onehand.feature.settings
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import android.os.Build
 import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Row
@@ -367,6 +369,30 @@ fun DiagnosticsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltVie
                         if (!ok) TextButton(onClick = { viewModel.request(r) }) { Text(stringResource(R.string.diag_fix)) }
                     },
                 )
+            }
+        }
+
+        item(key = "perf") {
+            var tick by remember { mutableStateOf(0) }
+            val snap = remember(tick) { com.appname.onehand.core.data.PerfStats.snapshot() }
+            val bat = remember(tick) {
+                val b = context.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+                val lv = b?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
+                val sc = b?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100) ?: 100
+                if (lv < 0) -1 else lv * 100 / sc
+            }
+            val rt = Runtime.getRuntime()
+            val usedMb = (rt.totalMemory() - rt.freeMemory()) / (1024 * 1024)
+            val start = com.appname.onehand.core.data.PerfStats.startBattery
+            val mins = (System.currentTimeMillis() - com.appname.onehand.core.data.PerfStats.startedAt) / 60000
+            Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                SectionHeader(stringResource(R.string.perf_title))
+                Text(stringResource(R.string.perf_open, snap.count, snap.avgMs, snap.p95Ms, snap.maxMs), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.perf_memory, usedMb), style = MaterialTheme.typography.bodyMedium)
+                if (bat >= 0 && start >= 0 && com.appname.onehand.core.data.PerfStats.startedAt > 0)
+                    Text(stringResource(R.string.perf_battery, start, bat, mins), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.perf_note), style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = { tick++ }) { Text(stringResource(R.string.perf_refresh)) }
             }
         }
 

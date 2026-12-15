@@ -150,4 +150,10 @@
     <string name="ocr_paste_selected">لصق المحدد</string>
     <string name="ocr_no_field">المس حقل نص في التطبيق أولاً ثم اضغط لصق.</string>
     <string name="ocr_capture_failed">تعذّر التقاط صورة للشاشة. هذا يحتاج أندرويد 11 أو أحدث، والشاشات المحمية لا يمكن التقاطها.</string>
+    <string name="ocr_hint_adjust">اسحب الزوايا أو الحواف لضبط المربع، أو اسحب من داخله لتحريكه</string>
+    <string name="ocr_found">وُجد في النص (المس للنسخ)</string>
+    <string name="ocr_open">فتح</string>
+    <string name="ocr_lang_both">كلاهما</string>
+    <string name="ocr_lang_ar">عربي</string>
+    <string name="ocr_lang_en">إنجليزي</string>
 </resources>

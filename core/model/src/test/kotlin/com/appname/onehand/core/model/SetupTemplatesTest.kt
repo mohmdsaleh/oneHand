@@ -61,4 +61,31 @@ class SetupTemplatesTest {
         val r = OcrText.region(1000, 2000, 0.5f, 0.5f, 0.1f, 0.2f)!!
         assertEquals(listOf(100, 400, 400, 600), r.toList())
     }
+
+    @Test
+    fun theSelectionBoxCanBeMovedAndResizedFromItsHandles() {
+        val box = SelBox(100f, 100f, 300f, 400f)
+        assertEquals(BoxGrab.TL, SelectionBox.grab(box, 105f, 95f, 30f))
+        assertEquals(BoxGrab.R, SelectionBox.grab(box, 305f, 250f, 30f))
+        assertEquals(BoxGrab.MOVE, SelectionBox.grab(box, 200f, 250f, 30f))
+        assertEquals(BoxGrab.NONE, SelectionBox.grab(box, 600f, 900f, 30f))
+        val grown = SelectionBox.drag(box, BoxGrab.BR, 50f, 40f, 1000f, 2000f, 48f)
+        assertEquals(SelBox(100f, 100f, 350f, 440f), grown)
+        val tiny = SelectionBox.drag(box, BoxGrab.R, -500f, 0f, 1000f, 2000f, 48f)
+        assertEquals(148f, tiny.r)
+        val moved = SelectionBox.drag(box, BoxGrab.MOVE, 5000f, -5000f, 1000f, 2000f, 48f)
+        assertEquals(SelBox(800f, 0f, 1000f, 300f), moved)
+    }
+
+    @Test
+    fun linksMailsPhonesCodesAndNumbersAreFoundInScreenText() {
+        val f = OcrFind.find("Your code is 482913. Call +966 50 123 4567 or mail me@site.com, see https://example.com/a. Total 1,250.50 SAR, qty ٣٤")
+        assertEquals("https://example.com/a", f.first { it.kind == FoundKind.LINK }.value)
+        assertEquals("me@site.com", f.first { it.kind == FoundKind.EMAIL }.value)
+        assertEquals(true, f.any { it.kind == FoundKind.PHONE && it.value.contains("123") })
+        assertEquals("482913", f.first { it.kind == FoundKind.CODE }.value)
+        val numbers = f.filter { it.kind == FoundKind.NUMBER }.map { it.value }
+        assertEquals(true, "1,250.50" in numbers && "34" in numbers)
+        assertEquals(emptyList<Found>(), OcrFind.find("   "))
+    }
 }

@@ -446,6 +446,19 @@ fun SettingsScreen(
                 pos = GroupPos.SINGLE,
             )
         }
+        row {
+            GroupCard(GroupPos.SINGLE) {
+                Text(stringResource(R.string.ocr_language), style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(10.dp))
+                com.appname.onehand.core.ui.components.SegmentedPills(
+                    listOf(stringResource(R.string.ocr_both), stringResource(R.string.ocr_arabic), stringResource(R.string.ocr_english)),
+                    settings.ocrLanguage.ordinal,
+                    { i -> viewModel.edit { it.copy(ocrLanguage = com.appname.onehand.core.model.OcrLanguage.entries[i]) } },
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(stringResource(R.string.ocr_language_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         row { SectionHeader(stringResource(R.string.section_mouse)) }
         row {
             SliderRow(
@@ -535,6 +548,14 @@ fun SettingsScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TonalPill(stringResource(R.string.export), onClick = { exportLauncher.launch("app-settings.json") })
                     TonalPill(stringResource(R.string.import_), onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) })
+                    val shareCtx = androidx.compose.ui.platform.LocalContext.current
+                    TonalPill(stringResource(R.string.backup_share), onClick = {
+                        val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(android.content.Intent.EXTRA_TEXT, viewModel.settingsJson())
+                        }
+                        shareCtx.startActivity(android.content.Intent.createChooser(send, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                    })
                 }
                 Spacer(Modifier.height(12.dp))
                 val autoFolder by viewModel.autoBackupFolder.collectAsStateWithLifecycle()
