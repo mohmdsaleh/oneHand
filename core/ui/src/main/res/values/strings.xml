@@ -279,4 +279,6 @@
     <string name="btn_color_dialog_custom">Custom…</string>
     <string name="btn_color_dialog_none">No color</string>
     <string name="btn_color_dialog_close">Close</string>
+    <string name="slider_color_temp">Color temperature</string>
+    <string name="slider_font">Font size</string>
 </resources>

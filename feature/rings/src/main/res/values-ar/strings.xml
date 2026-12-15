@@ -133,4 +133,5 @@
     <string name="free_redo">إعادة</string>
     <string name="free_snap">جذب</string>
     <string name="free_snap_off">إيقاف</string>
+    <string name="recents_pills">كبسولات بزر إغلاق</string>
 </resources>

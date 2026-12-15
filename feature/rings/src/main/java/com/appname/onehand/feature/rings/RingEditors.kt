@@ -418,6 +418,7 @@ private fun RecentsLookCard(settings: AppSettings, viewModel: SettingsEditorView
         Text(stringResource(R.string.recents_opens_sub), style = androidx.compose.material3.MaterialTheme.typography.bodySmall, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant)
         Text(stringResource(R.string.recents_shape), style = androidx.compose.material3.MaterialTheme.typography.labelLarge)
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
+            androidx.compose.material3.FilterChip(selected = r.shape == com.appname.onehand.core.model.RecentsShape.PILLS, onClick = { set { it.copy(shape = com.appname.onehand.core.model.RecentsShape.PILLS) } }, label = { Text(stringResource(R.string.recents_pills)) })
             androidx.compose.material3.FilterChip(selected = r.shape == com.appname.onehand.core.model.RecentsShape.ROWS, onClick = { set { it.copy(shape = com.appname.onehand.core.model.RecentsShape.ROWS) } }, label = { Text(stringResource(R.string.recents_rows)) })
             androidx.compose.material3.FilterChip(selected = r.shape == com.appname.onehand.core.model.RecentsShape.ICONS, onClick = { set { it.copy(shape = com.appname.onehand.core.model.RecentsShape.ICONS) } }, label = { Text(stringResource(R.string.recents_icons)) })
         }

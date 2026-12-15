@@ -7,6 +7,8 @@ import com.appname.onehand.core.model.AppSettings
 import com.appname.onehand.core.model.HandleConfig
 import com.appname.onehand.core.model.Edge
 import com.appname.onehand.core.model.HandleIds
+import com.appname.onehand.core.model.HandleTemplate
+import com.appname.onehand.core.model.HandleTemplates
 import com.appname.onehand.core.model.PieProfile
 import com.appname.onehand.core.model.SliderTarget
 import com.appname.onehand.core.model.Preset
@@ -88,6 +90,18 @@ class SettingsEditorViewModel @Inject constructor(
             positionPercent = if (mirror) source.positionPercent else (source.positionPercent + 18).let { if (it > 90) it - 60 else it }.coerceIn(10, 90),
         )
         s.copy(handles = s.handles + copy, selectedHandleId = copy.id)
+    }
+
+    /** Adds a ready-made handle (and the rings it needs) with one tap. */
+    fun addHandleFromTemplate(template: HandleTemplate, name: String) = repository.edit { raw ->
+        val s = raw.normalized()
+        if (s.handles.size >= HandleIds.MAX_HANDLES) return@edit s
+        val last = s.selectedHandle
+        val pos = ((last?.positionPercent ?: 55) + 18).let { if (it > 90) it - 60 else it }.coerceIn(10, 90)
+        val r = HandleTemplates.build(
+            template, "h_" + UUID.randomUUID().toString().take(8), name, last?.edge ?: Edge.RIGHT, pos,
+        ) { "ring_" + UUID.randomUUID().toString().take(8) }
+        s.copy(handles = s.handles + r.handle, rings = s.rings + r.rings, selectedHandleId = r.handle.id)
     }
 
     /** Replaces the pie of handle [handleId] with the preset [presetId]. */

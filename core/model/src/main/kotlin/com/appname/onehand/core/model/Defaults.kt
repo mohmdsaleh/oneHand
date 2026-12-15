@@ -35,6 +35,26 @@ object ActionIds {
     const val OPEN_PIE = "open_pie"
     /** Grid layout helpers: an empty cell and a full-width line. They do nothing when tapped. */
     const val GRID_SPACE = "grid_space"
+    /** For a handle's swipe: show only a volume bar, a brightness bar, or both. */
+    const val QUICK_VOLUME = "quick_volume"
+    const val QUICK_BRIGHTNESS = "quick_brightness"
+    const val QUICK_SLIDERS = "quick_sliders"
+    const val QUICK_RING_VOLUME = "quick_ring_volume"
+    const val QUICK_CALL_VOLUME = "quick_call_volume"
+    const val QUICK_COLOR_TEMP = "quick_color_temp"
+    const val QUICK_FONT = "quick_font"
+    val QUICK_SLIDER_IDS = setOf(QUICK_VOLUME, QUICK_BRIGHTNESS, QUICK_SLIDERS, QUICK_RING_VOLUME, QUICK_CALL_VOLUME, QUICK_COLOR_TEMP, QUICK_FONT)
+
+    /** The bars a quick-slider action shows: its top and bottom bar. */
+    fun quickTargets(id: String): Pair<SliderTarget, SliderTarget> = when (id) {
+        QUICK_VOLUME -> SliderTarget.MEDIA_VOLUME to SliderTarget.NONE
+        QUICK_BRIGHTNESS -> SliderTarget.BRIGHTNESS to SliderTarget.NONE
+        QUICK_RING_VOLUME -> SliderTarget.RING_VOLUME to SliderTarget.NONE
+        QUICK_CALL_VOLUME -> SliderTarget.CALL_VOLUME to SliderTarget.NONE
+        QUICK_COLOR_TEMP -> SliderTarget.COLOR_TEMP to SliderTarget.NONE
+        QUICK_FONT -> SliderTarget.FONT_SCALE to SliderTarget.NONE
+        else -> SliderTarget.BRIGHTNESS to SliderTarget.MEDIA_VOLUME
+    }
     const val GRID_DIVIDER = "grid_divider"
     /** Live widgets that sit in a grid: they take a whole row. */
     const val GRID_W_BRIGHTNESS = "grid_w_brightness"

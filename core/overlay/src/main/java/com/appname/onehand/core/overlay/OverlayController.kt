@@ -431,19 +431,50 @@ class OverlayController(
 
     private fun viewOfRaw(id: String?, pkg: String?): AppSettings {
         val base = global.viewFor(id, pkg)
-        val ringId = global.handles.firstOrNull { it.id == id }?.swipeRing?.takeIf { it.isNotBlank() } ?: return base
-        val ring = base.ring(ringId) ?: return base
-        val refs = if (ring.source == RingSource.RECENT_APPS) {
-            deps.recents.view(deps.recents.excludeFor(host.activePackage() ?: host.foregroundPackage), recentsNow().count)
+        val handle = global.handles.firstOrNull { it.id == id }
+        if (handle != null && handle.swipeOpens && handle.swipeIsQuickSlider()) {
+            val (top, bottom) = com.appname.onehand.core.model.ActionIds.quickTargets(handle.swipeRef().id)
+            return base.asSliderOnly(top, bottom, handle.quickSlider)
+        }
+        val ring = quickRing(id, base) ?: return base
+        if (ring.source == RingSource.RECENT_APPS) {
+            val refs = deps.recents.view(deps.recents.excludeFor(host.activePackage() ?: host.foregroundPackage), recentsNow().count)
                 .map { ActionRef.app(it.packageName, it.activity, it.label) }
-        } else ring.items
-        return base.asQuickList(refs)
+            return base.asQuickList(refs)
+        }
+        // A pie ring shows as a pie (its nested rings fan out), a list ring as a list.
+        return if (ring.look == com.appname.onehand.core.model.RingLook.LIST) base.asQuickList(ring.items) else base.asQuickPie(ring.items)
     }
+
+    /** The ring a handle's swipe shows as a short list by the finger (pie and list rings, recent apps); grids and other actions open as themselves. */
+    private fun quickRing(id: String?, s: AppSettings): com.appname.onehand.core.model.RingConfig? {
+        val h = global.handles.firstOrNull { it.id == id } ?: return null
+        if (!h.swipeOpens) return null
+        val ref = h.swipeRef()
+        if (ref.kind != ActionKind.RING) return null
+        val ring = s.ring(ref.id) ?: return null
+        return if (ring.look == com.appname.onehand.core.model.RingLook.GRID) null else ring
+    }
+
+    /** What the swipe opens by itself when the handle is set to something other than a list: a grid, a panel, an app, any action. */
+    private fun swipeTrigger(id: String): ActionRef? {
+        val h = global.handles.firstOrNull { it.id == id } ?: return null
+        if (!h.swipeOpens) return null
+        val ref = h.swipeRef()
+        if (ref.isNone || h.swipeIsQuickSlider()) return null
+        if (ref.kind == ActionKind.RING) {
+            val ring = global.ring(ref.id) ?: return null
+            return if (ring.look == com.appname.onehand.core.model.RingLook.GRID) ref else null
+        }
+        return ref
+    }
+
+    private var swipeRef: ActionRef? = null
+    private var swipeFired = false
 
     /** A handle that lists recent apps needs the list rebuilt at every touch. */
     private fun refreshQuickList(id: String) {
-        val ringId = global.handles.firstOrNull { it.id == id }?.swipeRing?.takeIf { it.isNotBlank() } ?: return
-        if (global.ring(ringId)?.source != RingSource.RECENT_APPS) return
+        if (quickRing(id, global)?.source != RingSource.RECENT_APPS) return
         settings = viewOf(id, currentPackage())
         resolveItems()
         style = buildStyle()
@@ -526,6 +557,15 @@ class OverlayController(
         reportVisible()
     }
 
+    /** A gesture on a handle asked for something: Recent apps then appears beside the finger, as an extension would. */
+    private var forceBesideUntil = 0L
+
+    private fun besideNow(): Boolean {
+        val forced = android.os.SystemClock.uptimeMillis() < forceBesideUntil
+        forceBesideUntil = 0L
+        return forced || global.recents.beside
+    }
+
     /** Recent apps as a list beside the finger, like an extension, with the look chosen for this screen. */
     private fun showRecentsBeside() {
         val prefs = recentsNow()
@@ -541,7 +581,7 @@ class OverlayController(
     fun showModule(id: String) {
         if (id == ModuleIds.RECENT_APPS) {
             recentsNow()
-            if (global.recents.beside) { showRecentsBeside(); return }
+            if (besideNow()) { showRecentsBeside(); return }
         }
         // Floating windows are for panels you want to keep next to your work; Recent apps is a one-shot picker.
         if ((settings.floatingWindows || (id == ModuleIds.NOTIFICATION_LIST && settings.notificationPrefs.keepOpen)) && id != ModuleIds.RECENT_APPS) floating.toggle(id) else showPanel(PanelContent.Module(id))
@@ -615,7 +655,7 @@ class OverlayController(
     fun openRing(ringId: String) {
         val ring = settings.ring(ringId) ?: return
         if (ring.source == RingSource.RECENT_APPS) {
-            if (ring.look == com.appname.onehand.core.model.RingLook.LIST) showRecentsBeside() else showModule(ModuleIds.RECENT_APPS)
+            if (ring.look == com.appname.onehand.core.model.RingLook.LIST || besideNow()) showRecentsBeside() else showModule(ModuleIds.RECENT_APPS)
             return
         }
         val st = style ?: return
@@ -657,12 +697,26 @@ class OverlayController(
                 activateHandle(handleId)
                 refreshQuickList(handleId)
                 refreshStyleIfScheduleFlipped()
-                if (global.handles.firstOrNull { it.id == handleId }?.swipeOpens != false) engine.onDown(edge, e.rawX, e.rawY, e.eventTime)
+                swipeFired = false
+                swipeRef = swipeTrigger(handleId)
+                // A handle whose swipe opens a grid, a panel or any other action has no pie to steer, so the engine stays out of it.
+                if (swipeRef == null && global.handles.firstOrNull { it.id == handleId }?.swipeOpens != false) engine.onDown(edge, e.rawX, e.rawY, e.eventTime)
                 refreshRecents()
                 beginHandleTouch(handleId, e)
             }
 
             MotionEvent.ACTION_MOVE -> {
+                val trigger = swipeRef
+                if (trigger != null && !swipeFired) {
+                    val inward = if (edge == Edge.RIGHT) touchDownX - e.rawX else e.rawX - touchDownX
+                    if (inward > 28f * density && inward > kotlin.math.abs(e.rawY - touchDownY)) {
+                        swipeFired = true
+                        cancelHandleLongPress()
+                        global.handles.firstOrNull { it.id == touchHandleId }?.let { h -> lastGeometry = buildGeometry(h.edge, touchDownY) }
+                        forceBesideUntil = android.os.SystemClock.uptimeMillis() + 1500
+                        run(trigger)
+                    }
+                }
                 if (engine.onMove(e.rawX, e.rawY, e.eventTime)) pushRender()
                 if (engine.phase == GestureEngine.Phase.ACTIVE) cancelHandleLongPress()
             }
@@ -670,6 +724,12 @@ class OverlayController(
                 main.removeCallbacks(holdCheck)
                 stopStepRepeat()
                 val wasActive = engine.phase == GestureEngine.Phase.ACTIVE
+                if (!wasActive && swipeFired) {
+                    swipeFired = false
+                    swipeRef = null
+                    engine.cancel()
+                    return
+                }
                 if (!wasActive) {
                     val h = global.handles.firstOrNull { it.id == touchHandleId }
                     // A tap-only handle gives its swipe back to the phone. When the phone doesn't do it itself
@@ -750,6 +810,7 @@ class OverlayController(
         }
         // A ring or list opened from the handle appears next to the finger, not where the last pie was.
         if (ref.kind == ActionKind.RING || ref.kind == ActionKind.MODULE) {
+            forceBesideUntil = android.os.SystemClock.uptimeMillis() + 1500
             global.handles.firstOrNull { it.id == touchHandleId }?.let { h -> lastGeometry = buildGeometry(h.edge, touchDownY) }
         }
         run(ref)

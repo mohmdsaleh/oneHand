@@ -43,7 +43,7 @@ enum class HapticStrength { LIGHT, MEDIUM, STRONG }
 
 /** What a slider controls. NONE hides the slider. */
 @Serializable
-enum class SliderTarget { BRIGHTNESS, MEDIA_VOLUME, RING_VOLUME, ALARM_VOLUME, NOTIFICATION_VOLUME, CALL_VOLUME, NONE }
+enum class SliderTarget { BRIGHTNESS, MEDIA_VOLUME, RING_VOLUME, ALARM_VOLUME, NOTIFICATION_VOLUME, CALL_VOLUME, COLOR_TEMP, FONT_SCALE, NONE }
 
 @Serializable
 enum class RingStyle { FILLED, OUTLINED, DOTS }

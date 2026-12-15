@@ -202,6 +202,13 @@ object ActionCatalog {
         CustomAction(ActionIds.GRID_W_WIFI, R.string.a_gw_wifi, R.string.a_gw_sub, D, Icons.Rounded.CropFree) { _ -> true },
         CustomAction(ActionIds.GRID_W_BLUETOOTH, R.string.a_gw_bluetooth, R.string.a_gw_sub, D, Icons.Rounded.CropFree) { _ -> true },
         CustomAction(ActionIds.GRID_W_TIMER, R.string.a_gw_timer, R.string.a_gw_sub, D, Icons.Rounded.CropFree) { _ -> true },
+        CustomAction(ActionIds.QUICK_VOLUME, R.string.a_q_volume, R.string.a_q_sub, D, Icons.Rounded.CropFree) { _ -> true },
+        CustomAction(ActionIds.QUICK_BRIGHTNESS, R.string.a_q_brightness, R.string.a_q_sub, D, Icons.Rounded.CropFree) { _ -> true },
+        CustomAction(ActionIds.QUICK_SLIDERS, R.string.a_q_sliders, R.string.a_q_sub, D, Icons.Rounded.CropFree) { _ -> true },
+        CustomAction(ActionIds.QUICK_RING_VOLUME, R.string.a_q_ring, R.string.a_q_sub, D, Icons.Rounded.CropFree) { _ -> true },
+        CustomAction(ActionIds.QUICK_CALL_VOLUME, R.string.a_q_call, R.string.a_q_sub, D, Icons.Rounded.CropFree) { _ -> true },
+        CustomAction(ActionIds.QUICK_COLOR_TEMP, R.string.a_q_temp, R.string.a_q_sub, D, Icons.Rounded.CropFree) { _ -> true },
+        CustomAction(ActionIds.QUICK_FONT, R.string.a_q_font, R.string.a_q_sub, D, Icons.Rounded.CropFree) { _ -> true },
         CustomAction(ActionIds.OCR_SCREEN, R.string.a_ocr, R.string.a_ocr_sub, D, Icons.Rounded.DocumentScanner, listOf(Requirement.ACCESSIBILITY)) { ctx ->
             ctx.requireHost()?.startOcr()?.let { true } ?: false
         },

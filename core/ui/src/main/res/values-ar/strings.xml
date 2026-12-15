@@ -228,4 +228,6 @@
     <string name="btn_color_dialog_custom">مخصص…</string>
     <string name="btn_color_dialog_none">بدون لون</string>
     <string name="btn_color_dialog_close">إغلاق</string>
+    <string name="slider_color_temp">درجة حرارة اللون</string>
+    <string name="slider_font">حجم الخط</string>
 </resources>

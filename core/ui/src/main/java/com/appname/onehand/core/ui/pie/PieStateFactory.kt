@@ -9,6 +9,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -187,6 +189,8 @@ object SliderVisuals {
         SliderTarget.ALARM_VOLUME -> Icons.Rounded.Alarm
         SliderTarget.NOTIFICATION_VOLUME -> Icons.Rounded.Notifications
         SliderTarget.CALL_VOLUME -> Icons.Rounded.Call
+        SliderTarget.COLOR_TEMP -> Icons.Rounded.Thermostat
+        SliderTarget.FONT_SCALE -> Icons.Rounded.TextFields
         SliderTarget.NONE -> Icons.Rounded.VisibilityOff
     }
 
@@ -197,6 +201,8 @@ object SliderVisuals {
         SliderTarget.ALARM_VOLUME -> R.string.slider_alarm
         SliderTarget.NOTIFICATION_VOLUME -> R.string.slider_notification
         SliderTarget.CALL_VOLUME -> R.string.slider_call
+        SliderTarget.COLOR_TEMP -> R.string.slider_color_temp
+        SliderTarget.FONT_SCALE -> R.string.slider_font
         SliderTarget.NONE -> R.string.slider_none
     }
 }

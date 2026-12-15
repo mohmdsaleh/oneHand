@@ -5,20 +5,20 @@ import kotlin.math.roundToInt
 
 /** How a list of recent apps is drawn. */
 @Serializable
-enum class RecentsShape { ROWS, ICONS }
+enum class RecentsShape { PILLS, ROWS, ICONS }
 
 /** How many recent apps show and how the list looks; one set for the whole app, scaled per screen with [ScreenTweaks]. */
 @Serializable
 data class RecentsPrefs(
     val count: Int = 10,
     /** Open as a list next to the finger (like an extension) instead of a panel in the middle. */
-    val beside: Boolean = false,
-    val shape: RecentsShape = RecentsShape.ROWS,
+    val beside: Boolean = true,
+    val shape: RecentsShape = RecentsShape.PILLS,
     val rowDp: Int = 52,
     val gapDp: Int = 4,
     val iconDp: Int = 40,
     val textSp: Int = 14,
-    val widthDp: Int = 260,
+    val widthDp: Int = 200,
     val cornerDp: Int = 18,
     val opacity: Int = 94,
     val closeButton: Boolean = true,

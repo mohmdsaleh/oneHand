@@ -128,4 +128,5 @@
     <string name="free_redo">Redo</string>
     <string name="free_snap">Snap</string>
     <string name="free_snap_off">Off</string>
+    <string name="recents_pills">Pills with close button</string>
 </resources>

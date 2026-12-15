@@ -88,6 +88,10 @@ data class HandleConfig(
     val onlyApps: List<String> = emptyList(),
     /** A ring to show as a short list by the finger when swiping inward, instead of the pie. Empty: the normal pie. */
     val swipeRing: String = "",
+    /** What swiping inward does: any action, ring, module, panel or app. None: the normal pie (or [swipeRing]). */
+    val swipeAction: ActionRef = ActionRef.None,
+    /** Look of the single bar shown by a slider-only swipe; inherits the pie's slider settings until [QuickSliderLook.custom]. */
+    val quickSlider: QuickSliderLook = QuickSliderLook(),
     /** With [swipeOpens] off: a swipe from this handle is left to the phone (back gesture and so on). */
     val swipeToSystem: Boolean = true,
     /** Which screen this handle lives on. */
@@ -95,6 +99,11 @@ data class HandleConfig(
     /** Position and size for particular display resolutions ([DisplayKey]); the plain fields apply to the rest. */
     val layouts: Map<String, HandleLayout> = emptyMap(),
 ) {
+    /** What swiping inward opens, if not the normal pie. */
+    fun swipeIsQuickSlider(): Boolean = swipeRef().let { it.kind == ActionKind.ACTION && it.id in ActionIds.QUICK_SLIDER_IDS }
+
+    fun swipeRef(): ActionRef = swipeAction.takeIf { !it.isNone } ?: swipeRing.takeIf { it.isNotBlank() }?.let { ActionRef.ring(it) } ?: ActionRef.None
+
     /** Whether this handle should be on screen right now: on the right screen and in the right app. */
     fun visibleInApp(pkg: String?): Boolean = onlyApps.isEmpty() || (pkg != null && pkg in onlyApps)
 
@@ -132,4 +141,26 @@ object HandleIds {
     const val RIGHT = "h_right"
     const val LEFT = "h_left"
     const val MAX_HANDLES = 8
+}
+
+/** The bar a slider-only handle shows: its own length, thickness, color and place instead of the pie's. */
+@Serializable
+data class QuickSliderLook(
+    val custom: Boolean = false,
+    val style: SliderStyle = SliderStyle.VERTICAL,
+    /** Length of the bar, percent of the normal length (20-400). */
+    val lengthPercent: Int = 100,
+    val thicknessPercent: Int = 100,
+    /** ARGB of the filled part; 0 follows the theme. */
+    val color: Long = 0,
+    /** With two bars, which one is first (top); with one bar, whether it sits at the top or bottom. */
+    val atTop: Boolean = true,
+    /** Distance from the screen edge in dp; -1 is automatic. */
+    val edgeGapDp: Int = -1,
+) {
+    fun sanitized() = copy(
+        lengthPercent = lengthPercent.coerceIn(20, 400),
+        thicknessPercent = thicknessPercent.coerceIn(20, 300),
+        edgeGapDp = edgeGapDp.coerceIn(-1, 400),
+    )
 }

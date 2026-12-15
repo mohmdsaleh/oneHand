@@ -207,7 +207,7 @@ fun PanelRoot(
 
             is PanelContent.SubRing -> SubRingPanel(content, onClose, onRun)
             is PanelContent.Grid -> GridRingPanel(content, controls, onClose, onRun)
-            is PanelContent.RingList -> RingListPanel(content, onClose, onRun)
+            is PanelContent.RingList -> RingListPanel(content, onClose, onRun, onCloseApp)
             is PanelContent.OcrSelect -> OcrSelectPanel(content.shot, onOcrPick, onClose)
             PanelContent.AppDrawer -> PanelCard(wide = true) { AppDrawerPanel(apps) { onRun(it); onClose() } }
         }
@@ -688,13 +688,16 @@ object RecentsBridge {
 
 /** A ring as a list of rows by the screen edge, level with where it was opened; scrolls when there are many. */
 @Composable
-private fun RingListPanel(content: PanelContent.RingList, onClose: () -> Unit, onRun: (ActionRef) -> Unit) {
+private fun RingListPanel(content: PanelContent.RingList, onClose: () -> Unit, onRun: (ActionRef) -> Unit, onCloseApp: suspend (String) -> Boolean) {
     val c = MaterialTheme.colorScheme
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var closed by remember(content) { mutableStateOf(setOf<Int>()) }
     val look by RecentsBridge.prefs.collectAsState()
     // Recent apps follow their own look settings; other rings use a plain default.
     val p = if (content.recents) look else com.appname.onehand.core.model.RecentsPrefs()
     val shape = RoundedCornerShape((p.cornerDp + 6).dp)
     val iconsOnly = content.recents && p.shape == com.appname.onehand.core.model.RecentsShape.ICONS
+    val pills = content.recents && p.shape == com.appname.onehand.core.model.RecentsShape.PILLS
     val place = if (content.anchorY < 0f) Modifier else Modifier.layout { measurable, constraints ->
         val pl = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
         val x = if (content.side == Edge.RIGHT) constraints.maxWidth - pl.width else 0
@@ -706,16 +709,38 @@ private fun RingListPanel(content: PanelContent.RingList, onClose: () -> Unit, o
             .padding(12.dp)
             .then(if (iconsOnly) Modifier.width((p.iconDp + 20).dp) else Modifier.width(p.widthDp.dp))
             .heightIn(max = 520.dp)
-            .clip(shape)
-            .background(c.surfaceContainerHigh.copy(alpha = p.opacity / 100f))
-            .border(1.dp, c.outlineVariant.copy(alpha = 0.6f), shape)
+            .then(if (pills) Modifier else Modifier.clip(shape).background(c.surfaceContainerHigh.copy(alpha = p.opacity / 100f)).border(1.dp, c.outlineVariant.copy(alpha = 0.6f), shape))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
             .verticalScroll(rememberScrollState())
-            .padding(8.dp),
+            .padding(if (pills) 0.dp else 8.dp),
         verticalArrangement = Arrangement.spacedBy(p.gapDp.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         content.ui.forEachIndexed { i, item ->
+            if (i in closed) return@forEachIndexed
+            if (pills) {
+                // The look of the list that opens from the pie: a rounded pill per app with a round close button.
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = p.rowDp.dp).clip(CircleShape)
+                        .background(c.surfaceContainerHighest.copy(alpha = p.opacity / 100f))
+                        .clickable { content.refs.getOrNull(i)?.let(onRun); onClose() }
+                        .padding(start = 10.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    GridIcon(item, p.iconDp, 35)
+                    Text(item.label, fontSize = p.textSp.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    if (p.closeButton) {
+                        val pkg = content.refs.getOrNull(i)?.id
+                        Box(
+                            Modifier.size((p.iconDp * 0.85f).dp).clip(CircleShape).background(c.onSurface.copy(alpha = 0.12f))
+                                .clickable { if (pkg != null) scope.launch { if (onCloseApp(pkg)) closed = closed + i } },
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(Icons.Rounded.Close, null, Modifier.size((p.iconDp * 0.5f).dp)) }
+                    }
+                }
+                return@forEachIndexed
+            }
             Row(
                 Modifier.fillMaxWidth().heightIn(min = p.rowDp.dp).clip(RoundedCornerShape(p.cornerDp.dp))
                     .clickable { content.refs.getOrNull(i)?.let(onRun); onClose() }

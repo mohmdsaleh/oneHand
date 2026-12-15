@@ -275,4 +275,12 @@
     <string name="a_gw_wifi">حالة الواي فاي (شبكة)</string>
     <string name="a_gw_bluetooth">حالة البلوتوث (شبكة)</string>
     <string name="a_gw_timer">مؤقّت (شبكة)</string>
+    <string name="a_q_volume">شريط الصوت فقط (لسحب المقبض)</string>
+    <string name="a_q_brightness">شريط السطوع فقط (لسحب المقبض)</string>
+    <string name="a_q_sliders">شريطا السطوع والصوت (لسحب المقبض)</string>
+    <string name="a_q_sub">اخترها في "السحب يفتح" لمقبض؛ السحب يعرض الشريط وحده</string>
+    <string name="a_q_ring">شريط حجم الرنين فقط (لسحب المقبض)</string>
+    <string name="a_q_call">شريط حجم المكالمة فقط (لسحب المقبض)</string>
+    <string name="a_q_temp">شريط درجة حرارة اللون فقط (لسحب المقبض)</string>
+    <string name="a_q_font">شريط حجم الخط فقط (لسحب المقبض)</string>
 </resources>

@@ -84,6 +84,7 @@ import kotlin.math.roundToInt
 fun HandleScreen(viewModel: SettingsEditorViewModel = hiltViewModel()) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val handle = settings.selectedHandle
+    var pickTemplate by remember { mutableStateOf(false) }
     var pickColor by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val unit = settings.sizeUnit
@@ -101,6 +102,10 @@ fun HandleScreen(viewModel: SettingsEditorViewModel = hiltViewModel()) {
                     onClick = { viewModel.addHandle() },
                     enabled = settings.handles.size < HandleIds.MAX_HANDLES,
                 )
+                OutlinedButton(
+                    onClick = { pickTemplate = true },
+                    enabled = settings.handles.size < HandleIds.MAX_HANDLES,
+                ) { Text(stringResource(R.string.tpl_button)) }
                 OutlinedButton(
                     onClick = { handle?.let { viewModel.addHandle(it.id) } },
                     enabled = handle != null && settings.handles.size < HandleIds.MAX_HANDLES,
@@ -337,23 +342,54 @@ fun HandleScreen(viewModel: SettingsEditorViewModel = hiltViewModel()) {
                 Text(stringResource(R.string.swipe_ring), style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.swipe_ring_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(8.dp))
+                val ref = handle.swipeRef()
+                val resolver = rememberUiDeps().resolver()
+                var pickSwipe by remember { mutableStateOf(false) }
                 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     androidx.compose.material3.FilterChip(
-                        selected = handle.swipeRing.isBlank(),
-                        onClick = { viewModel.editHandle(handle.id) { it.copy(swipeRing = "") } },
+                        selected = ref.isNone,
+                        onClick = { viewModel.editHandle(handle.id) { it.copy(swipeRing = "", swipeAction = ActionRef.None) } },
                         label = { Text(stringResource(R.string.swipe_ring_pie)) },
                     )
                     settings.rings.forEach { r ->
                         androidx.compose.material3.FilterChip(
-                            selected = handle.swipeRing == r.id,
-                            onClick = { viewModel.editHandle(handle.id) { it.copy(swipeRing = r.id) } },
+                            selected = ref.kind == com.appname.onehand.core.model.ActionKind.RING && ref.id == r.id,
+                            onClick = { viewModel.editHandle(handle.id) { it.copy(swipeRing = "", swipeAction = ActionRef.ring(r.id)) } },
                             label = { Text(r.name) },
                         )
                     }
+                    listOf(
+                        com.appname.onehand.core.model.ActionIds.QUICK_VOLUME to R.string.swipe_volume,
+                        com.appname.onehand.core.model.ActionIds.QUICK_BRIGHTNESS to R.string.swipe_brightness,
+                        com.appname.onehand.core.model.ActionIds.QUICK_SLIDERS to R.string.swipe_both_sliders,
+                        com.appname.onehand.core.model.ActionIds.QUICK_RING_VOLUME to R.string.swipe_ring_vol,
+                        com.appname.onehand.core.model.ActionIds.QUICK_CALL_VOLUME to R.string.swipe_call_vol,
+                        com.appname.onehand.core.model.ActionIds.QUICK_COLOR_TEMP to R.string.swipe_temp,
+                        com.appname.onehand.core.model.ActionIds.QUICK_FONT to R.string.swipe_font,
+                    ).forEach { (qid, label) ->
+                        androidx.compose.material3.FilterChip(
+                            selected = ref.kind == com.appname.onehand.core.model.ActionKind.ACTION && ref.id == qid,
+                            onClick = { viewModel.editHandle(handle.id) { it.copy(swipeRing = "", swipeAction = ActionRef.action(qid)) } },
+                            label = { Text(stringResource(label)) },
+                        )
+                    }
+                    androidx.compose.material3.FilterChip(
+                        selected = !ref.isNone && ref.kind != com.appname.onehand.core.model.ActionKind.RING && !handle.swipeIsQuickSlider(),
+                        onClick = { pickSwipe = true },
+                        label = { Text(if (!ref.isNone && ref.kind != com.appname.onehand.core.model.ActionKind.RING && !handle.swipeIsQuickSlider()) resolver.resolve(ref).title else stringResource(R.string.swipe_other)) },
+                    )
                 }
+                if (pickSwipe) ActionPickerSheet(
+                    title = stringResource(R.string.swipe_ring), subtitle = handle.name,
+                    usedKeys = emptySet(), rings = settings.allRings, allowRings = true,
+                    current = ref.takeIf { !it.isNone },
+                    onDismiss = { pickSwipe = false },
+                    onPick = { picked -> viewModel.editHandle(handle.id) { it.copy(swipeRing = "", swipeAction = picked) } },
+                )
             }
         }
+        if (handle.swipeOpens && handle.swipeIsQuickSlider()) item { QuickSliderCard(handle, viewModel) }
         item { SectionHeader(stringResource(R.string.section_visibility)) }
         item { VisibilityCard(handle, viewModel) }
         item { SectionHeader(stringResource(R.string.section_open_lock)) }
@@ -388,6 +424,36 @@ fun HandleScreen(viewModel: SettingsEditorViewModel = hiltViewModel()) {
                 Text(stringResource(R.string.delete_handle, handle.name))
             }
         }
+    }
+
+    if (pickTemplate) {
+        val context = androidx.compose.ui.platform.LocalContext.current
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pickTemplate = false },
+            title = { Text(stringResource(R.string.tpl_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(
+                        Triple(com.appname.onehand.core.model.HandleTemplate.VOLUME, R.string.tpl_volume, R.string.tpl_volume_sub),
+                        Triple(com.appname.onehand.core.model.HandleTemplate.RECENTS, R.string.tpl_recents, R.string.tpl_recents_sub),
+                        Triple(com.appname.onehand.core.model.HandleTemplate.GRID, R.string.tpl_grid, R.string.tpl_grid_sub),
+                        Triple(com.appname.onehand.core.model.HandleTemplate.NESTED, R.string.tpl_nested, R.string.tpl_nested_sub),
+                    ).forEach { (t, title, sub) ->
+                        Column(
+                            Modifier.fillMaxWidth().clickable {
+                                viewModel.addHandleFromTemplate(t, context.getString(title))
+                                pickTemplate = false
+                            }.padding(vertical = 8.dp),
+                        ) {
+                            Text(stringResource(title), style = MaterialTheme.typography.titleSmall)
+                            Text(stringResource(sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { pickTemplate = false }) { Text(stringResource(com.appname.onehand.core.ui.R.string.cancel)) } },
+        )
     }
 
     if (pickColor && handle != null) {
@@ -710,4 +776,56 @@ private fun VisibilityCard(handle: HandleConfig, viewModel: SettingsEditorViewMo
             dismissButton = { TextButton(onClick = { pickApp = false }) { Text(stringResource(R.string.cancel_action)) } },
         )
     }
+}
+
+@Composable
+private fun QuickSliderCard(handle: HandleConfig, viewModel: SettingsEditorViewModel) {
+    val q = handle.quickSlider
+    fun edit(t: (com.appname.onehand.core.model.QuickSliderLook) -> com.appname.onehand.core.model.QuickSliderLook) =
+        viewModel.editHandle(handle.id) { it.copy(quickSlider = t(it.quickSlider).copy(custom = true)) }
+    var pickColor by remember { mutableStateOf(false) }
+    GroupCard(GroupPos.SINGLE) {
+        Text(stringResource(R.string.ql_title), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.ql_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.ql_custom), Modifier.weight(1f))
+            androidx.compose.material3.Switch(checked = q.custom, onCheckedChange = { v -> viewModel.editHandle(handle.id) { it.copy(quickSlider = it.quickSlider.copy(custom = v)) } })
+        }
+        if (q.custom) {
+            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    com.appname.onehand.core.model.SliderStyle.VERTICAL to R.string.ql_vertical,
+                    com.appname.onehand.core.model.SliderStyle.HORIZONTAL to R.string.ql_horizontal,
+                    com.appname.onehand.core.model.SliderStyle.ARC to R.string.ql_arc,
+                ).forEach { (st, label) ->
+                    androidx.compose.material3.FilterChip(selected = q.style == st, onClick = { edit { it.copy(style = st) } }, label = { Text(stringResource(label)) })
+                }
+                androidx.compose.material3.FilterChip(selected = q.atTop, onClick = { edit { it.copy(atTop = true) } }, label = { Text(stringResource(R.string.ql_top)) })
+                androidx.compose.material3.FilterChip(selected = !q.atTop, onClick = { edit { it.copy(atTop = false) } }, label = { Text(stringResource(R.string.ql_bottom)) })
+            }
+            LabeledSlider(
+                stringResource(R.string.ql_length), "${q.lengthPercent}%", q.lengthPercent.toFloat(),
+                { v -> edit { it.copy(lengthPercent = (v / 5f).roundToInt() * 5) } }, 20f..400f,
+            )
+            LabeledSlider(
+                stringResource(R.string.ql_thickness), "${q.thicknessPercent}%", q.thicknessPercent.toFloat(),
+                { v -> edit { it.copy(thicknessPercent = (v / 5f).roundToInt() * 5) } }, 20f..300f,
+            )
+            LabeledSlider(
+                stringResource(R.string.ql_gap), if (q.edgeGapDp < 0) stringResource(R.string.ql_gap_auto) else "${q.edgeGapDp} dp", q.edgeGapDp.toFloat(),
+                { v -> edit { it.copy(edgeGapDp = v.roundToInt()) } }, -1f..200f,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(onClick = { pickColor = true }) { Text(stringResource(R.string.ql_color)) }
+                if (q.color != 0L) androidx.compose.material3.TextButton(onClick = { edit { it.copy(color = 0L) } }) { Text(stringResource(R.string.ql_color_theme)) }
+            }
+        }
+        Text(stringResource(R.string.ql_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    if (pickColor) ColorPickerDialog(
+        initial = if (q.color != 0L) q.color else 0xFFA8D1FF,
+        onDismiss = { pickColor = false },
+        onPick = { argb -> edit { it.copy(color = argb) }; pickColor = false },
+    )
 }
