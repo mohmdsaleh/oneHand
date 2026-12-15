@@ -1,5 +1,7 @@
 package com.appname.onehand.feature.settings
 
+import com.appname.onehand.core.ui.components.LabeledSlider
+import androidx.compose.material3.TextButton
 import android.app.StatusBarManager
 import android.content.ComponentName
 import android.graphics.drawable.Icon
@@ -457,6 +459,34 @@ fun SettingsScreen(
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(stringResource(R.string.ocr_language_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        row { SectionHeader(stringResource(R.string.screens_title)) }
+        row {
+            val st by viewModel.status.collectAsStateWithLifecycle()
+            val keys = (st.displayKeys + settings.screenTweaks.keys).distinct()
+            GroupCard(GroupPos.SINGLE) {
+                ScreensPreview(settings, (st.displayKeys + settings.screenTweaks.keys + settings.screenProfiles.flatMap { it.screens }).distinct())
+                Spacer(Modifier.height(10.dp))
+                ScreenProfilesCard(settings, (st.displayKeys + settings.screenTweaks.keys).distinct()) { f -> viewModel.edit(f) }
+                Spacer(Modifier.height(10.dp))
+                Text(stringResource(R.string.screens_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                keys.forEach { key ->
+                    val t = settings.screenTweaks[key] ?: com.appname.onehand.core.model.ScreenTweaks()
+                    fun set(f: (com.appname.onehand.core.model.ScreenTweaks) -> com.appname.onehand.core.model.ScreenTweaks) =
+                        viewModel.edit { s -> s.copy(screenTweaks = s.screenTweaks + (key to f(s.screenTweaks[key] ?: com.appname.onehand.core.model.ScreenTweaks()))) }
+                    Spacer(Modifier.height(12.dp))
+                    Text(stringResource(R.string.screens_key, key.replace('x', '×')), style = MaterialTheme.typography.titleSmall)
+                    LabeledSlider(stringResource(R.string.screens_pie), "${t.pieSizePercent}%", t.pieSizePercent.toFloat(), { v -> set { it.copy(pieSizePercent = v.toInt()) } }, 40f..200f)
+                    LabeledSlider(stringResource(R.string.screens_list), "${t.listSizePercent}%", t.listSizePercent.toFloat(), { v -> set { it.copy(listSizePercent = v.toInt()) } }, 40f..200f)
+                    LabeledSlider(stringResource(R.string.screens_recents), "${t.recentsSizePercent}%", t.recentsSizePercent.toFloat(), { v -> set { it.copy(recentsSizePercent = v.toInt()) } }, 40f..200f)
+                    LabeledSlider(
+                        stringResource(R.string.screens_recents_count),
+                        if (t.recentsCount == 0) stringResource(R.string.screens_same) else "${t.recentsCount}",
+                        t.recentsCount.toFloat(), { v -> set { it.copy(recentsCount = v.toInt()) } }, 0f..20f,
+                    )
+                    TextButton(onClick = { viewModel.edit { s -> s.copy(screenTweaks = s.screenTweaks - key) } }) { Text(stringResource(R.string.screens_reset)) }
+                }
             }
         }
         row { SectionHeader(stringResource(R.string.section_mouse)) }

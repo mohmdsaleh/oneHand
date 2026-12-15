@@ -93,4 +93,12 @@
     <string name="swipe_ring">Swipe opens</string>
     <string name="swipe_ring_sub">Pick a ring to show as a short list next to your finger, or keep the normal pie. Up to 9 rows; recent apps update on every swipe.</string>
     <string name="swipe_ring_pie">Normal pie</string>
+    <string name="duplicate_mirror">Copy to the other edge</string>
+    <string name="section_visibility">Where it shows</string>
+    <string name="visibility_hint">Limit this handle to certain screens or apps. Handy on a foldable: one handle on the cover screen, more on the inner one.</string>
+    <string name="visibility_screens">Screens</string>
+    <string name="visibility_all">All screens</string>
+    <string name="visibility_apps">Apps</string>
+    <string name="visibility_all_apps">Every app</string>
+    <string name="visibility_add_app">Only in an app…</string>
 </resources>

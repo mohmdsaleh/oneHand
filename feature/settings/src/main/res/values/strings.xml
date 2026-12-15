@@ -424,4 +424,19 @@
     <string name="ocr_arabic">Arabic</string>
     <string name="ocr_english">English</string>
     <string name="ocr_language_sub">Reading one language is faster and more accurate when the text is all in it.</string>
+    <string name="screens_title">Screens</string>
+    <string name="screens_sub">Each screen has its own sizes, so a foldable\'s cover and inner screens can both look right. 100% is the normal size. Lists, recent apps and the pie follow the screen they open on.</string>
+    <string name="screens_key">Screen %1$s</string>
+    <string name="screens_pie">Pie size</string>
+    <string name="screens_list">List size</string>
+    <string name="screens_recents">Recent apps size</string>
+    <string name="screens_recents_count">Recent apps shown</string>
+    <string name="screens_same">Same as everywhere</string>
+    <string name="screens_reset">Reset this screen</string>
+    <string name="sprofiles_sub">Named setups, e.g. "Outer", "Inner" or "DeX": tie each to its screens and pick which handles show there and the sizes. Where a setup applies it replaces the per-screen sizes below.</string>
+    <string name="sprofile_name">Name</string>
+    <string name="sprofile_screens">Screens</string>
+    <string name="sprofile_handles">Handles shown</string>
+    <string name="sprofile_add">Add a setup</string>
+    <string name="sprofile_delete">Delete this setup</string>
 </resources>

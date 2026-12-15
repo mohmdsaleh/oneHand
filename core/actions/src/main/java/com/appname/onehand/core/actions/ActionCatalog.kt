@@ -194,6 +194,14 @@ object ActionCatalog {
         },
         CustomAction(ActionIds.GRID_SPACE, R.string.a_grid_space, R.string.a_grid_space_sub, D, Icons.Rounded.CropFree) { _ -> true },
         CustomAction(ActionIds.GRID_DIVIDER, R.string.a_grid_divider, R.string.a_grid_divider_sub, D, Icons.Rounded.HorizontalRule) { _ -> true },
+        CustomAction(ActionIds.GRID_W_BRIGHTNESS, R.string.a_gw_brightness, R.string.a_gw_sub, D, Icons.Rounded.CropFree) { _ -> true },
+        CustomAction(ActionIds.GRID_W_VOLUME, R.string.a_gw_volume, R.string.a_gw_sub, D, Icons.Rounded.CropFree) { _ -> true },
+        CustomAction(ActionIds.GRID_W_CLOCK, R.string.a_gw_clock, R.string.a_gw_sub, D, Icons.Rounded.CropFree) { _ -> true },
+        CustomAction(ActionIds.GRID_W_BATTERY, R.string.a_gw_battery, R.string.a_gw_sub, D, Icons.Rounded.CropFree) { _ -> true },
+        CustomAction(ActionIds.GRID_W_MEDIA, R.string.a_gw_media, R.string.a_gw_sub, D, Icons.Rounded.CropFree) { _ -> true },
+        CustomAction(ActionIds.GRID_W_WIFI, R.string.a_gw_wifi, R.string.a_gw_sub, D, Icons.Rounded.CropFree) { _ -> true },
+        CustomAction(ActionIds.GRID_W_BLUETOOTH, R.string.a_gw_bluetooth, R.string.a_gw_sub, D, Icons.Rounded.CropFree) { _ -> true },
+        CustomAction(ActionIds.GRID_W_TIMER, R.string.a_gw_timer, R.string.a_gw_sub, D, Icons.Rounded.CropFree) { _ -> true },
         CustomAction(ActionIds.OCR_SCREEN, R.string.a_ocr, R.string.a_ocr_sub, D, Icons.Rounded.DocumentScanner, listOf(Requirement.ACCESSIBILITY)) { ctx ->
             ctx.requireHost()?.startOcr()?.let { true } ?: false
         },

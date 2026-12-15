@@ -427,4 +427,19 @@
     <string name="ocr_arabic">عربي</string>
     <string name="ocr_english">إنجليزي</string>
     <string name="ocr_language_sub">قراءة لغة واحدة أسرع وأدقّ عندما يكون النص كله بها.</string>
+    <string name="screens_title">الشاشات</string>
+    <string name="screens_sub">لكل شاشة مقاساتها، فتبدو الشاشة الخارجية والداخلية للهاتف القابل للطي جيدتين معًا. 100% هو الحجم العادي. القوائم والتطبيقات الأخيرة والدائرة تتبع الشاشة التي تُفتح عليها.</string>
+    <string name="screens_key">الشاشة %1$s</string>
+    <string name="screens_pie">حجم الدائرة</string>
+    <string name="screens_list">حجم القائمة</string>
+    <string name="screens_recents">حجم التطبيقات الأخيرة</string>
+    <string name="screens_recents_count">عدد التطبيقات الأخيرة</string>
+    <string name="screens_same">مثل الباقي</string>
+    <string name="screens_reset">إعادة هذه الشاشة</string>
+    <string name="sprofiles_sub">إعدادات بالاسم مثل "خارجي" و"داخلي" و"DeX": اربط كلًّا بشاشاته واختر المقابض التي تظهر فيها والأحجام. حيث ينطبق إعداد تحلّ إعداداته محل أحجام الشاشة أدناه.</string>
+    <string name="sprofile_name">الاسم</string>
+    <string name="sprofile_screens">الشاشات</string>
+    <string name="sprofile_handles">المقابض الظاهرة</string>
+    <string name="sprofile_add">إضافة إعداد</string>
+    <string name="sprofile_delete">حذف هذا الإعداد</string>
 </resources>

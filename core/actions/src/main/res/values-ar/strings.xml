@@ -266,4 +266,13 @@
     <string name="a_grid_space_sub">تترك خانة واحدة فارغة في الشبكة</string>
     <string name="a_grid_divider">خط فاصل (شبكة)</string>
     <string name="a_grid_divider_sub">تبدأ صفًا جديدًا بخط عبر الشبكة</string>
+    <string name="a_gw_brightness">شريط السطوع (شبكة)</string>
+    <string name="a_gw_volume">شريط الصوت (شبكة)</string>
+    <string name="a_gw_clock">الساعة (شبكة)</string>
+    <string name="a_gw_battery">البطارية (شبكة)</string>
+    <string name="a_gw_sub">عنصر حيّ للشبكة؛ يأخذ صفًا كاملًا</string>
+    <string name="a_gw_media">قيد التشغيل (شبكة)</string>
+    <string name="a_gw_wifi">حالة الواي فاي (شبكة)</string>
+    <string name="a_gw_bluetooth">حالة البلوتوث (شبكة)</string>
+    <string name="a_gw_timer">مؤقّت (شبكة)</string>
 </resources>

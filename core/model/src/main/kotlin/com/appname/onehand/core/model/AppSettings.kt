@@ -169,6 +169,13 @@ data class AppSettings(
     /** Language(s) the screen-text reader looks for. */
     val ocrLanguage: OcrLanguage = OcrLanguage.BOTH,
 
+    /** Recent apps: how many, and how the list looks. */
+    val recents: RecentsPrefs = RecentsPrefs(),
+    /** Size adjustments per screen, by [DisplayKey]: the inner and outer screen of a foldable can differ. */
+    val screenTweaks: Map<String, ScreenTweaks> = emptyMap(),
+    /** Named setups tied to screens; where one applies it decides which handles show and the sizes. */
+    val screenProfiles: List<ScreenProfile> = emptyList(),
+
     val snippetsEnabled: Boolean = true,
     val snippets: List<Snippet> = emptyList(),
 
@@ -247,6 +254,19 @@ data class AppSettings(
         ringButtons = emptyList(), outerRingEnabled = false, slidersEnabled = false,
         topSlider = SliderTarget.NONE, bottomSlider = SliderTarget.NONE, pieTheme = PieThemeId.LIST,
     )
+
+    /** The setup that applies to screen [key], if one was tied to it. */
+    fun profileFor(key: String): ScreenProfile? = screenProfiles.firstOrNull { key in it.screens }
+
+    /** Handles that belong on screen [key]: its setup's handles, or those not limited to other screens. */
+    fun handlesFor(key: String): List<HandleConfig> {
+        val p = profileFor(key)
+        return if (p != null) handles.filter { it.enabled && it.id in p.handleIds }
+        else handles.filter { it.enabled && (it.onlyScreens.isEmpty() || key in it.onlyScreens) }
+    }
+
+    /** Size adjustments for screen [key]: from its setup, or the plain per-screen ones. */
+    fun tweaksFor(key: String): ScreenTweaks? = profileFor(key)?.tweaks ?: screenTweaks[key]
 
     fun viewFor(id: String?, pkg: String?): AppSettings {
         val base = view(id)
@@ -333,6 +353,9 @@ data class AppSettings(
             darkToMinutes = darkToMinutes.coerceIn(0, 1439),
             soundVolume = soundVolume.coerceIn(0, 100),
             handleOpacity = handleOpacity.coerceIn(0, 100),
+            screenProfiles = screenProfiles.take(8).map { it.copy(name = it.name.take(30), screens = it.screens.take(8), tweaks = it.tweaks.sanitized()) },
+            recents = recents.sanitized(),
+            screenTweaks = screenTweaks.entries.take(12).associate { it.key.take(20) to it.value.sanitized() },
             mouseSpeedPercent = mouseSpeedPercent.coerceIn(20, 500),
             mouseScrollPercent = mouseScrollPercent.coerceIn(20, 500),
             mousePadWidthDp = mousePadWidthDp.coerceIn(120, 2000),

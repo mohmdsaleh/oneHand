@@ -82,6 +82,10 @@ data class HandleConfig(
     val openLockMs: Int = 0,
     /** Off: swiping inward from this handle opens nothing; only its tap, double tap and hold gestures work. */
     val swipeOpens: Boolean = true,
+    /** Screens ([DisplayKey]) this handle shows on; empty means all of them. */
+    val onlyScreens: List<String> = emptyList(),
+    /** Apps this handle shows in; empty means every app. */
+    val onlyApps: List<String> = emptyList(),
     /** A ring to show as a short list by the finger when swiping inward, instead of the pie. Empty: the normal pie. */
     val swipeRing: String = "",
     /** With [swipeOpens] off: a swipe from this handle is left to the phone (back gesture and so on). */
@@ -91,6 +95,12 @@ data class HandleConfig(
     /** Position and size for particular display resolutions ([DisplayKey]); the plain fields apply to the rest. */
     val layouts: Map<String, HandleLayout> = emptyMap(),
 ) {
+    /** Whether this handle should be on screen right now: on the right screen and in the right app. */
+    fun visibleInApp(pkg: String?): Boolean = onlyApps.isEmpty() || (pkg != null && pkg in onlyApps)
+
+    fun visibleOn(screenKey: String, pkg: String?): Boolean =
+        (onlyScreens.isEmpty() || screenKey in onlyScreens) && (onlyApps.isEmpty() || (pkg != null && pkg in onlyApps))
+
     fun layoutFor(displayKey: String): HandleLayout =
         layouts[displayKey] ?: HandleLayout(positionPercent, lengthDp, thicknessDp)
 

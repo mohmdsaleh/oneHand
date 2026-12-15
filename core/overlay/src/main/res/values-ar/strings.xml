@@ -156,4 +156,15 @@
     <string name="ocr_lang_both">كلاهما</string>
     <string name="ocr_lang_ar">عربي</string>
     <string name="ocr_lang_en">إنجليزي</string>
+    <string name="grid_w_brightness">السطوع</string>
+    <string name="grid_w_volume">الصوت</string>
+    <string name="grid_w_battery">البطارية</string>
+    <string name="grid_w_media">قيد التشغيل</string>
+    <string name="grid_w_nothing_playing">لا شيء يعمل</string>
+    <string name="grid_w_wifi">الواي فاي</string>
+    <string name="grid_w_bluetooth">البلوتوث</string>
+    <string name="grid_w_on">يعمل</string>
+    <string name="grid_w_off">متوقف</string>
+    <string name="grid_w_unknown">—</string>
+    <string name="grid_w_timer">مؤقّت (دقيقة)</string>
 </resources>

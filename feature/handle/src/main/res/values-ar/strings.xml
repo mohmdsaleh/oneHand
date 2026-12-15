@@ -94,4 +94,12 @@
     <string name="swipe_ring">السحب يفتح</string>
     <string name="swipe_ring_sub">اختر حلقة لتظهر كقائمة قصيرة بجانب إصبعك، أو أبقِ الدائرة العادية. حتى 9 صفوف، والتطبيقات الأخيرة تتحدّث في كل سحبة.</string>
     <string name="swipe_ring_pie">الدائرة العادية</string>
+    <string name="duplicate_mirror">نسخ إلى الحافة الأخرى</string>
+    <string name="section_visibility">أين يظهر</string>
+    <string name="visibility_hint">اقصر هذا المقبض على شاشات أو تطبيقات معيّنة. مفيد في الفولد: مقبض واحد على الشاشة الخارجية وأكثر على الداخلية.</string>
+    <string name="visibility_screens">الشاشات</string>
+    <string name="visibility_all">كل الشاشات</string>
+    <string name="visibility_apps">التطبيقات</string>
+    <string name="visibility_all_apps">كل التطبيقات</string>
+    <string name="visibility_add_app">في تطبيق فقط…</string>
 </resources>

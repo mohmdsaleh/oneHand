@@ -36,6 +36,15 @@ object ActionIds {
     /** Grid layout helpers: an empty cell and a full-width line. They do nothing when tapped. */
     const val GRID_SPACE = "grid_space"
     const val GRID_DIVIDER = "grid_divider"
+    /** Live widgets that sit in a grid: they take a whole row. */
+    const val GRID_W_BRIGHTNESS = "grid_w_brightness"
+    const val GRID_W_VOLUME = "grid_w_volume"
+    const val GRID_W_CLOCK = "grid_w_clock"
+    const val GRID_W_BATTERY = "grid_w_battery"
+    const val GRID_W_MEDIA = "grid_w_media"
+    const val GRID_W_WIFI = "grid_w_wifi"
+    const val GRID_W_BLUETOOTH = "grid_w_bluetooth"
+    const val GRID_W_TIMER = "grid_w_timer"
     const val OCR_SCREEN = "ocr_screen"
     const val FLASHLIGHT = "flashlight"
     const val AUTO_ROTATE = "auto_rotate"

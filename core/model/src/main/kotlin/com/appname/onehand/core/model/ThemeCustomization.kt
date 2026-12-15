@@ -79,6 +79,12 @@ data class ThemeCustomization(
     /** Size of text used as a button's icon, 100 = automatic. The text is fitted to the button either way. */
     val textScalePercent: Int = 100,
 ) {
+    /** The list theme's sizes multiplied by [pct] percent. */
+    fun scaledBy(pct: Int): ThemeCustomization {
+        if (pct == 100) return this
+        return mapSizes { kotlin.math.max(0, (it * pct / 100f).toInt()) }.copy(listTextSp = kotlin.math.max(8, (listTextSp * pct / 100f).toInt()))
+    }
+
     /** Applies [f] to every field that is a length, which follow the size unit. */
     fun mapSizes(f: (Int) -> Int): ThemeCustomization = copy(
         cornerDp = f(cornerDp), gapDp = f(gapDp), iconSizeDp = f(iconSizeDp),

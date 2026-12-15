@@ -261,4 +261,13 @@
     <string name="a_grid_space_sub">Leaves one cell of a grid empty</string>
     <string name="a_grid_divider">Divider line (grid)</string>
     <string name="a_grid_divider_sub">Starts a new row with a line across a grid</string>
+    <string name="a_gw_brightness">Brightness bar (grid)</string>
+    <string name="a_gw_volume">Volume bar (grid)</string>
+    <string name="a_gw_clock">Clock (grid)</string>
+    <string name="a_gw_battery">Battery (grid)</string>
+    <string name="a_gw_sub">A live widget for a grid; it takes a whole row</string>
+    <string name="a_gw_media">Now playing (grid)</string>
+    <string name="a_gw_wifi">Wi-Fi status (grid)</string>
+    <string name="a_gw_bluetooth">Bluetooth status (grid)</string>
+    <string name="a_gw_timer">Timer (grid)</string>
 </resources>

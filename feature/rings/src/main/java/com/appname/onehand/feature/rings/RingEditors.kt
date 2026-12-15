@@ -1,5 +1,6 @@
 package com.appname.onehand.feature.rings
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Circle
 import androidx.compose.material.icons.rounded.Palette
@@ -92,6 +94,7 @@ fun RingEditorScreen(ringId: String, onBack: () -> Unit, viewModel: SettingsEdit
                     icon = Icons.Rounded.History,
                 )
             }
+            item { RecentsLookCard(settings, viewModel) }
         }
         return
     }
@@ -101,7 +104,25 @@ fun RingEditorScreen(ringId: String, onBack: () -> Unit, viewModel: SettingsEdit
         subtitle = stringResource(R.string.ring_editor_subtitle),
         settings = settings,
         refs = ring.items,
-        max = AppSettings.MAX_SLICES,
+        max = if (ring.look == com.appname.onehand.core.model.RingLook.PIE) AppSettings.MAX_SLICES else 36,
+        allowSpan = ring.look == com.appname.onehand.core.model.RingLook.GRID,
+        folders = if (ring.look == com.appname.onehand.core.model.RingLook.GRID) {
+            ring.items.filter { it.kind == com.appname.onehand.core.model.ActionKind.RING }
+                .mapNotNull { settings.rings.firstOrNull { r -> r.id == it.id } }
+                .filter { it.look == com.appname.onehand.core.model.RingLook.GRID && it.source == RingSource.ITEMS }
+        } else emptyList(),
+        onMove = { index, folderId ->
+            viewModel.edit { s ->
+                val moved = ring.items.getOrNull(index)
+                if (moved == null) s else s.copy(rings = s.rings.map {
+                    when (it.id) {
+                        ringId -> it.copy(items = it.items.filterIndexed { i, _ -> i != index })
+                        folderId -> it.copy(items = it.items + moved.copy(fx = -1f, fy = -1f))
+                        else -> it
+                    }
+                })
+            }
+        },
         onBack = onBack,
         onChange = { list ->
             viewModel.edit { s -> s.copy(rings = s.rings.map { if (it.id == ringId) it.copy(items = list) else it }) }
@@ -122,6 +143,7 @@ fun RingEditorScreen(ringId: String, onBack: () -> Unit, viewModel: SettingsEdit
                 shape = RoundedCornerShape(18.dp),
                 modifier = Modifier.fillMaxWidth(),
             )
+            RingPathCard(settings, ringId)
             Text(stringResource(R.string.ring_look_title), style = androidx.compose.material3.MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
             androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 6.dp)) {
                 listOf(com.appname.onehand.core.model.RingLook.PIE to R.string.ring_style_pie, com.appname.onehand.core.model.RingLook.GRID to R.string.ring_style_grid, com.appname.onehand.core.model.RingLook.LIST to R.string.ring_style_list).forEach { (st, label) ->
@@ -134,7 +156,24 @@ fun RingEditorScreen(ringId: String, onBack: () -> Unit, viewModel: SettingsEdit
             }
             if (ring.look == com.appname.onehand.core.model.RingLook.GRID) {
                 Text(stringResource(R.string.ring_preview_title), style = androidx.compose.material3.MaterialTheme.typography.labelLarge)
-                GridPreview(ring, settings.rings)
+                if (ring.gridFree) FreeGridEditor(ring, settings.rings, onSnap = { g -> viewModel.edit { s -> s.copy(rings = s.rings.map { if (it.id == ringId) it.copy(gridSnapDp = g) else it }) } }) { list ->
+                    viewModel.edit { s -> s.copy(rings = s.rings.map { if (it.id == ringId) it.copy(items = list) else it }) }
+                } else GridPreview(ring, settings.rings)
+                SwitchRow(
+                    title = stringResource(R.string.ring_free_layout), subtitle = stringResource(R.string.ring_free_layout_sub),
+                    checked = ring.gridFree,
+                    onCheckedChange = { v -> viewModel.edit { s -> s.copy(rings = s.rings.map { if (it.id == ringId) it.copy(gridFree = v) else it }) } },
+                )
+                TextButton(onClick = {
+                    val id = "ring_" + java.util.UUID.randomUUID().toString().take(8)
+                    viewModel.edit { s ->
+                        val name = "Folder ${s.rings.size + 1}"
+                        s.copy(rings = s.rings.map {
+                            if (it.id == ringId) it.copy(items = it.items + ActionRef.ring(id, name).withIcon(null, "\uD83D\uDCC1")) else it
+                        } + com.appname.onehand.core.model.RingConfig(id, name, emptyList(), look = com.appname.onehand.core.model.RingLook.GRID))
+                    }
+                }) { Icon(Icons.Rounded.Folder, null); Text(stringResource(R.string.new_folder), modifier = Modifier.padding(start = 6.dp)) }
+                if (ring.gridFree) GridSlider(stringResource(R.string.ring_free_height), ring.gridFreeHeightDp, 160..560, " dp") { v -> viewModel.edit { s -> s.copy(rings = s.rings.map { if (it.id == ringId) it.copy(gridFreeHeightDp = v) else it }) } }
                 Text(stringResource(R.string.ring_grid_hint), style = androidx.compose.material3.MaterialTheme.typography.bodySmall, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant)
                 androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.ring_grid_columns))
@@ -212,6 +251,9 @@ private fun ActionListEditor(
     target: EditTarget?,
     onTarget: (EditTarget?) -> Unit,
     excludeRingId: String? = null,
+    allowSpan: Boolean = false,
+    folders: List<com.appname.onehand.core.model.RingConfig> = emptyList(),
+    onMove: (Int, String) -> Unit = { _, _ -> },
     preview: (@Composable () -> Unit)? = null,
     header: (@Composable () -> Unit)? = null,
     footer: (@Composable () -> Unit)? = null,
@@ -221,6 +263,7 @@ private fun ActionListEditor(
     val keyed = refs.mapIndexed { i, r -> Keyed(i * 31 + r.key.hashCode(), r) }
     var iconIndex by remember { mutableStateOf<Int?>(null) }
     var colorIndex by remember { mutableStateOf<Int?>(null) }
+    var moveIndex by remember { mutableStateOf<Int?>(null) }
 
     ScreenList {
         item { ScreenHeader(title, subtitle, onBack) }
@@ -248,6 +291,15 @@ private fun ActionListEditor(
                             IconButton(onClick = { iconIndex = index }) {
                                 Icon(Icons.Rounded.Palette, stringResource(R.string.change_icon))
                             }
+                            if (allowSpan && !com.appname.onehand.core.model.GridLayout.isFullRow(entry.ref)) {
+                                androidx.compose.material3.TextButton(onClick = {
+                                    val next = if (entry.ref.span >= 3) 1 else entry.ref.span + 1
+                                    onChange(refs.mapIndexed { i, r -> if (i == index) r.withSpan(next) else r })
+                                }) { Text("×${entry.ref.span}") }
+                            }
+                            if (folders.isNotEmpty() && entry.ref.kind != com.appname.onehand.core.model.ActionKind.RING && !com.appname.onehand.core.model.GridLayout.isFullRow(entry.ref)) {
+                                IconButton(onClick = { moveIndex = index }) { Icon(Icons.Rounded.Folder, stringResource(R.string.move_to_folder)) }
+                            }
                             IconButton(onClick = { colorIndex = index }) {
                                 Icon(
                                     Icons.Rounded.Circle, stringResource(R.string.change_color),
@@ -274,6 +326,25 @@ private fun ActionListEditor(
             }
         }
         if (footer != null) item { Spacer(Modifier.height(16.dp)); footer() }
+    }
+
+    moveIndex?.let { idx ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { moveIndex = null },
+            title = { Text(stringResource(R.string.move_to_folder)) },
+            text = {
+                androidx.compose.foundation.layout.Column {
+                    folders.forEach { f ->
+                        Text(
+                            f.name, Modifier.fillMaxWidth().clickable { moveIndex = null; onMove(idx, f.id) }.padding(vertical = 12.dp),
+                            style = androidx.compose.material3.MaterialTheme.typography.bodyLarge,
+                        )
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { moveIndex = null }) { Text(stringResource(com.appname.onehand.core.ui.R.string.cancel)) } },
+        )
     }
 
     colorIndex?.let { idx ->
@@ -328,5 +399,78 @@ private fun GridSlider(title: String, value: Int, range: IntRange, unit: String,
             value = value.toFloat(), onValueChange = { onChange(it.toInt().coerceIn(range.first, range.last)) },
             valueRange = range.first.toFloat()..range.last.toFloat(),
         )
+    }
+}
+
+/** How many recent apps show, where the list opens and how it looks. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun RecentsLookCard(settings: AppSettings, viewModel: SettingsEditorViewModel) {
+    val r = settings.recents
+    fun set(t: (com.appname.onehand.core.model.RecentsPrefs) -> com.appname.onehand.core.model.RecentsPrefs) = viewModel.edit { s -> s.copy(recents = t(s.recents)) }
+    androidx.compose.foundation.layout.Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
+        GridSlider(stringResource(R.string.recents_count), r.count, 1..20, "") { v -> set { it.copy(count = v) } }
+        Text(stringResource(R.string.recents_opens), style = androidx.compose.material3.MaterialTheme.typography.labelLarge)
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
+            androidx.compose.material3.FilterChip(selected = !r.beside, onClick = { set { it.copy(beside = false) } }, label = { Text(stringResource(R.string.recents_panel)) })
+            androidx.compose.material3.FilterChip(selected = r.beside, onClick = { set { it.copy(beside = true) } }, label = { Text(stringResource(R.string.recents_beside)) })
+        }
+        Text(stringResource(R.string.recents_opens_sub), style = androidx.compose.material3.MaterialTheme.typography.bodySmall, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.recents_shape), style = androidx.compose.material3.MaterialTheme.typography.labelLarge)
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
+            androidx.compose.material3.FilterChip(selected = r.shape == com.appname.onehand.core.model.RecentsShape.ROWS, onClick = { set { it.copy(shape = com.appname.onehand.core.model.RecentsShape.ROWS) } }, label = { Text(stringResource(R.string.recents_rows)) })
+            androidx.compose.material3.FilterChip(selected = r.shape == com.appname.onehand.core.model.RecentsShape.ICONS, onClick = { set { it.copy(shape = com.appname.onehand.core.model.RecentsShape.ICONS) } }, label = { Text(stringResource(R.string.recents_icons)) })
+        }
+        GridSlider(stringResource(R.string.recents_row_height), r.rowDp, 28..120, " dp") { v -> set { it.copy(rowDp = v) } }
+        GridSlider(stringResource(R.string.recents_gap), r.gapDp, 0..40, " dp") { v -> set { it.copy(gapDp = v) } }
+        GridSlider(stringResource(R.string.recents_icon), r.iconDp, 16..96, " dp") { v -> set { it.copy(iconDp = v) } }
+        GridSlider(stringResource(R.string.recents_text), r.textSp, 9..28, " sp") { v -> set { it.copy(textSp = v) } }
+        GridSlider(stringResource(R.string.recents_width), r.widthDp, 120..600, " dp") { v -> set { it.copy(widthDp = v) } }
+        GridSlider(stringResource(R.string.recents_corner), r.cornerDp, 0..60, " dp") { v -> set { it.copy(cornerDp = v) } }
+        GridSlider(stringResource(R.string.recents_opacity), r.opacity, 30..100, "%") { v -> set { it.copy(opacity = v) } }
+        SwitchRow(
+            title = stringResource(R.string.recents_close_button), subtitle = null,
+            checked = r.closeButton, onCheckedChange = { v -> set { it.copy(closeButton = v) } },
+        )
+        Text(stringResource(R.string.recents_per_screen), style = androidx.compose.material3.MaterialTheme.typography.bodySmall, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** The whole path from the pie: which slices open this ring, and which rings it opens in turn, each with its look. */
+@Composable
+private fun RingPathCard(settings: AppSettings, ringId: String) {
+    val kindRing = com.appname.onehand.core.model.ActionKind.RING
+    fun lookName(r: com.appname.onehand.core.model.RingConfig): Int = when {
+        r.source == RingSource.RECENT_APPS -> R.string.ring_path_recent
+        r.look == com.appname.onehand.core.model.RingLook.GRID -> R.string.ring_style_grid
+        r.look == com.appname.onehand.core.model.RingLook.LIST -> R.string.ring_style_list
+        else -> R.string.ring_style_pie
+    }
+    val lines = remember(settings.rings, settings.slices, ringId) {
+        val out = mutableListOf<Pair<Int, com.appname.onehand.core.model.RingConfig>>()
+        val seen = mutableSetOf<String>()
+        fun walk(id: String, depth: Int) {
+            val r = settings.ring(id) ?: return
+            if (!seen.add(id) || depth > 3) return
+            out.add(depth to r)
+            r.items.filter { it.kind == kindRing }.forEach { walk(it.id, depth + 1) }
+        }
+        walk(ringId, 0)
+        out
+    }
+    val owners = settings.slices.filter { it.tap.kind == kindRing && it.tap.id == ringId }.size
+    androidx.compose.foundation.layout.Column(Modifier.padding(vertical = 4.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp)) {
+        Text(stringResource(R.string.ring_path_title), style = androidx.compose.material3.MaterialTheme.typography.titleSmall)
+        Text(
+            stringResource(R.string.ring_path_from, owners),
+            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        lines.forEach { (depth, r) ->
+            Text(
+                "${"    ".repeat(depth)}${if (depth == 0) "●" else "↳"} ${r.name} · " + stringResource(lookName(r)),
+                style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+            )
+        }
     }
 }

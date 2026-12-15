@@ -61,7 +61,14 @@ data class ActionRef(
     val iconText: String? = null,
     /** Own color of the button, ARGB; 0 means the theme color (or the automatic one). */
     val color: Long = 0L,
+    /** Grid rings: how many columns this item is wide (1 to 4). */
+    val span: Int = 1,
+    /** Free grids: position of the item as a fraction (0..1) of the free room; -1 means placed automatically. */
+    val fx: Float = -1f,
+    val fy: Float = -1f,
 ) {
+    fun withPos(x: Float, y: Float) = copy(fx = x.coerceIn(0f, 1f), fy = y.coerceIn(0f, 1f))
+    fun withSpan(span: Int) = copy(span = span.coerceIn(1, 4))
     fun withColor(color: Long) = copy(color = color)
     fun withIcon(icon: String?, text: String?) = copy(icon = icon, iconText = text?.takeIf { it.isNotBlank() })
     val hasCustomIcon: Boolean get() = !icon.isNullOrBlank() || !iconText.isNullOrBlank()
@@ -187,6 +194,11 @@ data class RingConfig(
     val gridRoundness: Int = 35,
     /** Where the grid card appears: next to the pie that opened it, or at a fixed place. */
     val gridPlace: GridPlace = GridPlace.AT_RING,
+    /** Free layout: items sit where you put them, at any size, on a canvas of [gridFreeHeightDp]. */
+    val gridFree: Boolean = false,
+    val gridFreeHeightDp: Int = 320,
+    /** Free layout: items snap to a grid of this many dp (0 = off); they also line up with each other's edges. */
+    val gridSnapDp: Int = 0,
 ) {
     /** True when hovering its slice or button fans the items out around the pie. */
     val fans: Boolean get() = extend && look == RingLook.PIE

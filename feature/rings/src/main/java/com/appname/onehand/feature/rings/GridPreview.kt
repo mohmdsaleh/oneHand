@@ -39,22 +39,7 @@ fun GridPreview(ring: RingConfig, rings: List<RingConfig>) {
     val items = remember(ring.items, rings) { ring.items.map { deps.resolver().resolve(it, rings).toPieItem() } }
     val shape = RoundedCornerShape((ring.gridIconDp * ring.gridRoundness / 100f * 1.4f + 14f).dp)
     val size = (ring.gridIconDp * 0.7f).dp
-    // Same row rules as the real grid: a divider ends the row and draws a line.
-    val rows = remember(ring.items, ring.gridColumns) {
-        val out = mutableListOf<List<Int>>()
-        var cur = mutableListOf<Int>()
-        ring.items.forEachIndexed { i, r ->
-            if (r.id == ActionIds.GRID_DIVIDER) {
-                if (cur.isNotEmpty()) out.add(cur)
-                out.add(listOf(i)); cur = mutableListOf()
-            } else {
-                cur.add(i)
-                if (cur.size == ring.gridColumns) { out.add(cur); cur = mutableListOf() }
-            }
-        }
-        if (cur.isNotEmpty()) out.add(cur)
-        out
-    }
+    val rows = remember(ring.items, ring.gridColumns) { com.appname.onehand.core.model.GridLayout.rows(ring.items, ring.items.indices.toList(), ring.gridColumns) }
     Column(
         Modifier.fillMaxWidth().clip(shape)
             .background(c.surfaceContainerHigh.copy(alpha = ring.gridOpacity / 100f))
@@ -68,10 +53,18 @@ fun GridPreview(ring: RingConfig, rings: List<RingConfig>) {
                 Box(Modifier.fillMaxWidth().padding(vertical = 3.dp).height(1.dp).background(c.outlineVariant))
                 return@forEach
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            if (row.size == 1 && com.appname.onehand.core.model.GridLayout.isFullRow(ring.items[row[0]])) {
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.surfaceContainerHighest).padding(8.dp)) {
+                    Text(items[row[0]].label, style = MaterialTheme.typography.labelLarge)
+                }
+                return@forEach
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                 row.forEach { i ->
                     val item = items[i]
-                    Column(Modifier.width(size + 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    val span = com.appname.onehand.core.model.GridLayout.spanOf(ring.items[i], ring.gridColumns)
+                    val size = size * span + 8.dp * (span - 1)
+                    Column(Modifier.width((size + 8.dp)), horizontalAlignment = Alignment.CenterHorizontally) {
                         if (ring.items[i].id == ActionIds.GRID_SPACE) Spacer(Modifier.size(size))
                         else {
                             val painter = rememberPieIconPainter(item.icon)
@@ -85,7 +78,7 @@ fun GridPreview(ring: RingConfig, rings: List<RingConfig>) {
                         }
                     }
                 }
-                repeat(ring.gridColumns - row.size) { Spacer(Modifier.width(size + 8.dp)) }
+                repeat(ring.gridColumns - row.sumOf { com.appname.onehand.core.model.GridLayout.spanOf(ring.items[it], ring.gridColumns) }) { Spacer(Modifier.width(size + 8.dp)) }
             }
         }
     }

@@ -155,4 +155,15 @@
     <string name="ocr_lang_both">Both</string>
     <string name="ocr_lang_ar">Arabic</string>
     <string name="ocr_lang_en">English</string>
+    <string name="grid_w_brightness">Brightness</string>
+    <string name="grid_w_volume">Volume</string>
+    <string name="grid_w_battery">Battery</string>
+    <string name="grid_w_media">Now playing</string>
+    <string name="grid_w_nothing_playing">Nothing playing</string>
+    <string name="grid_w_wifi">Wi-Fi</string>
+    <string name="grid_w_bluetooth">Bluetooth</string>
+    <string name="grid_w_on">On</string>
+    <string name="grid_w_off">Off</string>
+    <string name="grid_w_unknown">—</string>
+    <string name="grid_w_timer">Timer (min)</string>
 </resources>

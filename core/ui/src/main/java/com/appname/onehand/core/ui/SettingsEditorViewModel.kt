@@ -64,7 +64,7 @@ class SettingsEditorViewModel @Inject constructor(
     }
 
     /** Adds a handle: a copy of [from] (look and whole pie) when given, otherwise a blank one with an empty pie. */
-    fun addHandle(from: String? = null) = repository.edit { raw ->
+    fun addHandle(from: String? = null, mirror: Boolean = false) = repository.edit { raw ->
         val s = raw.normalized()
         if (s.handles.size >= HandleIds.MAX_HANDLES) return@edit s
         val number = (1..HandleIds.MAX_HANDLES + 1).first { n -> s.handles.none { it.name == "Handle $n" } }
@@ -84,7 +84,8 @@ class SettingsEditorViewModel @Inject constructor(
         val copy = source.copy(
             id = "h_" + UUID.randomUUID().toString().take(8),
             name = "Handle $number",
-            positionPercent = (source.positionPercent + 18).let { if (it > 90) it - 60 else it }.coerceIn(10, 90),
+            edge = if (mirror) (if (source.edge == Edge.LEFT) Edge.RIGHT else Edge.LEFT) else source.edge,
+            positionPercent = if (mirror) source.positionPercent else (source.positionPercent + 18).let { if (it > 90) it - 60 else it }.coerceIn(10, 90),
         )
         s.copy(handles = s.handles + copy, selectedHandleId = copy.id)
     }

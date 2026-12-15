@@ -109,6 +109,10 @@ fun HandleScreen(viewModel: SettingsEditorViewModel = hiltViewModel()) {
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.duplicate_handle))
                 }
+                OutlinedButton(
+                    onClick = { handle?.let { viewModel.addHandle(it.id, mirror = true) } },
+                    enabled = handle != null && settings.handles.size < HandleIds.MAX_HANDLES,
+                ) { Text(stringResource(R.string.duplicate_mirror)) }
             }
             Text(
                 stringResource(R.string.handles_hint),
@@ -350,6 +354,8 @@ fun HandleScreen(viewModel: SettingsEditorViewModel = hiltViewModel()) {
                 }
             }
         }
+        item { SectionHeader(stringResource(R.string.section_visibility)) }
+        item { VisibilityCard(handle, viewModel) }
         item { SectionHeader(stringResource(R.string.section_open_lock)) }
         item {
             GroupCard(GroupPos.SINGLE) {
@@ -631,10 +637,77 @@ private fun GesturesCard(settings: AppSettings, handle: HandleConfig, viewModel:
     picking?.let { g ->
         ActionPickerSheet(
             title = stringResource(labels.getValue(g)), subtitle = handle.name,
-            usedKeys = emptySet(), rings = settings.allRings, allowRings = false,
+            usedKeys = emptySet(), rings = settings.allRings, allowRings = true,
             current = handle.gestures[g].takeIf { !it.isNone },
             onDismiss = { picking = null },
             onPick = { ref -> viewModel.editHandle(handle.id) { it.copy(gestures = it.gestures.with(g, ref)) } },
+        )
+    }
+}
+
+/** Where this handle shows: on which screens of the phone and in which apps. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun VisibilityCard(handle: HandleConfig, viewModel: SettingsEditorViewModel) {
+    val apps = rememberUiDeps().apps()
+    val st by com.appname.onehand.core.data.ServiceStatus.state.collectAsStateWithLifecycle()
+    var pickApp by remember { mutableStateOf(false) }
+    GroupCard(GroupPos.SINGLE) {
+        Text(stringResource(R.string.visibility_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(8.dp))
+        Text(stringResource(R.string.visibility_screens), style = MaterialTheme.typography.titleSmall)
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            androidx.compose.material3.FilterChip(
+                selected = handle.onlyScreens.isEmpty(),
+                onClick = { viewModel.editHandle(handle.id) { it.copy(onlyScreens = emptyList()) } },
+                label = { Text(stringResource(R.string.visibility_all)) },
+            )
+            (st.displayKeys + handle.onlyScreens).distinct().forEach { key ->
+                androidx.compose.material3.FilterChip(
+                    selected = key in handle.onlyScreens,
+                    onClick = { viewModel.editHandle(handle.id) { h -> h.copy(onlyScreens = if (key in h.onlyScreens) h.onlyScreens - key else h.onlyScreens + key) } },
+                    label = { Text(key.replace('x', '×')) },
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(stringResource(R.string.visibility_apps), style = MaterialTheme.typography.titleSmall)
+        if (handle.onlyApps.isEmpty()) Text(stringResource(R.string.visibility_all_apps), style = MaterialTheme.typography.bodySmall)
+        handle.onlyApps.forEach { pkg ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(apps.label(pkg) ?: pkg, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                TextButton(onClick = { viewModel.editHandle(handle.id) { it.copy(onlyApps = it.onlyApps - pkg) } }) { Icon(Icons.Rounded.Delete, stringResource(R.string.preset_delete)) }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        TonalPill(stringResource(R.string.visibility_add_app), onClick = { pickApp = true })
+    }
+    if (pickApp) {
+        var query by remember { mutableStateOf("") }
+        var list by remember { mutableStateOf<List<com.appname.onehand.core.actions.AppEntry>>(emptyList()) }
+        androidx.compose.runtime.LaunchedEffect(Unit) { list = apps.launchable() }
+        AlertDialog(
+            onDismissRequest = { pickApp = false },
+            title = { Text(stringResource(R.string.app_pie_pick_app)) },
+            text = {
+                Column {
+                    OutlinedTextField(query, { query = it }, singleLine = true, label = { Text(stringResource(R.string.search)) }, modifier = Modifier.fillMaxWidth())
+                    androidx.compose.foundation.lazy.LazyColumn(Modifier.height(320.dp)) {
+                        items(list.filter { it.label.contains(query, ignoreCase = true) }.distinctBy { it.packageName }) { a ->
+                            Text(
+                                a.label,
+                                Modifier.fillMaxWidth().clickable {
+                                    pickApp = false
+                                    viewModel.editHandle(handle.id) { if (a.packageName in it.onlyApps) it else it.copy(onlyApps = it.onlyApps + a.packageName) }
+                                }.padding(vertical = 12.dp),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { pickApp = false }) { Text(stringResource(R.string.cancel_action)) } },
         )
     }
 }

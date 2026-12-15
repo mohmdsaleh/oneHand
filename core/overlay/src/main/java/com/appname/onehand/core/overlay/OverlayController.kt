@@ -106,6 +106,8 @@ class OverlayController(
 ) {
     private val isDefault = displayId == android.view.Display.DEFAULT_DISPLAY
     private fun mine(h: com.appname.onehand.core.model.HandleConfig) = h.display.shownOn(isDefault)
+    private fun shown(h: com.appname.onehand.core.model.HandleConfig) =
+        mine(h) && h.visibleInApp(currentPackage()) && global.handlesFor(displayKeyNow()).any { it.id == h.id }
     private val wm: WindowManager = ui.getSystemService(WindowManager::class.java)
     private val main = Handler(Looper.getMainLooper())
     private val density: Float get() = ui.resources.displayMetrics.density
@@ -404,13 +406,35 @@ class OverlayController(
 
     private var activePresetId: String? = null
 
+    /** What sizes this screen asks for (the inner and outer screen of a foldable can differ). */
+    private fun withTweaks(v: AppSettings): AppSettings {
+        val t = global.tweaksFor(displayKeyNow()) ?: return v
+        var out = v
+        if (t.pieSizePercent != 100) out = out.copy(pieSizeDp = (out.pieSizeDp * t.pieSizePercent / 100).coerceAtLeast(20))
+        if (t.listSizePercent != 100 && out.pieTheme == com.appname.onehand.core.model.PieThemeId.LIST) {
+            out = out.copy(themeCustomizations = out.themeCustomizations + (out.pieTheme to out.customization().scaledBy(t.listSizePercent)))
+        }
+        return out
+    }
+
+    /** Recent apps settings for this screen. */
+    private fun recentsNow(): com.appname.onehand.core.model.RecentsPrefs {
+        val t = global.tweaksFor(displayKeyNow())
+        val p = global.recents.scaled(t?.recentsSizePercent ?: 100)
+        val out = if ((t?.recentsCount ?: 0) > 0) p.copy(count = t!!.recentsCount) else p
+        RecentsBridge.prefs.value = out
+        return out
+    }
+
     /** The pie settings of handle [id], or a short list of its swipe ring when the handle has one. */
-    private fun viewOf(id: String?, pkg: String?): AppSettings {
+    private fun viewOf(id: String?, pkg: String?): AppSettings = withTweaks(viewOfRaw(id, pkg))
+
+    private fun viewOfRaw(id: String?, pkg: String?): AppSettings {
         val base = global.viewFor(id, pkg)
         val ringId = global.handles.firstOrNull { it.id == id }?.swipeRing?.takeIf { it.isNotBlank() } ?: return base
         val ring = base.ring(ringId) ?: return base
         val refs = if (ring.source == RingSource.RECENT_APPS) {
-            deps.recents.view(deps.recents.excludeFor(host.activePackage() ?: host.foregroundPackage))
+            deps.recents.view(deps.recents.excludeFor(host.activePackage() ?: host.foregroundPackage), recentsNow().count)
                 .map { ActionRef.app(it.packageName, it.activity, it.label) }
         } else ring.items
         return base.asQuickList(refs)
@@ -446,6 +470,10 @@ class OverlayController(
     fun onConfigurationChanged() {
         engine.cancel()
         mouse.hide()
+        // The screen may be a different one now (a foldable opened or closed): sizes follow it.
+        settings = viewOf(activeHandleId, currentPackage())
+        resolveItems()
+        buildExtensions()
         style = buildStyle()
         if (active) layoutHandles()
     }
@@ -498,7 +526,23 @@ class OverlayController(
         reportVisible()
     }
 
+    /** Recent apps as a list beside the finger, like an extension, with the look chosen for this screen. */
+    private fun showRecentsBeside() {
+        val prefs = recentsNow()
+        val geo = lastGeometry
+        scope.launch {
+            val list = deps.recents.refresh(deps.recents.excludeFor(host.activePackage() ?: host.foregroundPackage), prefs.count)
+            val refs = list.map { ActionRef.app(it.packageName, it.activity, it.label) }
+            val ui = refs.map { r -> deps.resolver.resolve(r, settings.rings).toPieItem() }
+            showPanel(PanelContent.RingList(ui = ui, title = "", refs = refs, side = geo?.side ?: Edge.RIGHT, anchorY = geo?.centerY ?: -1f, recents = true))
+        }
+    }
+
     fun showModule(id: String) {
+        if (id == ModuleIds.RECENT_APPS) {
+            recentsNow()
+            if (global.recents.beside) { showRecentsBeside(); return }
+        }
         // Floating windows are for panels you want to keep next to your work; Recent apps is a one-shot picker.
         if ((settings.floatingWindows || (id == ModuleIds.NOTIFICATION_LIST && settings.notificationPrefs.keepOpen)) && id != ModuleIds.RECENT_APPS) floating.toggle(id) else showPanel(PanelContent.Module(id))
     }
@@ -571,7 +615,7 @@ class OverlayController(
     fun openRing(ringId: String) {
         val ring = settings.ring(ringId) ?: return
         if (ring.source == RingSource.RECENT_APPS) {
-            showModule(ModuleIds.RECENT_APPS)
+            if (ring.look == com.appname.onehand.core.model.RingLook.LIST) showRecentsBeside() else showModule(ModuleIds.RECENT_APPS)
             return
         }
         val st = style ?: return
@@ -580,11 +624,11 @@ class OverlayController(
         val refs = ring.items
         val ringItemsUi = refs.map { r -> deps.resolver.resolve(r, settings.rings).toPieItem().withTint(0L, r, settings.customization().autoButtonColors) }
         if (ring.look == com.appname.onehand.core.model.RingLook.GRID) {
-            showPanel(PanelContent.Grid(ring.name, ringItemsUi, refs, ring.gridColumns.coerceIn(3, 6), ring.gridLabels, ring.gridOpacity / 100f, ring.gridIconDp, ring.gridRoundness, ring.gridPlace, geo?.side ?: Edge.RIGHT, geo?.centerY ?: -1f, ring.id))
+            showPanel(PanelContent.Grid(ring.name, ringItemsUi, refs, ring.gridColumns.coerceIn(3, 6), ring.gridLabels, ring.gridOpacity / 100f, ring.gridIconDp, ring.gridRoundness, ring.gridPlace, geo?.side ?: Edge.RIGHT, geo?.centerY ?: -1f, ring.id, free = ring.gridFree, freeHeightDp = ring.gridFreeHeightDp))
             return
         }
         if (ring.look == com.appname.onehand.core.model.RingLook.LIST) {
-            showPanel(PanelContent.RingList(ring.name, ringItemsUi, refs, geo?.side ?: Edge.RIGHT, geo?.centerY ?: -1f))
+            showPanel(PanelContent.RingList(ui = ringItemsUi, title = ring.name, refs = refs, side = geo?.side ?: Edge.RIGHT, anchorY = geo?.centerY ?: -1f))
             return
         }
         showPanel(
@@ -705,7 +749,7 @@ class OverlayController(
             }
         }
         // A ring or list opened from the handle appears next to the finger, not where the last pie was.
-        if (ref.kind == ActionKind.RING) {
+        if (ref.kind == ActionKind.RING || ref.kind == ActionKind.MODULE) {
             global.handles.firstOrNull { it.id == touchHandleId }?.let { h -> lastGeometry = buildGeometry(h.edge, touchDownY) }
         }
         run(ref)
@@ -1121,7 +1165,7 @@ class OverlayController(
             val ring = if (tap.kind == ActionKind.RING) settings.ring(tap.id) else null
             if (ring == null || !ring.fans) return
             val list = if (ring.source == RingSource.RECENT_APPS) {
-                deps.recents.view(deps.recents.excludeFor(host.activePackage() ?: host.foregroundPackage))
+                deps.recents.view(deps.recents.excludeFor(host.activePackage() ?: host.foregroundPackage), recentsNow().count)
                     .map { ActionRef.app(it.packageName, it.activity, it.label) }
             } else {
                 ring.items.take(RecentApps.MAX_ITEMS)
@@ -1204,7 +1248,7 @@ class OverlayController(
         val (sw, sh) = screenSize()
         val scheme = scheme()
         val sizes = sizes()
-        val wanted = if (active) global.handles.filter { it.enabled && mine(it) } else emptyList()
+        val wanted = if (active) global.handles.filter { shown(it) } else emptyList()
         // Handles that were turned off or deleted lose their window.
         handles.keys.filter { id -> wanted.none { it.id == id } }.forEach { removeHandle(it) }
         for (h in wanted) {

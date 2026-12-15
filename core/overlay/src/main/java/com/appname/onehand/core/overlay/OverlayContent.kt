@@ -1,5 +1,7 @@
 package com.appname.onehand.core.overlay
 
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.mutableStateListOf
@@ -151,10 +153,11 @@ sealed interface PanelContent {
         val opacity: Float = 0.86f, val iconDp: Int = 62, val roundness: Int = 35,
         val place: com.appname.onehand.core.model.GridPlace = com.appname.onehand.core.model.GridPlace.AT_RING,
         val side: Edge = Edge.RIGHT, val anchorY: Float = -1f, val ringId: String = "",
+        val free: Boolean = false, val freeHeightDp: Int = 320,
     ) : PanelContent
 
     /** A ring shown as a short scrolling list beside the screen edge. */
-    data class RingList(val title: String, val items: List<PieItemUi>, val refs: List<ActionRef>, val side: Edge, val anchorY: Float) : PanelContent
+    data class RingList(val ui: List<PieItemUi>, val title: String, val refs: List<ActionRef>, val side: Edge, val anchorY: Float, val recents: Boolean = false) : PanelContent
 
     data object AppDrawer : PanelContent
 
@@ -203,7 +206,7 @@ fun PanelRoot(
             }
 
             is PanelContent.SubRing -> SubRingPanel(content, onClose, onRun)
-            is PanelContent.Grid -> GridRingPanel(content, onClose, onRun)
+            is PanelContent.Grid -> GridRingPanel(content, controls, onClose, onRun)
             is PanelContent.RingList -> RingListPanel(content, onClose, onRun)
             is PanelContent.OcrSelect -> OcrSelectPanel(content.shot, onOcrPick, onClose)
             PanelContent.AppDrawer -> PanelCard(wide = true) { AppDrawerPanel(apps) { onRun(it); onClose() } }
@@ -341,12 +344,13 @@ private fun RecentAppsPanel(
     onOpen: (ActionRef) -> Unit,
 ) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    var list by remember { mutableStateOf(recents.view(recents.excludeFor(foreground))) }
+    var list by remember { mutableStateOf(recents.view(recents.excludeFor(foreground), RecentsBridge.prefs.value.count)) }
     var loaded by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        list = recents.refresh(recents.excludeFor(foreground))
+        list = recents.refresh(recents.excludeFor(foreground), RecentsBridge.prefs.value.count)
         loaded = true
     }
+    val look by RecentsBridge.prefs.collectAsState()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringRes(R.string.panel_recent_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
         if (list.isEmpty()) {
@@ -355,7 +359,7 @@ private fun RecentAppsPanel(
         }
         androidx.compose.foundation.lazy.LazyColumn(
             Modifier.heightIn(max = 460.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(look.gapDp.dp),
         ) {
             items(list.size, key = { list[it].packageName }) { i ->
                 val app = list[i]
@@ -363,15 +367,16 @@ private fun RecentAppsPanel(
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
+                        .heightIn(min = look.rowDp.dp)
+                        .clip(RoundedCornerShape(look.cornerDp.dp))
                         .clickable { onOpen(ActionRef.app(app.packageName, app.activity, app.label)) }
                         .padding(start = 8.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (icon != null) Image(icon, null, Modifier.size(40.dp))
+                    if (icon != null) Image(icon, null, Modifier.size(look.iconDp.dp))
                     Spacer(Modifier.width(12.dp))
-                    Text(app.label, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    IconButton(onClick = {
+                    Text(app.label, fontSize = look.textSp.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    if (look.closeButton) IconButton(onClick = {
                         scope.launch { if (onCloseApp(app.packageName)) list = list.filterNot { it.packageName == app.packageName } }
                     }) { Icon(Icons.Rounded.Close, stringRes(R.string.cd_close_app, app.label)) }
                 }
@@ -505,7 +510,7 @@ private fun SubRingPanel(content: PanelContent.SubRing, onClose: () -> Unit, onR
 /** The folder look: a translucent rounded card, icons in rows, pages to swipe between, a search for long lists. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun GridRingPanel(content: PanelContent.Grid, onClose: () -> Unit, onRun: (ActionRef) -> Unit) {
+private fun GridRingPanel(content: PanelContent.Grid, controls: SystemControls, onClose: () -> Unit, onRun: (ActionRef) -> Unit) {
     val c = MaterialTheme.colorScheme
     val shape = RoundedCornerShape((content.iconDp * content.roundness / 100f * 1.4f + 14f).dp)
     var query by remember { mutableStateOf("") }
@@ -547,20 +552,27 @@ private fun GridRingPanel(content: PanelContent.Grid, onClose: () -> Unit, onRun
             query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, shape = CircleShape,
             placeholder = { Text(stringRes(R.string.panel_search_apps)) }, leadingIcon = { Icon(Icons.Rounded.Search, null) },
         )
-        androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxWidth()) { page ->
+        if (content.free) FreeGridBox(content, controls, onClose, onRun) else androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxWidth()) { page ->
             val idx = pages.getOrElse(page) { emptyList() }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                gridRows(idx, content.columns) { content.refs.getOrNull(it)?.takeIf { r -> r.kind == com.appname.onehand.core.model.ActionKind.ACTION }?.id }.forEach { row ->
-                    if (row.size == 1 && content.refs.getOrNull(row[0])?.id == com.appname.onehand.core.model.ActionIds.GRID_DIVIDER) {
+                com.appname.onehand.core.model.GridLayout.rows(content.refs, idx, content.columns).forEach { row ->
+                    val first = content.refs.getOrNull(row[0])
+                    if (row.size == 1 && first?.id == com.appname.onehand.core.model.ActionIds.GRID_DIVIDER) {
                         Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(c.outlineVariant))
+                        return@forEach
+                    }
+                    if (row.size == 1 && com.appname.onehand.core.model.GridLayout.isFullRow(first)) {
+                        GridWidget(first!!.id, controls, onRun)
                         return@forEach
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                         row.forEach { i ->
                             val item = content.items[i]
                             val isDragged = dragging == i
+                            val span = com.appname.onehand.core.model.GridLayout.spanOf(content.refs.getOrNull(i), content.columns)
+                            val iconSize = content.iconDp * span + 8 * (span - 1)
                             Column(
-                                Modifier.width((content.iconDp + 8).dp)
+                                Modifier.width(((content.iconDp + 8) * span).dp)
                                     .onGloballyPositioned { bounds[i] = it.boundsInRoot() }
                                     .graphicsLayer {
                                         if (isDragged) { translationX = dragOff.x; translationY = dragOff.y; scaleX = 1.12f; scaleY = 1.12f; alpha = 0.9f }
@@ -591,13 +603,14 @@ private fun GridRingPanel(content: PanelContent.Grid, onClose: () -> Unit, onRun
                                     .padding(2.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
-                                if (content.refs.getOrNull(i)?.id == com.appname.onehand.core.model.ActionIds.GRID_SPACE) Spacer(Modifier.size(content.iconDp.dp))
-                                else GridIcon(item, content.iconDp, content.roundness)
+                                if (content.refs.getOrNull(i)?.id == com.appname.onehand.core.model.ActionIds.GRID_SPACE) Spacer(Modifier.size(iconSize.dp))
+                                else GridIcon(item, iconSize, content.roundness)
                                 if (content.labels && content.refs.getOrNull(i)?.id != com.appname.onehand.core.model.ActionIds.GRID_SPACE) Text(item.label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
                             }
                         }
                         // Keep the last row's icons on the same columns as the rows above.
-                        repeat(content.columns - row.size) { Spacer(Modifier.width((content.iconDp + 8).dp)) }
+                        val usedCols = row.sumOf { com.appname.onehand.core.model.GridLayout.spanOf(content.refs.getOrNull(it), content.columns) }
+                        repeat(content.columns - usedCols) { Spacer(Modifier.width((content.iconDp + 8).dp)) }
                     }
                 }
             }
@@ -668,60 +681,172 @@ object RingReorderBridge {
     var handler: ((ringId: String, refs: List<ActionRef>) -> Unit)? = null
 }
 
+/** Recent-apps look for the current screen, set by the controller. */
+object RecentsBridge {
+    val prefs = kotlinx.coroutines.flow.MutableStateFlow(com.appname.onehand.core.model.RecentsPrefs())
+}
+
 /** A ring as a list of rows by the screen edge, level with where it was opened; scrolls when there are many. */
 @Composable
 private fun RingListPanel(content: PanelContent.RingList, onClose: () -> Unit, onRun: (ActionRef) -> Unit) {
     val c = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(24.dp)
+    val look by RecentsBridge.prefs.collectAsState()
+    // Recent apps follow their own look settings; other rings use a plain default.
+    val p = if (content.recents) look else com.appname.onehand.core.model.RecentsPrefs()
+    val shape = RoundedCornerShape((p.cornerDp + 6).dp)
+    val iconsOnly = content.recents && p.shape == com.appname.onehand.core.model.RecentsShape.ICONS
     val place = if (content.anchorY < 0f) Modifier else Modifier.layout { measurable, constraints ->
-        val p = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
-        val x = if (content.side == Edge.RIGHT) constraints.maxWidth - p.width else 0
-        val y = (content.anchorY - p.height / 2f).toInt().coerceIn(0, (constraints.maxHeight - p.height).coerceAtLeast(0))
-        layout(constraints.maxWidth, constraints.maxHeight) { p.place(x, y) }
+        val pl = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+        val x = if (content.side == Edge.RIGHT) constraints.maxWidth - pl.width else 0
+        val y = (content.anchorY - pl.height / 2f).toInt().coerceIn(0, (constraints.maxHeight - pl.height).coerceAtLeast(0))
+        layout(constraints.maxWidth, constraints.maxHeight) { pl.place(x, y) }
     }
     Column(
         place
             .padding(12.dp)
-            .widthIn(max = 280.dp)
-            .fillMaxWidth(0.7f)
-            .heightIn(max = 460.dp)
+            .then(if (iconsOnly) Modifier.width((p.iconDp + 20).dp) else Modifier.width(p.widthDp.dp))
+            .heightIn(max = 520.dp)
             .clip(shape)
-            .background(c.surfaceContainerHigh.copy(alpha = 0.94f))
+            .background(c.surfaceContainerHigh.copy(alpha = p.opacity / 100f))
             .border(1.dp, c.outlineVariant.copy(alpha = 0.6f), shape)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
             .verticalScroll(rememberScrollState())
             .padding(8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(p.gapDp.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        content.items.forEachIndexed { i, item ->
+        content.ui.forEachIndexed { i, item ->
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                Modifier.fillMaxWidth().heightIn(min = p.rowDp.dp).clip(RoundedCornerShape(p.cornerDp.dp))
                     .clickable { content.refs.getOrNull(i)?.let(onRun); onClose() }
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = if (iconsOnly) Arrangement.Center else Arrangement.spacedBy(12.dp),
             ) {
-                GridIcon(item, 40, 35)
-                Text(item.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                GridIcon(item, p.iconDp, 35)
+                if (!iconsOnly) Text(item.label, fontSize = p.textSp.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+        }
+        if (content.ui.isEmpty()) Text(stringRes(R.string.panel_recent_empty), modifier = Modifier.padding(12.dp))
+    }
+}
+
+/** A live widget inside a grid: a brightness or volume bar, the clock, or the battery. */
+@Composable
+private fun GridWidget(id: String, controls: SystemControls, onRun: (ActionRef) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val box = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.surfaceContainerHighest).padding(horizontal = 14.dp, vertical = 8.dp)
+    when (id) {
+        com.appname.onehand.core.model.ActionIds.GRID_W_BRIGHTNESS, com.appname.onehand.core.model.ActionIds.GRID_W_VOLUME -> {
+            val target = if (id == com.appname.onehand.core.model.ActionIds.GRID_W_BRIGHTNESS) com.appname.onehand.core.model.SliderTarget.BRIGHTNESS else com.appname.onehand.core.model.SliderTarget.MEDIA_VOLUME
+            var value by remember { mutableStateOf(controls.readSlider(target)) }
+            Row(box, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(stringRes(if (target == com.appname.onehand.core.model.SliderTarget.BRIGHTNESS) R.string.grid_w_brightness else R.string.grid_w_volume), style = MaterialTheme.typography.labelLarge)
+                androidx.compose.material3.Slider(value, { value = it; controls.writeSlider(target, it) }, Modifier.weight(1f))
+            }
+        }
+        com.appname.onehand.core.model.ActionIds.GRID_W_MEDIA -> {
+            val np by com.appname.onehand.core.actions.NowPlayingBridge.state.collectAsState()
+            Row(box, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(if (np.active) np.title.ifBlank { stringRes(R.string.grid_w_media) } else stringRes(R.string.grid_w_nothing_playing), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    if (np.artist.isNotBlank()) Text(np.artist, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1)
+                }
+                IconButton(onClick = { com.appname.onehand.core.actions.NowPlayingBridge.previous() }) { Icon(Icons.Rounded.SkipPrevious, null) }
+                IconButton(onClick = { com.appname.onehand.core.actions.NowPlayingBridge.playPause() }) { Icon(if (np.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null) }
+                IconButton(onClick = { com.appname.onehand.core.actions.NowPlayingBridge.next() }) { Icon(Icons.Rounded.SkipNext, null) }
+            }
+        }
+        com.appname.onehand.core.model.ActionIds.GRID_W_WIFI, com.appname.onehand.core.model.ActionIds.GRID_W_BLUETOOTH -> {
+            val context = LocalContext.current
+            val wifi = id == com.appname.onehand.core.model.ActionIds.GRID_W_WIFI
+            val on by produceState<Boolean?>(null) {
+                while (true) {
+                    value = runCatching {
+                        if (wifi) context.getSystemService(android.net.wifi.WifiManager::class.java)?.isWifiEnabled
+                        else context.getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter?.isEnabled
+                    }.getOrNull()
+                    delay(2000)
+                }
+            }
+            Row(
+                box.clickable { onRun(ActionRef.action(if (wifi) com.appname.onehand.core.model.ActionIds.WIFI_SETTINGS else com.appname.onehand.core.model.ActionIds.BLUETOOTH_SETTINGS)) },
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(stringRes(if (wifi) R.string.grid_w_wifi else R.string.grid_w_bluetooth), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                Text(stringRes(when (on) { true -> R.string.grid_w_on; false -> R.string.grid_w_off; null -> R.string.grid_w_unknown }), color = if (on == true) c.primary else c.onSurfaceVariant)
+            }
+        }
+        com.appname.onehand.core.model.ActionIds.GRID_W_TIMER -> {
+            val context = LocalContext.current
+            Row(box, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(stringRes(R.string.grid_w_timer), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                listOf(1, 5, 10, 15).forEach { min ->
+                    androidx.compose.material3.FilledTonalButton(
+                        onClick = {
+                            val i = Intent(android.provider.AlarmClock.ACTION_SET_TIMER)
+                                .putExtra(android.provider.AlarmClock.EXTRA_LENGTH, min * 60)
+                                .putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            runCatching { context.startActivity(i) }
+                        },
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp),
+                    ) { Text("$min") }
+                }
+            }
+        }
+        com.appname.onehand.core.model.ActionIds.GRID_W_CLOCK -> {
+            val context = LocalContext.current
+            val now by produceState(System.currentTimeMillis()) { while (true) { delay(1000); value = System.currentTimeMillis() } }
+            val pattern = if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm"
+            Column(box, horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(java.text.SimpleDateFormat(pattern, Locale.getDefault()).format(Date(now)), fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                Text(java.text.SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(Date(now)), style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+            }
+        }
+        else -> {
+            val context = LocalContext.current
+            val info by produceState(0 to false) {
+                while (true) {
+                    val i = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                    val level = i?.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) ?: 0
+                    val scale = i?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+                    val status = i?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+                    value = (if (scale > 0) level * 100 / scale else 0) to (status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL)
+                    delay(5000)
+                }
+            }
+            Row(box, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(stringRes(R.string.grid_w_battery), style = MaterialTheme.typography.labelLarge)
+                androidx.compose.material3.LinearProgressIndicator(progress = { info.first / 100f }, modifier = Modifier.weight(1f))
+                Text("${info.first}%" + if (info.second) " ⚡" else "", style = MaterialTheme.typography.labelLarge)
             }
         }
     }
 }
 
-/** Lays grid cells into rows: a divider takes a row of its own and ends the row before it. */
-internal fun gridRows(idx: List<Int>, columns: Int, actionId: (Int) -> String?): List<List<Int>> {
-    val rows = mutableListOf<List<Int>>()
-    var cur = mutableListOf<Int>()
-    for (i in idx) {
-        if (actionId(i) == com.appname.onehand.core.model.ActionIds.GRID_DIVIDER) {
-            if (cur.isNotEmpty()) rows.add(cur)
-            rows.add(listOf(i))
-            cur = mutableListOf()
-        } else {
-            cur.add(i)
-            if (cur.size == columns) { rows.add(cur); cur = mutableListOf() }
+/** Free layout: every item sits where it was put, at its own size. */
+@Composable
+private fun FreeGridBox(content: PanelContent.Grid, controls: SystemControls, onClose: () -> Unit, onRun: (ActionRef) -> Unit) {
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(content.freeHeightDp.dp)) {
+        val w = maxWidth.value
+        val h = maxHeight.value
+        content.refs.forEachIndexed { i, r ->
+            if (r.id == com.appname.onehand.core.model.ActionIds.GRID_DIVIDER || r.id == com.appname.onehand.core.model.ActionIds.GRID_SPACE) return@forEachIndexed
+            if (com.appname.onehand.core.model.GridLayout.isFullRow(r)) {
+                val y = if (r.fy < 0f) com.appname.onehand.core.model.GridFree.autoXY(i, content.columns, content.iconDp).second else r.fy * (h - 64f).coerceAtLeast(0f)
+                Box(Modifier.offset(y = y.dp).fillMaxWidth()) { GridWidget(r.id, controls, onRun) }
+                return@forEachIndexed
+            }
+            val size = com.appname.onehand.core.model.GridFree.sizeDp(r.span.coerceIn(1, 4), content.iconDp)
+            val (x, y) = com.appname.onehand.core.model.GridFree.xy(r, i, content.columns, content.iconDp, w, h)
+            Column(
+                Modifier.offset(x.dp, y.dp).width(size.dp).clip(RoundedCornerShape(18.dp)).clickable { onRun(r); onClose() },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                GridIcon(content.items[i], size, content.roundness)
+                if (content.labels) Text(content.items[i].label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
         }
     }
-    if (cur.isNotEmpty()) rows.add(cur)
-    return rows
 }
