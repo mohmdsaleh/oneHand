@@ -601,7 +601,15 @@ class OverlayController(
                 stopStepRepeat()
                 val wasActive = engine.phase == GestureEngine.Phase.ACTIVE
                 if (!wasActive) {
-                    endHandleTouch(e)
+                    val h = global.handles.firstOrNull { it.id == touchHandleId }
+                    // A tap-only handle gives its swipe back to the phone. When the phone doesn't do it itself
+                    // (the touch would have been cancelled), do what an edge swipe does: go back.
+                    val inward = if (edge == Edge.RIGHT) touchDownX - e.rawX else e.rawX - touchDownX
+                    val sideways = kotlin.math.abs(e.rawY - touchDownY)
+                    if (h != null && !h.swipeOpens && h.swipeToSystem && !longPressFired && inward > 40f * density && inward > sideways * 1.5f) {
+                        cancelHandleLongPress()
+                        run(ActionRef.action(com.appname.onehand.core.model.ActionIds.BACK))
+                    } else endHandleTouch(e)
                     engine.cancel()
                     return
                 }
