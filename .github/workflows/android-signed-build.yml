@@ -20,9 +20,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
-      KS_PASS: 'G8xRhKHzdGcENYmCJfzz'
+      KS_PASS: 'w79JQQkLBGo8AFE8dR8c'
       KEY_ALIAS: 'appkey'
-      KEY_PASS: 'G8xRhKHzdGcENYmCJfzz'
+      KEY_PASS: 'w79JQQkLBGo8AFE8dR8c'
     steps:
       - uses: actions/checkout@v5
 

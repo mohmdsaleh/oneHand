@@ -1,10 +1,6 @@
 name: Build APK
 
-on:
-  push:
-    branches: [ main, master ]
-    tags: [ 'v*' ]
-  pull_request:
+on:   # automatic triggers disabled by GitUploader; run it by hand from the Actions tab
   workflow_dispatch:
 
 permissions:
