@@ -371,7 +371,7 @@ class OverlayController(
         val id = activeHandleId?.takeIf { want -> norm.handles.any { it.id == want && mine(it) } }
             ?: norm.handles.firstOrNull { it.enabled && mine(it) }?.id ?: norm.handles.firstOrNull()?.id
         activeHandleId = id
-        val view = viewOf(id, currentPackage())
+        val view = norm.viewFor(id, currentPackage())
         activePresetId = norm.appPresetId(id, currentPackage())
         val changed = view != settings
         val itemsChanged = view.slices != settings.slices || view.ringButtons != settings.ringButtons ||
@@ -404,34 +404,13 @@ class OverlayController(
 
     private var activePresetId: String? = null
 
-    /** The pie settings of handle [id], or a short list of its swipe ring when the handle has one. */
-    private fun viewOf(id: String?, pkg: String?): AppSettings {
-        val base = global.viewFor(id, pkg)
-        val ringId = global.handles.firstOrNull { it.id == id }?.swipeRing?.takeIf { it.isNotBlank() } ?: return base
-        val ring = base.ring(ringId) ?: return base
-        val refs = if (ring.source == RingSource.RECENT_APPS) {
-            deps.recents.view(deps.recents.excludeFor(host.activePackage() ?: host.foregroundPackage))
-                .map { ActionRef.app(it.packageName, it.activity, it.label) }
-        } else ring.items
-        return base.asQuickList(refs)
-    }
-
-    /** A handle that lists recent apps needs the list rebuilt at every touch. */
-    private fun refreshQuickList(id: String) {
-        val ringId = global.handles.firstOrNull { it.id == id }?.swipeRing?.takeIf { it.isNotBlank() } ?: return
-        if (global.ring(ringId)?.source != RingSource.RECENT_APPS) return
-        settings = viewOf(id, currentPackage())
-        resolveItems()
-        style = buildStyle()
-    }
-
     private fun activateHandle(id: String) {
         val pkg = currentPackage()
         val presetId = global.appPresetId(id, pkg)
         if (activeHandleId == id && settings.selectedHandleId == id && presetId == activePresetId) return
         activeHandleId = id
         activePresetId = presetId
-        settings = viewOf(id, pkg)
+        settings = global.viewFor(id, pkg)
         resolveItems()
         buildExtensions()
         style = buildStyle()
@@ -583,10 +562,6 @@ class OverlayController(
             showPanel(PanelContent.Grid(ring.name, ringItemsUi, refs, ring.gridColumns.coerceIn(3, 6), ring.gridLabels, ring.gridOpacity / 100f, ring.gridIconDp, ring.gridRoundness, ring.gridPlace, geo?.side ?: Edge.RIGHT, geo?.centerY ?: -1f, ring.id))
             return
         }
-        if (ring.look == com.appname.onehand.core.model.RingLook.LIST) {
-            showPanel(PanelContent.RingList(ring.name, ringItemsUi, refs, geo?.side ?: Edge.RIGHT, geo?.centerY ?: -1f))
-            return
-        }
         showPanel(
             PanelContent.SubRing(
                 title = ring.name,
@@ -611,7 +586,6 @@ class OverlayController(
                 // Touching a handle while another one's pie is kept open closes that pie first.
                 if (stickyOpen) closePie()
                 activateHandle(handleId)
-                refreshQuickList(handleId)
                 refreshStyleIfScheduleFlipped()
                 if (global.handles.firstOrNull { it.id == handleId }?.swipeOpens != false) engine.onDown(edge, e.rawX, e.rawY, e.eventTime)
                 refreshRecents()
@@ -627,15 +601,7 @@ class OverlayController(
                 stopStepRepeat()
                 val wasActive = engine.phase == GestureEngine.Phase.ACTIVE
                 if (!wasActive) {
-                    val h = global.handles.firstOrNull { it.id == touchHandleId }
-                    // A tap-only handle gives its swipe back to the phone. When the phone doesn't do it itself
-                    // (the touch would have been cancelled), do what an edge swipe does: go back.
-                    val inward = if (edge == Edge.RIGHT) touchDownX - e.rawX else e.rawX - touchDownX
-                    val sideways = kotlin.math.abs(e.rawY - touchDownY)
-                    if (h != null && !h.swipeOpens && h.swipeToSystem && !longPressFired && inward > 40f * density && inward > sideways * 1.5f) {
-                        cancelHandleLongPress()
-                        run(ActionRef.action(com.appname.onehand.core.model.ActionIds.BACK))
-                    } else endHandleTouch(e)
+                    endHandleTouch(e)
                     engine.cancel()
                     return
                 }
@@ -703,10 +669,6 @@ class OverlayController(
                 openPieAt(handle.id, handle.edge, touchDownY)
                 return
             }
-        }
-        // A ring or list opened from the handle appears next to the finger, not where the last pie was.
-        if (ref.kind == ActionKind.RING) {
-            global.handles.firstOrNull { it.id == touchHandleId }?.let { h -> lastGeometry = buildGeometry(h.edge, touchDownY) }
         }
         run(ref)
     }
