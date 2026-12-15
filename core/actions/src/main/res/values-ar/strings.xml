@@ -262,4 +262,8 @@
     <string name="a_ocr_sub">يلتقط صورة للشاشة ويقرأ النص العربي والإنجليزي من كلها أو من مربع ترسمه، ويعرضه في نافذة عائمة</string>
     <string name="m_ocr">نص الشاشة</string>
     <string name="m_ocr_sub">النص المقروء من آخر صورة للشاشة</string>
+    <string name="a_grid_space">مساحة فارغة (شبكة)</string>
+    <string name="a_grid_space_sub">تترك خانة واحدة فارغة في الشبكة</string>
+    <string name="a_grid_divider">خط فاصل (شبكة)</string>
+    <string name="a_grid_divider_sub">تبدأ صفًا جديدًا بخط عبر الشبكة</string>
 </resources>

@@ -173,7 +173,7 @@ class RecentApps @Inject constructor(
     }
 
     companion object {
-        const val MAX_ITEMS = 10
+        const val MAX_ITEMS = 20
         private const val WINDOW_MS = 3L * 24 * 60 * 60 * 1000
         private const val DEBOUNCE_MS = 120L
         private const val SETTLE_MS = 600L

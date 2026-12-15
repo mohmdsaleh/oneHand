@@ -241,6 +241,13 @@ data class AppSettings(
     }
 
     /** Like [view], but showing the pie of the preset tied to app [pkg] when there is one. */
+    /** The pie turned into a plain list of [refs]: no ring buttons, no sliders. Used for a handle that opens a ring on swipe. */
+    fun asQuickList(refs: List<ActionRef>): AppSettings = copy(
+        slices = refs.take(QUICK_LIST_MAX).mapIndexed { i, r -> SliceConfig("q$i", r) },
+        ringButtons = emptyList(), outerRingEnabled = false, slidersEnabled = false,
+        topSlider = SliderTarget.NONE, bottomSlider = SliderTarget.NONE, pieTheme = PieThemeId.LIST,
+    )
+
     fun viewFor(id: String?, pkg: String?): AppSettings {
         val base = view(id)
         val preset = preset(appPresetId(base.selectedHandleId, pkg)) ?: return base
@@ -359,6 +366,7 @@ data class AppSettings(
     companion object {
         const val SCHEMA = 2
         const val MAX_SLICES = 7
+        const val QUICK_LIST_MAX = 9
         const val MAX_RING_BUTTONS = 8
         const val HOLD_MIN = 200
         const val HOLD_MAX = 1500

@@ -90,4 +90,7 @@
     <string name="swipe_opens_sub">Turn off to use this handle only with tap, double tap and hold gestures.</string>
     <string name="swipe_to_system">Leave swipes to the phone</string>
     <string name="swipe_to_system_sub">With the swipe off, a swipe from this handle works as the phone\'s own gesture (back) instead of being ignored.</string>
+    <string name="swipe_ring">Swipe opens</string>
+    <string name="swipe_ring_sub">Pick a ring to show as a short list next to your finger, or keep the normal pie. Up to 9 rows; recent apps update on every swipe.</string>
+    <string name="swipe_ring_pie">Normal pie</string>
 </resources>

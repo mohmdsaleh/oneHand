@@ -257,4 +257,8 @@
     <string name="a_ocr_sub">Takes a picture of the screen, reads Arabic and English text from all of it or from a box you draw, and shows it in a floating window</string>
     <string name="m_ocr">Screen text</string>
     <string name="m_ocr_sub">The text read from the last screen picture</string>
+    <string name="a_grid_space">Empty space (grid)</string>
+    <string name="a_grid_space_sub">Leaves one cell of a grid empty</string>
+    <string name="a_grid_divider">Divider line (grid)</string>
+    <string name="a_grid_divider_sub">Starts a new row with a line across a grid</string>
 </resources>

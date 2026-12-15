@@ -94,4 +94,7 @@
     <string name="ring_place_center">Center</string>
     <string name="ring_place_top">Top</string>
     <string name="ring_place_bottom">Bottom</string>
+    <string name="ring_style_list">List</string>
+    <string name="ring_preview_title">Preview</string>
+    <string name="ring_preview_empty">Add items to see the grid. Use "Empty space" and "Divider line" actions to shape it.</string>
 </resources>

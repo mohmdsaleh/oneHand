@@ -1,5 +1,7 @@
 package com.appname.onehand.core.overlay
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.ui.zIndex
@@ -151,6 +153,9 @@ sealed interface PanelContent {
         val side: Edge = Edge.RIGHT, val anchorY: Float = -1f, val ringId: String = "",
     ) : PanelContent
 
+    /** A ring shown as a short scrolling list beside the screen edge. */
+    data class RingList(val title: String, val items: List<PieItemUi>, val refs: List<ActionRef>, val side: Edge, val anchorY: Float) : PanelContent
+
     data object AppDrawer : PanelContent
 
     /** The screen picture to draw a box on before reading its text. */
@@ -199,6 +204,7 @@ fun PanelRoot(
 
             is PanelContent.SubRing -> SubRingPanel(content, onClose, onRun)
             is PanelContent.Grid -> GridRingPanel(content, onClose, onRun)
+            is PanelContent.RingList -> RingListPanel(content, onClose, onRun)
             is PanelContent.OcrSelect -> OcrSelectPanel(content.shot, onOcrPick, onClose)
             PanelContent.AppDrawer -> PanelCard(wide = true) { AppDrawerPanel(apps) { onRun(it); onClose() } }
         }
@@ -544,7 +550,11 @@ private fun GridRingPanel(content: PanelContent.Grid, onClose: () -> Unit, onRun
         androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxWidth()) { page ->
             val idx = pages.getOrElse(page) { emptyList() }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                idx.chunked(content.columns).forEach { row ->
+                gridRows(idx, content.columns) { content.refs.getOrNull(it)?.takeIf { r -> r.kind == com.appname.onehand.core.model.ActionKind.ACTION }?.id }.forEach { row ->
+                    if (row.size == 1 && content.refs.getOrNull(row[0])?.id == com.appname.onehand.core.model.ActionIds.GRID_DIVIDER) {
+                        Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(c.outlineVariant))
+                        return@forEach
+                    }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                         row.forEach { i ->
                             val item = content.items[i]
@@ -557,7 +567,7 @@ private fun GridRingPanel(content: PanelContent.Grid, onClose: () -> Unit, onRun
                                     }
                                     .zIndex(if (isDragged) 1f else 0f)
                                     .clip(RoundedCornerShape(18.dp))
-                                    .clickable { content.refs.getOrNull(i)?.let(onRun); onClose() }
+                                    .then(if (content.refs.getOrNull(i)?.id == com.appname.onehand.core.model.ActionIds.GRID_SPACE) Modifier else Modifier.clickable { content.refs.getOrNull(i)?.let(onRun); onClose() })
                                     .pointerInput(i, canReorder, idx) {
                                         if (!canReorder) return@pointerInput
                                         detectDragGesturesAfterLongPress(
@@ -581,8 +591,9 @@ private fun GridRingPanel(content: PanelContent.Grid, onClose: () -> Unit, onRun
                                     .padding(2.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
-                                GridIcon(item, content.iconDp, content.roundness)
-                                if (content.labels) Text(item.label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+                                if (content.refs.getOrNull(i)?.id == com.appname.onehand.core.model.ActionIds.GRID_SPACE) Spacer(Modifier.size(content.iconDp.dp))
+                                else GridIcon(item, content.iconDp, content.roundness)
+                                if (content.labels && content.refs.getOrNull(i)?.id != com.appname.onehand.core.model.ActionIds.GRID_SPACE) Text(item.label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
                             }
                         }
                         // Keep the last row's icons on the same columns as the rows above.
@@ -655,4 +666,62 @@ private fun stringRes(id: Int, vararg args: Any): String = androidx.compose.ui.r
 /** Lets the grid panel save a new icon order without knowing about settings storage. */
 object RingReorderBridge {
     var handler: ((ringId: String, refs: List<ActionRef>) -> Unit)? = null
+}
+
+/** A ring as a list of rows by the screen edge, level with where it was opened; scrolls when there are many. */
+@Composable
+private fun RingListPanel(content: PanelContent.RingList, onClose: () -> Unit, onRun: (ActionRef) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(24.dp)
+    val place = if (content.anchorY < 0f) Modifier else Modifier.layout { measurable, constraints ->
+        val p = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+        val x = if (content.side == Edge.RIGHT) constraints.maxWidth - p.width else 0
+        val y = (content.anchorY - p.height / 2f).toInt().coerceIn(0, (constraints.maxHeight - p.height).coerceAtLeast(0))
+        layout(constraints.maxWidth, constraints.maxHeight) { p.place(x, y) }
+    }
+    Column(
+        place
+            .padding(12.dp)
+            .widthIn(max = 280.dp)
+            .fillMaxWidth(0.7f)
+            .heightIn(max = 460.dp)
+            .clip(shape)
+            .background(c.surfaceContainerHigh.copy(alpha = 0.94f))
+            .border(1.dp, c.outlineVariant.copy(alpha = 0.6f), shape)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+            .verticalScroll(rememberScrollState())
+            .padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        content.items.forEachIndexed { i, item ->
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                    .clickable { content.refs.getOrNull(i)?.let(onRun); onClose() }
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                GridIcon(item, 40, 35)
+                Text(item.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+/** Lays grid cells into rows: a divider takes a row of its own and ends the row before it. */
+internal fun gridRows(idx: List<Int>, columns: Int, actionId: (Int) -> String?): List<List<Int>> {
+    val rows = mutableListOf<List<Int>>()
+    var cur = mutableListOf<Int>()
+    for (i in idx) {
+        if (actionId(i) == com.appname.onehand.core.model.ActionIds.GRID_DIVIDER) {
+            if (cur.isNotEmpty()) rows.add(cur)
+            rows.add(listOf(i))
+            cur = mutableListOf()
+        } else {
+            cur.add(i)
+            if (cur.size == columns) { rows.add(cur); cur = mutableListOf() }
+        }
+    }
+    if (cur.isNotEmpty()) rows.add(cur)
+    return rows
 }

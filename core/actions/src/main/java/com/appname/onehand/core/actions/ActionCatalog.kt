@@ -26,6 +26,8 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.VolumeDown
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.CropFree
+import androidx.compose.material.icons.rounded.HorizontalRule
 import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.AirplanemodeActive
 import androidx.compose.material.icons.rounded.Alarm
@@ -190,6 +192,8 @@ object ActionCatalog {
         CustomAction(ActionIds.OPEN_PIE, R.string.a_open_pie, R.string.a_open_pie_sub, D, Icons.Rounded.Keyboard, listOf(Requirement.ACCESSIBILITY)) { ctx ->
             ctx.requireHost()?.showPie()?.let { true } ?: false
         },
+        CustomAction(ActionIds.GRID_SPACE, R.string.a_grid_space, R.string.a_grid_space_sub, D, Icons.Rounded.CropFree) { _ -> true },
+        CustomAction(ActionIds.GRID_DIVIDER, R.string.a_grid_divider, R.string.a_grid_divider_sub, D, Icons.Rounded.HorizontalRule) { _ -> true },
         CustomAction(ActionIds.OCR_SCREEN, R.string.a_ocr, R.string.a_ocr_sub, D, Icons.Rounded.DocumentScanner, listOf(Requirement.ACCESSIBILITY)) { ctx ->
             ctx.requireHost()?.startOcr()?.let { true } ?: false
         },

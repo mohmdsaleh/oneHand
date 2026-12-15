@@ -91,4 +91,7 @@
     <string name="swipe_opens_sub">أوقفه لتستعمل هذا المقبض بالنقر والنقر المزدوج والضغط المطوّل فقط.</string>
     <string name="swipe_to_system">ترك السحب للهاتف</string>
     <string name="swipe_to_system_sub">عند إيقاف السحب، يعمل السحب من هذا المقبض كإيماءة الهاتف نفسها (الرجوع) بدل تجاهله.</string>
+    <string name="swipe_ring">السحب يفتح</string>
+    <string name="swipe_ring_sub">اختر حلقة لتظهر كقائمة قصيرة بجانب إصبعك، أو أبقِ الدائرة العادية. حتى 9 صفوف، والتطبيقات الأخيرة تتحدّث في كل سحبة.</string>
+    <string name="swipe_ring_pie">الدائرة العادية</string>
 </resources>

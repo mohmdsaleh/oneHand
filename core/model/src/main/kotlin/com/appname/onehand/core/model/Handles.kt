@@ -82,6 +82,8 @@ data class HandleConfig(
     val openLockMs: Int = 0,
     /** Off: swiping inward from this handle opens nothing; only its tap, double tap and hold gestures work. */
     val swipeOpens: Boolean = true,
+    /** A ring to show as a short list by the finger when swiping inward, instead of the pie. Empty: the normal pie. */
+    val swipeRing: String = "",
     /** With [swipeOpens] off: a swipe from this handle is left to the phone (back gesture and so on). */
     val swipeToSystem: Boolean = true,
     /** Which screen this handle lives on. */

@@ -99,4 +99,7 @@
     <string name="ring_place_center">المنتصف</string>
     <string name="ring_place_top">الأعلى</string>
     <string name="ring_place_bottom">الأسفل</string>
+    <string name="ring_style_list">قائمة</string>
+    <string name="ring_preview_title">معاينة</string>
+    <string name="ring_preview_empty">أضف عناصر لترى الشبكة. استخدم "مساحة فارغة" و"خط فاصل" لتشكيلها.</string>
 </resources>

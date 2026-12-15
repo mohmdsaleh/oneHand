@@ -193,7 +193,7 @@ data class RingConfig(
 }
 
 @Serializable
-enum class RingLook { PIE, GRID }
+enum class RingLook { PIE, GRID, LIST }
 
 /** Where a grid card sits on the screen. */
 @Serializable

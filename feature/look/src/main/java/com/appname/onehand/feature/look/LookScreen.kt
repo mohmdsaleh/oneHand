@@ -398,7 +398,7 @@ fun LookScreen(viewModel: SettingsEditorViewModel = hiltViewModel()) {
         item { SectionHeader(stringResource(R.string.section_every)) }
         item {
             GroupCard(GroupPos.FIRST) {
-                SizeSlider(stringResource(R.string.pie_size), settings.pieSizeDp, unit, 120..240, { v -> viewModel.edit { it.copy(pieSizeDp = v) } })
+                SizeSlider(stringResource(R.string.pie_size), settings.pieSizeDp, unit, 60..240, { v -> viewModel.edit { it.copy(pieSizeDp = v) } })
             }
         }
         item {

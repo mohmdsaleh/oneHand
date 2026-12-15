@@ -33,6 +33,9 @@ object ActionIds {
     const val PASTE_LAST = "paste_last"
     const val REPEAT_LAST = "repeat_last"
     const val OPEN_PIE = "open_pie"
+    /** Grid layout helpers: an empty cell and a full-width line. They do nothing when tapped. */
+    const val GRID_SPACE = "grid_space"
+    const val GRID_DIVIDER = "grid_divider"
     const val OCR_SCREEN = "ocr_screen"
     const val FLASHLIGHT = "flashlight"
     const val AUTO_ROTATE = "auto_rotate"

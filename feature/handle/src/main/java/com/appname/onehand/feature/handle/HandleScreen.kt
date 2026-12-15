@@ -191,7 +191,7 @@ fun HandleScreen(viewModel: SettingsEditorViewModel = hiltViewModel()) {
                 )
                 Spacer(Modifier.height(8.dp))
                 // The length runs along the screen edge, so in percent mode it is a share of the screen height.
-                SizeSlider(stringResource(R.string.length), handle.lengthDp, unit, 48..260, { v -> edit { it.copy(lengthDp = v) } }, referenceDp = SizeConversion.NOMINAL_HEIGHT_DP)
+                SizeSlider(stringResource(R.string.length), handle.lengthDp, unit, 2..260, { v -> edit { it.copy(lengthDp = v) } }, referenceDp = SizeConversion.NOMINAL_HEIGHT_DP)
                 SizeSlider(stringResource(R.string.thickness), handle.thicknessDp, unit, 2..16, { v -> edit { it.copy(thicknessDp = v) } })
                 LabeledSlider(stringResource(R.string.height), "${handle.positionPercent}%", handle.positionPercent.toFloat(), { v -> edit { it.copy(positionPercent = v.roundToInt()) } }, 5f..95f)
             }
@@ -219,7 +219,7 @@ fun HandleScreen(viewModel: SettingsEditorViewModel = hiltViewModel()) {
                     if (custom != null) {
                         fun set(t: (com.appname.onehand.core.model.HandleLayout) -> com.appname.onehand.core.model.HandleLayout) =
                             edit { h -> h.copy(layouts = h.layouts + (key to t(h.layouts[key] ?: h.layoutFor(key)))) }
-                        SizeSlider(stringResource(R.string.length), shown.lengthDp, unit, 48..260, { v -> set { it.copy(lengthDp = v) } }, referenceDp = SizeConversion.NOMINAL_HEIGHT_DP)
+                        SizeSlider(stringResource(R.string.length), shown.lengthDp, unit, 2..260, { v -> set { it.copy(lengthDp = v) } }, referenceDp = SizeConversion.NOMINAL_HEIGHT_DP)
                         SizeSlider(stringResource(R.string.thickness), shown.thicknessDp, unit, 2..16, { v -> set { it.copy(thicknessDp = v) } })
                         LabeledSlider(stringResource(R.string.height), "${shown.positionPercent}%", shown.positionPercent.toFloat(), { v -> set { it.copy(positionPercent = v.roundToInt()) } }, 5f..95f)
                     }
@@ -327,6 +327,28 @@ fun HandleScreen(viewModel: SettingsEditorViewModel = hiltViewModel()) {
                 pos = GroupPos.LAST,
                 enabled = !handle.swipeOpens,
             )
+        }
+        item {
+            GroupCard(GroupPos.SINGLE) {
+                Text(stringResource(R.string.swipe_ring), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.swipe_ring_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(8.dp))
+                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.FilterChip(
+                        selected = handle.swipeRing.isBlank(),
+                        onClick = { viewModel.editHandle(handle.id) { it.copy(swipeRing = "") } },
+                        label = { Text(stringResource(R.string.swipe_ring_pie)) },
+                    )
+                    settings.rings.forEach { r ->
+                        androidx.compose.material3.FilterChip(
+                            selected = handle.swipeRing == r.id,
+                            onClick = { viewModel.editHandle(handle.id) { it.copy(swipeRing = r.id) } },
+                            label = { Text(r.name) },
+                        )
+                    }
+                }
+            }
         }
         item { SectionHeader(stringResource(R.string.section_open_lock)) }
         item {

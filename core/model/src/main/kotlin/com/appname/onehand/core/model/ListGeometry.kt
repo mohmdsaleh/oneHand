@@ -140,7 +140,7 @@ data class ListGeometry(
     fun extItemHeight(count: Int): Float {
         if (count <= 0 || screenHeight <= 0f) return rowHeight
         val margin = gap * 2f
-        return min(rowHeight, (screenHeight - 2f * margin - (count - 1) * gap) / count).coerceAtLeast(rowHeight * 0.4f)
+        return min(rowHeight, (screenHeight - 2f * margin - (count - 1) * gap) / count).coerceAtLeast(rowHeight * 0.3f)
     }
 
     private fun extColumn(owner: Int, count: Int): RectF {

@@ -124,7 +124,7 @@ fun RingEditorScreen(ringId: String, onBack: () -> Unit, viewModel: SettingsEdit
             )
             Text(stringResource(R.string.ring_look_title), style = androidx.compose.material3.MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
             androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 6.dp)) {
-                listOf(com.appname.onehand.core.model.RingLook.PIE to R.string.ring_style_pie, com.appname.onehand.core.model.RingLook.GRID to R.string.ring_style_grid).forEach { (st, label) ->
+                listOf(com.appname.onehand.core.model.RingLook.PIE to R.string.ring_style_pie, com.appname.onehand.core.model.RingLook.GRID to R.string.ring_style_grid, com.appname.onehand.core.model.RingLook.LIST to R.string.ring_style_list).forEach { (st, label) ->
                     androidx.compose.material3.FilterChip(
                         selected = ring.look == st,
                         onClick = { viewModel.edit { s -> s.copy(rings = s.rings.map { if (it.id == ringId) it.copy(look = st) else it }) } },
@@ -133,6 +133,8 @@ fun RingEditorScreen(ringId: String, onBack: () -> Unit, viewModel: SettingsEdit
                 }
             }
             if (ring.look == com.appname.onehand.core.model.RingLook.GRID) {
+                Text(stringResource(R.string.ring_preview_title), style = androidx.compose.material3.MaterialTheme.typography.labelLarge)
+                GridPreview(ring, settings.rings)
                 Text(stringResource(R.string.ring_grid_hint), style = androidx.compose.material3.MaterialTheme.typography.bodySmall, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant)
                 androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.ring_grid_columns))
