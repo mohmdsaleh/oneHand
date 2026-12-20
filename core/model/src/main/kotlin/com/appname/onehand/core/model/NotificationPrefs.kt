@@ -132,8 +132,9 @@ object NotifSwipe {
 
     /** Mark as read needs a button on the notification; without one it removes it, as before. */
     fun effective(a: NotifSwipeAction, hasReadButton: Boolean, clearable: Boolean): NotifSwipeAction = when {
-        a == NotifSwipeAction.READ && !hasReadButton -> if (clearable) NotifSwipeAction.REMOVE else NotifSwipeAction.NONE
-        !clearable && (a == NotifSwipeAction.REMOVE || a == NotifSwipeAction.SNOOZE) -> NotifSwipeAction.NONE
+        // Notices the system won't let go of are removed the hard way (see NotificationBridge.forceRemove), so a swipe still works on them.
+        a == NotifSwipeAction.READ && !hasReadButton -> NotifSwipeAction.REMOVE
+        !clearable && a == NotifSwipeAction.SNOOZE -> NotifSwipeAction.NONE
         else -> a
     }
 }

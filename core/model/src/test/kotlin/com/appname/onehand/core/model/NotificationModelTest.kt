@@ -152,7 +152,8 @@ class NotificationModelTest {
         assertEquals(NotifSwipeAction.REMOVE, NotifSwipe.pick(p, false, 0.5f))
         assertEquals(NotifSwipeAction.SNOOZE, NotifSwipe.pick(p, false, 0.9f))
         assertEquals(NotifSwipeAction.REMOVE, NotifSwipe.effective(NotifSwipeAction.READ, false, true))
-        assertEquals(NotifSwipeAction.NONE, NotifSwipe.effective(NotifSwipeAction.REMOVE, true, false))
+        assertEquals(NotifSwipeAction.REMOVE, NotifSwipe.effective(NotifSwipeAction.REMOVE, true, false))
+        assertEquals(NotifSwipeAction.NONE, NotifSwipe.effective(NotifSwipeAction.SNOOZE, true, false))
         assertEquals(NotifSwipeAction.READ, NotifSwipe.effective(NotifSwipeAction.READ, true, true))
     }
 }

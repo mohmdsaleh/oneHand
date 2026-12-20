@@ -134,6 +134,15 @@ class SystemControls @Inject constructor(
         else -> setVolume(streamFor(target), value)
     }
 
+    /** Switches one notification channel of [pkg] off (or all its channels when [channelId] is null) through Shizuku. */
+    suspend fun silenceChannel(pkg: String, channelId: String?): Int {
+        val uid = runCatching { context.packageManager.getApplicationInfo(pkg, 0).uid }.getOrDefault(if (pkg == "android") 1000 else -1)
+        if (uid < 0) return -2
+        return shell.setChannelImportance(0, pkg, uid, channelId)
+    }
+
+    suspend fun allowSensitiveNotifications(): Boolean = shell.allowSensitiveNotifications(context.packageName)
+
     // ---- Font size: the system font scale, 0.85 .. 1.3 (needs the "modify system settings" permission) ----
     fun fontScaleValue(): Float =
         ((Settings.System.getFloat(context.contentResolver, Settings.System.FONT_SCALE, 1f) - FONT_MIN) / (FONT_MAX - FONT_MIN)).coerceIn(0f, 1f)

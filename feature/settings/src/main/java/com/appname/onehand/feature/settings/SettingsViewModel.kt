@@ -46,6 +46,14 @@ class SettingsViewModel @Inject constructor(
     fun edit(transform: (AppSettings) -> AppSettings) = repository.edit(transform)
 
     /** Hides (or restores) the Android system's own notification channels, through Shizuku. Tells the person what happened. */
+    /** Lets the notification panel read SMS and codes that Android 15+ hides from listeners. */
+    fun allowSensitive() {
+        viewModelScope.launch {
+            val ok = shizuku.allowSensitiveNotifications(context.packageName)
+            android.widget.Toast.makeText(context, context.getString(if (ok) R.string.notif_sens_done else R.string.notif_sens_failed), android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
     fun silenceSystemNotices(hide: Boolean) {
         viewModelScope.launch {
             val n = shizuku.setChannelImportance(if (hide) 0 else 2)

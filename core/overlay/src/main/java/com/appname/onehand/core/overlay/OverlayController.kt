@@ -365,10 +365,17 @@ class OverlayController(
 
     // ------------------------------------------------------------------ public API
 
+    private var sensitiveTried = false
+
     fun apply(newSettings: AppSettings, shouldBeActive: Boolean) {
         val norm = newSettings.normalized()
         global = norm
         NotificationPrefsBridge.set(norm.notificationPrefs)
+        if (Build.VERSION.SDK_INT >= 35 && !sensitiveTried && deps.permissions.refresh().shizukuGranted) {
+            sensitiveTried = true
+            scope.launch { deps.controls.allowSensitiveNotifications() }
+        }
+        com.appname.onehand.core.actions.NotificationBridge.channelSilencer = { p, c -> deps.controls.silenceChannel(p, c) }
         // Keep using the handle that is active; if it is gone, fall back to the first one that is on.
         val id = activeHandleId?.takeIf { want -> norm.handles.any { it.id == want && mine(it) } }
             ?: norm.handles.firstOrNull { it.enabled && mine(it) }?.id ?: norm.handles.firstOrNull()?.id

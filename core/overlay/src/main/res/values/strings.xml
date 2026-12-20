@@ -166,4 +166,8 @@
     <string name="grid_w_off">Off</string>
     <string name="grid_w_unknown">—</string>
     <string name="grid_w_timer">Timer (min)</string>
+    <string name="panel_force_remove">Remove (even a stubborn notice)</string>
+    <string name="panel_force_removed">Removed</string>
+    <string name="panel_force_silenced">Removed, and that notification type is now switched off for the app</string>
+    <string name="panel_force_hidden">The system won\'t let it go, so it is hidden from this list. Turn it off in the app\'s notification settings that just opened, or allow Shizuku to switch it off for you.</string>
 </resources>

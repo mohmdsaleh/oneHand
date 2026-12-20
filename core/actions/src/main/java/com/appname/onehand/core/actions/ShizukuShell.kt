@@ -162,7 +162,7 @@ class ShizukuShell @Inject constructor() {
      * Needs a privileged caller: it works when Shizuku runs with root and may be refused when it runs through ADB.
      * @return how many channels were changed, or a negative number when nothing could be done.
      */
-    suspend fun setChannelImportance(importance: Int, pkg: String = "android", uid: Int = 1000): Int = withContext(Dispatchers.IO) {
+    suspend fun setChannelImportance(importance: Int, pkg: String = "android", uid: Int = 1000, channelId: String? = null): Int = withContext(Dispatchers.IO) {
         if (!isGranted()) return@withContext -1
         runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) HiddenApiBypass.addHiddenApiExemptions("")
@@ -176,7 +176,7 @@ class ShizukuShell @Inject constructor() {
             val update = nm.javaClass.methods.first { it.name == "updateNotificationChannelForPackage" }
             var n = 0
             for (ch in channels) {
-                if (ch.importance == importance) continue
+                if (ch.importance == importance || (channelId != null && ch.id != channelId)) continue
                 ch.importance = importance
                 update.invoke(nm, pkg, uid, ch)
                 n++
@@ -187,6 +187,18 @@ class ShizukuShell @Inject constructor() {
             AppLog.log("Shizuku", "Channel change failed: ${it.cause?.message ?: it.message}")
             -2
         }
+    }
+
+    /**
+     * Android 15+ replaces the text of "sensitive" notifications (codes, SMS) with "Sensitive notification content hidden"
+     * for notification listeners. This lets our app see them again. Needs Shizuku.
+     * @return true when the setting was applied.
+     */
+    suspend fun allowSensitiveNotifications(pkg: String): Boolean {
+        if (!isGranted()) return false
+        val a = exec("appops set --uid $pkg RECEIVE_SENSITIVE_NOTIFICATIONS allow").ok
+        val b = exec("appops set $pkg RECEIVE_SENSITIVE_NOTIFICATIONS allow").ok
+        return a || b
     }
 
     companion object {

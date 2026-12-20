@@ -1,5 +1,6 @@
 package com.appname.onehand.core.overlay
 
+import kotlinx.coroutines.launch
 import android.text.format.DateUtils
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -504,6 +505,17 @@ private fun NotificationCard(
     val extracted = remember(n, prefs.showExtracted) { if (prefs.showExtracted) NotificationExtract.extract(n) else Extracted(emptyList(), emptyList(), emptyList()) }
     val plain = remember(n) { com.appname.onehand.core.model.NotificationShare.plainText(n) }
     var reminding by remember { mutableStateOf(false) }
+    val forceScope = androidx.compose.runtime.rememberCoroutineScope()
+    fun removeHard() {
+        forceScope.launch {
+            val msg = when (NotificationBridge.forceRemove(context, n)) {
+                NotificationBridge.RemoveResult.REMOVED -> R.string.panel_force_removed
+                NotificationBridge.RemoveResult.SILENCED -> R.string.panel_force_silenced
+                NotificationBridge.RemoveResult.HIDDEN -> R.string.panel_force_hidden
+            }
+            android.widget.Toast.makeText(context, context.getString(msg), android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
     var customMinutes by remember { mutableStateOf("") }
     val doneFmt = stringResource(R.string.panel_remind_done, 0)
     val blocked = stringResource(R.string.panel_remind_blocked)
@@ -598,7 +610,7 @@ private fun NotificationCard(
                             val act = NotifSwipe.effective(NotifSwipe.pick(prefs, dragX > 0, frac), readAction != null, n.clearable)
                             if (frac <= NotifSwipe.ARM || act == NotifSwipeAction.NONE) dragX = 0f
                             else when (act) {
-                                NotifSwipeAction.REMOVE -> NotificationBridge.dismiss(n.key)
+                                NotifSwipeAction.REMOVE -> if (n.clearable) NotificationBridge.dismiss(n.key) else { removeHard(); dragX = 0f }
                                 NotifSwipeAction.READ -> readAction?.let { NotificationBridge.runAction(context, listOf(n.key), it.title.trim().lowercase()) }
                                 NotifSwipeAction.SNOOZE -> {
                                     val m = prefs.remindPresets.firstOrNull() ?: 15
@@ -685,6 +697,7 @@ private fun NotificationCard(
                 }
                 MiniIcon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, stringResource(if (expanded) R.string.panel_collapse else R.string.panel_expand), onClick = onToggle)
                 if (n.clearable) MiniIcon(Icons.Rounded.Close, stringResource(R.string.panel_remove)) { NotificationBridge.dismiss(n.key) }
+                else MiniIcon(Icons.Rounded.Close, stringResource(R.string.panel_force_remove)) { removeHard() }
             }
             if (menuOpen && prefs.toolsInMenu && !selecting) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {

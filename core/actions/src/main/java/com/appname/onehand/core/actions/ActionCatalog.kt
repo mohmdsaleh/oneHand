@@ -144,7 +144,7 @@ object ActionCatalog {
         GlobalAction(ActionIds.NOTIFICATIONS, R.string.a_notifications, R.string.a_notifications_sub, N, Icons.Rounded.Notifications, AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS),
         GlobalAction(ActionIds.QUICK_SETTINGS, R.string.a_quick_settings, R.string.a_quick_settings_sub, N, Icons.Rounded.Tune, AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS),
         CustomAction(ActionIds.CLEAR_NOTIFICATIONS, R.string.a_clear_notifications, R.string.a_clear_notifications_sub, N, Icons.Rounded.ClearAll, listOf(Requirement.NOTIFICATION_ACCESS)) { ctx ->
-            val ok = NowPlayingBridge.clearAllNotifications()
+            val ok = NowPlayingBridge.clearAllNotifications(ctx.context)
             if (!ok) ctx.toast(R.string.toast_listener_not_connected)
             ok
         },

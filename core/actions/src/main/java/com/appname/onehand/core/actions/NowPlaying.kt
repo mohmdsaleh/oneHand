@@ -60,6 +60,25 @@ object NowPlayingBridge {
         return runCatching { l.cancelAllNotifications(); true }.getOrDefault(false)
     }
 
+    /**
+     * Clears every notification that can be cleared. When the listener is not connected (it was killed, or access was just
+     * granted) it is asked to reconnect and waited for. Ongoing notifications (music, calls) stay, like the system's own button.
+     */
+    suspend fun clearAllNotifications(context: android.content.Context): Boolean {
+        if (listener == null) {
+            runCatching { NotificationListenerService.requestRebind(ComponentName(context, MediaNotificationListener::class.java)) }
+            repeat(15) { if (listener == null) kotlinx.coroutines.delay(200) }
+        }
+        val l = listener ?: return false
+        return runCatching {
+            l.cancelAllNotifications()
+            // Some devices ignore the bulk call: cancel what is left one by one.
+            val left = l.activeNotifications.orEmpty().filter { it.isClearable }
+            if (left.isNotEmpty()) l.cancelNotifications(left.map { it.key }.toTypedArray())
+            true
+        }.getOrDefault(false)
+    }
+
     internal fun onSessions(controllers: List<MediaController>) {
         val best = controllers.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
             ?: controllers.firstOrNull()

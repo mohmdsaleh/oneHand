@@ -22,6 +22,8 @@ data class NotifInfo(
     val timeMs: Long = 0L,
     val ongoing: Boolean = false,
     val clearable: Boolean = true,
+    /** The notification channel it was posted on; needed to switch a stubborn notice off for good. */
+    val channelId: String = "",
     /** The number the app puts on the notification (Notification.number), 0 when it gives none. */
     val number: Int = 0,
     /** How many notifications of this app share this title (separate messages from one sender). */

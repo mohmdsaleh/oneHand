@@ -442,4 +442,8 @@
     <string name="sprofile_handles">المقابض الظاهرة</string>
     <string name="sprofile_add">إضافة إعداد</string>
     <string name="sprofile_delete">حذف هذا الإعداد</string>
+    <string name="notif_sens">إظهار نص الرسائل والأكواد المخفية (Shizuku)</string>
+    <string name="notif_sens_sub">أندرويد 15 وما بعده يستبدل الإشعارات الحساسة بعبارة «Sensitive notification content hidden». هذا الخيار يسمح للتطبيق بقراءتها من جديد.</string>
+    <string name="notif_sens_done">تم. الرسائل الجديدة ستُظهر نصها.</string>
+    <string name="notif_sens_failed">تعذّر التغيير. يجب أن يكون Shizuku يعمل ومسموحًا لهذا التطبيق.</string>
 </resources>

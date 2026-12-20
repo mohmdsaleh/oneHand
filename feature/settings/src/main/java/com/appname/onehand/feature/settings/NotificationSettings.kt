@@ -189,6 +189,12 @@ fun NotificationSettingsScreen(onBack: () -> Unit, onExcluded: () -> Unit, onSha
         item { SwitchRow(stringResource(R.string.notif_toolbar_bottom), stringResource(R.string.notif_toolbar_bottom_sub), p.toolbarBottom, { v -> edit { it.copy(toolbarBottom = v) } }, pos = GroupPos.MIDDLE) }
         item { SwitchRow(stringResource(R.string.notif_ultra), stringResource(R.string.notif_ultra_sub), p.ultraCompact, { v -> edit { it.copy(ultraCompact = v) } }, pos = GroupPos.MIDDLE) }
         item { SwitchRow(stringResource(R.string.notif_dock), stringResource(R.string.notif_dock_sub), p.dockSide, { v -> edit { it.copy(dockSide = v) } }, pos = GroupPos.MIDDLE) }
+        item {
+            androidx.compose.material3.OutlinedButton(onClick = { viewModel.allowSensitive() }, modifier = androidx.compose.ui.Modifier.fillMaxWidth()) {
+                androidx.compose.material3.Text(stringResource(R.string.notif_sens))
+            }
+            androidx.compose.material3.Text(stringResource(R.string.notif_sens_sub), style = androidx.compose.material3.MaterialTheme.typography.bodySmall, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         item { SwitchRow(stringResource(R.string.notif_sys), stringResource(R.string.notif_sys_sub), p.removeSystemNotices, { v -> edit { it.copy(removeSystemNotices = v) }; if (v) viewModel.silenceSystemNotices(true) }, pos = GroupPos.MIDDLE) }
         item {
             androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {

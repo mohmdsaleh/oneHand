@@ -260,9 +260,12 @@ object NotificationBridge {
         }
     }
 
+    /** Notifications the system would not let go of, hidden from the panel instead. */
+    private val hidden = HashSet<String>()
+
     private fun refreshItems(l: NotificationListenerService) {
         _items.value = runCatching {
-            l.activeNotifications.orEmpty()
+            l.activeNotifications.orEmpty().also { act -> hidden.retainAll(act.map { it.key }.toSet()) }.filter { it.key !in hidden }
                 .filter { it.packageName != l.packageName && it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 }
                 .sortedByDescending { it.postTime }
                 .take(60)
@@ -306,7 +309,7 @@ object NotificationBridge {
             subText = str(Notification.EXTRA_SUB_TEXT), lines = lines, messages = messages,
             isConversation = conversation, isGroupChat = x.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION),
             timeMs = if (n.`when` > 0) n.`when` else sbn.postTime,
-            ongoing = sbn.isOngoing, clearable = sbn.isClearable, number = n.number,
+            ongoing = sbn.isOngoing, clearable = sbn.isClearable, channelId = n.channelId.orEmpty(), number = n.number,
         )
         val actions = n.actions.orEmpty().map { NotifAction(it.title?.toString().orEmpty(), it.actionIntent, it.remoteInputs) }
             .filter { it.title.isNotBlank() }
@@ -353,14 +356,62 @@ object NotificationBridge {
     }
 
     fun dismissKeys(keys: Collection<String>) {
-        val k = _items.value.filter { it.info.key in keys && it.info.clearable }.map { it.info.key }
+        val all = _items.value.filter { it.info.key in keys }
+        val k = all.filter { it.info.clearable }.map { it.info.key }
         runCatching { if (k.isNotEmpty()) listener?.cancelNotifications(k.toTypedArray()) }
+        hideStubborn(all.filter { !it.info.clearable }.map { it.info.key })
+    }
+
+    /** Ongoing notices the system keeps: try to cancel them, and hide what stays so "clear all" leaves the panel empty. */
+    private fun hideStubborn(keys: List<String>) {
+        if (keys.isEmpty()) return
+        keys.forEach { k -> runCatching { listener?.cancelNotification(k) } }
+        hidden.addAll(keys)
+        refresh()
     }
 
     fun dismiss(key: String) { runCatching { listener?.cancelNotification(key) } }
+
+    enum class RemoveResult { REMOVED, SILENCED, HIDDEN }
+
+    /** Set by the overlay: switches a notification channel off through Shizuku; returns how many channels changed, negative on failure. */
+    @Volatile var channelSilencer: (suspend (pkg: String, channelId: String?) -> Int)? = null
+
+    private fun stillThere(key: String): Boolean = runCatching { listener?.activeNotifications.orEmpty().any { it.key == key } }.getOrDefault(false)
+
+    /**
+     * Removes a notification the normal way, and when the system refuses (ongoing notices such as a file manager's
+     * or "displaying over other apps"): switches its channel off with Shizuku, and if that is not possible hides it
+     * from the panel and opens the app's notification settings so it can be turned off there.
+     */
+    suspend fun forceRemove(context: android.content.Context, info: com.appname.onehand.core.model.NotifInfo): RemoveResult {
+        val l = listener
+        runCatching { l?.cancelNotification(info.key) }
+        kotlinx.coroutines.delay(350)
+        if (!stillThere(info.key)) return RemoveResult.REMOVED
+        val n = channelSilencer?.invoke(info.pkg, info.channelId.ifBlank { null }) ?: -1
+        if (n > 0) {
+            kotlinx.coroutines.delay(500)
+            runCatching { l?.cancelNotification(info.key) }
+            kotlinx.coroutines.delay(200)
+            if (!stillThere(info.key)) return RemoveResult.SILENCED
+        }
+        hidden.add(info.key)
+        refresh()
+        runCatching {
+            context.startActivity(
+                android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, info.pkg)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+        return RemoveResult.HIDDEN
+    }
     fun dismissApp(pkg: String) {
-        val keys = _items.value.filter { it.info.pkg == pkg && it.info.clearable }.map { it.info.key }
+        val mine = _items.value.filter { it.info.pkg == pkg }
+        val keys = mine.filter { it.info.clearable }.map { it.info.key }
         runCatching { if (keys.isNotEmpty()) listener?.cancelNotifications(keys.toTypedArray()) }
+        hideStubborn(mine.filter { !it.info.clearable }.map { it.info.key })
     }
     fun clearAll() { runCatching { listener?.cancelAllNotifications() } }
     val connected: Boolean get() = listener != null

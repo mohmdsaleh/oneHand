@@ -32,13 +32,28 @@ object NotificationReminders {
     /** @return false when notifications are blocked, so the reminder could not be shown later. */
     fun schedule(context: Context, pkg: String, title: String, text: String, minutes: Int): Boolean {
         val nm = context.getSystemService(NotificationManager::class.java)
-        if (!nm.areNotificationsEnabled()) return false
+        if (!nm.areNotificationsEnabled()) {
+            // Switched off (on Android 13+ the permission was never granted): take the user to the switch.
+            runCatching {
+                context.startActivity(
+                    Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }
+            return false
+        }
         val id = (System.currentTimeMillis() % Int.MAX_VALUE).toInt()
         val intent = Intent(ACTION).setPackage(context.packageName)
             .putExtra("pkg", pkg).putExtra("title", title).putExtra("text", text).putExtra("id", id)
         val pi = PendingIntent.getBroadcast(context, id, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val at = System.currentTimeMillis() + minutes * 60_000L
-        context.getSystemService(AlarmManager::class.java).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+        val am = context.getSystemService(AlarmManager::class.java)
+        val exact = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
+        runCatching {
+            if (exact) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+        }.onFailure { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi) }
         return true
     }
 

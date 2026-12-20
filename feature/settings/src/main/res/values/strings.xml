@@ -439,4 +439,8 @@
     <string name="sprofile_handles">Handles shown</string>
     <string name="sprofile_add">Add a setup</string>
     <string name="sprofile_delete">Delete this setup</string>
+    <string name="notif_sens">Show hidden SMS and code text (Shizuku)</string>
+    <string name="notif_sens_sub">Android 15 and later replaces sensitive notifications with "Sensitive notification content hidden". This allows the app to read them again.</string>
+    <string name="notif_sens_done">Done. New messages will show their text.</string>
+    <string name="notif_sens_failed">Could not change it. Shizuku must be running and allowed for this app.</string>
 </resources>

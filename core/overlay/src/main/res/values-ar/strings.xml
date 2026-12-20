@@ -167,4 +167,8 @@
     <string name="grid_w_off">متوقف</string>
     <string name="grid_w_unknown">—</string>
     <string name="grid_w_timer">مؤقّت (دقيقة)</string>
+    <string name="panel_force_remove">إزالة (حتى الإشعار العنيد)</string>
+    <string name="panel_force_removed">تمت الإزالة</string>
+    <string name="panel_force_silenced">تمت الإزالة، وأُوقف هذا النوع من الإشعارات للتطبيق</string>
+    <string name="panel_force_hidden">النظام لا يسمح بحذفه، فأخفيناه من هذه القائمة. أوقفه من إعدادات إشعارات التطبيق التي فُتحت الآن، أو فعّل Shizuku ليوقفه عنك.</string>
 </resources>
