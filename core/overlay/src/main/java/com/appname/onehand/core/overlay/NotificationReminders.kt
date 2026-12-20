@@ -44,7 +44,8 @@ object NotificationReminders {
             return false
         }
         val id = (System.currentTimeMillis() % Int.MAX_VALUE).toInt()
-        val intent = Intent(ACTION).setPackage(context.packageName)
+        // Explicit: the receiver has no intent filter, so a plain action broadcast would never reach it.
+        val intent = Intent(context, ReminderReceiver::class.java).setAction(ACTION)
             .putExtra("pkg", pkg).putExtra("title", title).putExtra("text", text).putExtra("id", id)
         val pi = PendingIntent.getBroadcast(context, id, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val at = System.currentTimeMillis() + minutes * 60_000L

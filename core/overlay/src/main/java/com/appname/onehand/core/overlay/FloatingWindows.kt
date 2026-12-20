@@ -119,7 +119,7 @@ class FloatingWindows(
         val saved = if (docked) null else if (custom == null || custom.remember) positions.get(displayKey(), id)?.takeIf { it.w > 0 } else null
         val rect = (saved ?: start).clamp(sw, sh, dp(MIN_W_DP), dp(MIN_H_DP))
         // Only text windows may take focus, so the on-screen keyboard works there while everything else leaves the app underneath alone.
-        val focusable = id == ModuleIds.NOTES || id == ModuleIds.OCR_RESULT
+        val focusable = id == ModuleIds.NOTES || id == ModuleIds.OCR_RESULT || id == ModuleIds.NOTIFICATION_LIST
         var flags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
             WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
         if (!focusable) flags = flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE

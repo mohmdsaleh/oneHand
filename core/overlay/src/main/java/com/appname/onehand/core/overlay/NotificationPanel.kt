@@ -745,6 +745,9 @@ private fun NotificationCard(
                         placeholder = { Text(stringResource(R.string.panel_minutes)) }, singleLine = true,
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
                     )
+                    // Steps for when no keyboard is available.
+                    TextButton(onClick = { customMinutes = ((customMinutes.toIntOrNull() ?: 0) - 5).coerceAtLeast(1).toString() }) { Text("−5") }
+                    TextButton(onClick = { customMinutes = ((customMinutes.toIntOrNull() ?: 0) + 5).coerceAtMost(9999).toString() }) { Text("+5") }
                     TextButton(
                         onClick = { customMinutes.toIntOrNull()?.takeIf { it > 0 }?.let { remind(it); reminding = false; customMinutes = "" } },
                         enabled = customMinutes.toIntOrNull()?.let { it > 0 } == true,
