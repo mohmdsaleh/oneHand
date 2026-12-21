@@ -72,7 +72,7 @@ object NotificationReminders {
     }
 
     private fun alarmIntent(context: Context, id: Int, flags: Int): PendingIntent? =
-        PendingIntent.getBroadcast(context, id, Intent(context, ReminderReceiver::class.java).setAction(ACTION), PendingIntent.FLAG_IMMUTABLE or flags)
+        PendingIntent.getBroadcast(context, id, Intent(context, ReminderReceiver::class.java).setAction(ACTION).putExtra("id", id), PendingIntent.FLAG_IMMUTABLE or flags)
 
     private fun setAlarm(context: Context, id: Int, at: Long) {
         val pi = alarmIntent(context, id, PendingIntent.FLAG_UPDATE_CURRENT) ?: return
