@@ -164,6 +164,8 @@ data class AppSettings(
     val keyShortcuts: List<KeyShortcut> = emptyList(),
     /** Module panels open as separate movable, resizable windows instead of one modal panel. */
     val floatingWindows: Boolean = false,
+    /** Floating windows and panels are closed when the phone locks or the screen goes off, so they never sit over the lock screen. */
+    val closeFloatingOnLock: Boolean = true,
 
     /** Text snippets: typing a trigger in any field offers or inserts a ready text. */
     /** Language(s) the screen-text reader looks for. */

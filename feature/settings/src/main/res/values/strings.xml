@@ -443,4 +443,6 @@
     <string name="notif_sens_sub">Android 15 and later replaces sensitive notifications with "Sensitive notification content hidden". This allows the app to read them again.</string>
     <string name="notif_sens_done">Done. New messages will show their text.</string>
     <string name="notif_sens_failed">Could not change it. Shizuku must be running and allowed for this app.</string>
+    <string name="floating_lock">Close floating windows when the phone locks</string>
+    <string name="floating_lock_sub">Windows such as notifications and notes are closed when the screen turns off or the phone is locked, so they don\'t stay over the lock screen.</string>
 </resources>

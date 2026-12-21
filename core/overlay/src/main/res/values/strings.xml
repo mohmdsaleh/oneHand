@@ -170,4 +170,16 @@
     <string name="panel_force_removed">Removed</string>
     <string name="panel_force_silenced">Removed, and that notification type is now switched off for the app</string>
     <string name="panel_force_hidden">The system won\'t let it go, so it is hidden from this list. Turn it off in the app\'s notification settings that just opened, or allow Shizuku to switch it off for you.</string>
+    <string name="panel_remind_left">Reminder in %d min</string>
+    <string name="panel_remind_cancel">Cancel</string>
+    <string name="reminder_snooze">+%d min</string>
+    <string name="reminder_done">Done</string>
+    <string name="panel_remind_at">At a time…</string>
+    <string name="panel_repeat">If I ignore it, remind me again</string>
+    <string name="panel_repeat_off">No repeat</string>
+    <string name="panel_repeat_every">every %s</string>
+    <string name="panel_repeat_hint">It repeats while the reminder is still showing, up to 12 times. Tap it or swipe it away to stop.</string>
+    <string name="panel_tab_reminders">Reminders</string>
+    <string name="panel_reminders_empty">No reminders set. Use the alarm button on a notification.</string>
+    <string name="panel_reminder_when">At %1$s · in %2$d min</string>
 </resources>

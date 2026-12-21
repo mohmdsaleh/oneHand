@@ -171,4 +171,16 @@
     <string name="panel_force_removed">تمت الإزالة</string>
     <string name="panel_force_silenced">تمت الإزالة، وأُوقف هذا النوع من الإشعارات للتطبيق</string>
     <string name="panel_force_hidden">النظام لا يسمح بحذفه، فأخفيناه من هذه القائمة. أوقفه من إعدادات إشعارات التطبيق التي فُتحت الآن، أو فعّل Shizuku ليوقفه عنك.</string>
+    <string name="panel_remind_left">تذكير بعد %d دقيقة</string>
+    <string name="panel_remind_cancel">إلغاء</string>
+    <string name="reminder_snooze">+%d د</string>
+    <string name="reminder_done">تم</string>
+    <string name="panel_remind_at">في وقت محدد…</string>
+    <string name="panel_repeat">إن تجاهلته، ذكّرني مرة أخرى</string>
+    <string name="panel_repeat_off">بلا تكرار</string>
+    <string name="panel_repeat_every">كل %s</string>
+    <string name="panel_repeat_hint">يتكرر ما دام إشعار التذكير ظاهرًا، حتى 12 مرة. انقر عليه أو اسحبه ليتوقف.</string>
+    <string name="panel_tab_reminders">التذكيرات</string>
+    <string name="panel_reminders_empty">لا توجد تذكيرات. استخدم زر المنبّه على أي إشعار.</string>
+    <string name="panel_reminder_when">الساعة %1$s · بعد %2$d دقيقة</string>
 </resources>

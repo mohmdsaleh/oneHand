@@ -81,6 +81,10 @@ class EdgeAccessibilityService : AccessibilityService(), ActionHost {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action == Intent.ACTION_SCREEN_OFF) overlay?.closeSticky()
             updateKeyguard()
+            // Windows left open would otherwise sit over the lock screen.
+            if (repository.settings.value.closeFloatingOnLock &&
+                (intent.action == Intent.ACTION_SCREEN_OFF || (intent.action == Intent.ACTION_SCREEN_ON && inputs.keyguardLocked))
+            ) overlay?.closeFloatingWindows()
             reevaluate()
         }
     }

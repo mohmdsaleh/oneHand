@@ -122,6 +122,7 @@ class OverlayGroup(
 
     fun startOcr() = default.startOcr()
     fun closeSticky() = controllers.values.forEach { it.closeSticky() }
+    fun closeFloatingWindows() = controllers.values.forEach { it.closeFloatingWindows() }
     fun rebuild() = controllers.values.forEach { it.rebuild() }
     fun verify(): Boolean = controllers.values.map { it.verify() }.all { it }
     fun onConfigurationChanged() = controllers.values.forEach { it.onConfigurationChanged() }

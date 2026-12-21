@@ -538,6 +538,13 @@ class OverlayController(
         if (stickyOpen) closePie()
     }
 
+    /** Closes the floating windows, the panel and the floating keyboard (when the phone locks). */
+    fun closeFloatingWindows() {
+        floating.closeAll()
+        closePanel()
+        keyboard.hide()
+    }
+
     fun rebuild() {
         engine.cancel()
         resetSticky()

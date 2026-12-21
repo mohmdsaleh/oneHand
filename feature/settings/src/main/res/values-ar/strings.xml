@@ -446,4 +446,6 @@
     <string name="notif_sens_sub">أندرويد 15 وما بعده يستبدل الإشعارات الحساسة بعبارة «Sensitive notification content hidden». هذا الخيار يسمح للتطبيق بقراءتها من جديد.</string>
     <string name="notif_sens_done">تم. الرسائل الجديدة ستُظهر نصها.</string>
     <string name="notif_sens_failed">تعذّر التغيير. يجب أن يكون Shizuku يعمل ومسموحًا لهذا التطبيق.</string>
+    <string name="floating_lock">إغلاق النوافذ العائمة عند قفل الجوال</string>
+    <string name="floating_lock_sub">تُغلق نوافذ الإشعارات والملاحظات وغيرها عند انطفاء الشاشة أو قفل الجوال، فلا تبقى فوق شاشة القفل.</string>
 </resources>

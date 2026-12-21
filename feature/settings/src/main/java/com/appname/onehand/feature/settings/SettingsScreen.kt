@@ -445,7 +445,14 @@ fun SettingsScreen(
             SwitchRow(
                 title = stringResource(R.string.floating_windows), subtitle = stringResource(R.string.floating_windows_sub),
                 checked = settings.floatingWindows, onCheckedChange = { v -> viewModel.edit { it.copy(floatingWindows = v) } },
-                pos = GroupPos.SINGLE,
+                pos = GroupPos.FIRST,
+            )
+        }
+        row {
+            SwitchRow(
+                title = stringResource(R.string.floating_lock), subtitle = stringResource(R.string.floating_lock_sub),
+                checked = settings.closeFloatingOnLock, onCheckedChange = { v -> viewModel.edit { it.copy(closeFloatingOnLock = v) } },
+                pos = GroupPos.LAST,
             )
         }
         row {

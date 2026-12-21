@@ -1,5 +1,8 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.appname.onehand.core.overlay
 
+import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.launch
 import android.text.format.DateUtils
 import androidx.compose.foundation.Image
@@ -192,6 +195,8 @@ internal fun NotificationsPanel(apps: InstalledApps, onGrant: () -> Unit, onClos
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             FilterChip(selected = tab == 0, onClick = { tab = 0 }, label = { Text(stringResource(R.string.panel_tab_active)) }, shape = CircleShape)
             FilterChip(selected = tab == 2, onClick = { tab = 2; selected.clear() }, label = { Text(stringResource(R.string.panel_tab_summary)) }, shape = CircleShape)
+            val remCount by NotificationReminders.pending.collectAsState()
+            FilterChip(selected = tab == 3, onClick = { tab = 3; selected.clear() }, label = { Text(stringResource(R.string.panel_tab_reminders) + if (remCount.isNotEmpty()) "  ${remCount.size}" else "") }, shape = CircleShape)
             if (prefs.historyMinutes > 0) FilterChip(
                 selected = tab == 1, onClick = { tab = 1; selected.clear() },
                 label = { Text(stringResource(R.string.panel_tab_history) + if (removed.isNotEmpty()) "  ${removed.size}" else "") }, shape = CircleShape,
@@ -200,6 +205,11 @@ internal fun NotificationsPanel(apps: InstalledApps, onGrant: () -> Unit, onClos
 
         if (tab == 1) {
             HistoryList(removed, apps, prefs, context, listMod)
+            if (prefs.toolbarBottom) header()
+            return@Column
+        }
+        if (tab == 3) {
+            RemindersList(apps, listMod)
             if (prefs.toolbarBottom) header()
             return@Column
         }
@@ -505,6 +515,12 @@ private fun NotificationCard(
     val extracted = remember(n, prefs.showExtracted) { if (prefs.showExtracted) NotificationExtract.extract(n) else Extracted(emptyList(), emptyList(), emptyList()) }
     val plain = remember(n) { com.appname.onehand.core.model.NotificationShare.plainText(n) }
     var reminding by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { NotificationReminders.load(context) }
+    val pendingAll by NotificationReminders.pending.collectAsState()
+    val pendingHere = pendingAll[n.key]
+    val clock by androidx.compose.runtime.produceState(System.currentTimeMillis(), pendingHere) {
+        while (pendingHere != null) { value = System.currentTimeMillis(); kotlinx.coroutines.delay(15_000) }
+    }
     val forceScope = androidx.compose.runtime.rememberCoroutineScope()
     fun removeHard() {
         forceScope.launch {
@@ -519,9 +535,16 @@ private fun NotificationCard(
     var customMinutes by remember { mutableStateOf("") }
     val doneFmt = stringResource(R.string.panel_remind_done, 0)
     val blocked = stringResource(R.string.panel_remind_blocked)
+    var repeatMin by remember { mutableStateOf(0) }
+    var atTime by remember { mutableStateOf(false) }
     fun remind(minutes: Int) {
-        val ok = NotificationReminders.schedule(context, n.pkg, n.title.ifBlank { n.appName }, plain.ifBlank { n.text }, minutes)
+        val ok = NotificationReminders.schedule(context, n.key, n.pkg, n.title.ifBlank { n.appName }, plain.ifBlank { n.text }, minutes, repeatMin)
         android.widget.Toast.makeText(context, if (ok) doneFmt.replace("0", minutes.toString()) else blocked, android.widget.Toast.LENGTH_SHORT).show()
+    }
+    fun remindAt(at: Long) {
+        val ok = NotificationReminders.scheduleAt(context, n.key, n.pkg, n.title.ifBlank { n.appName }, plain.ifBlank { n.text }, at, repeatMin)
+        val left = com.appname.onehand.core.model.ReminderTime.minutesLeft(at, System.currentTimeMillis())
+        android.widget.Toast.makeText(context, if (ok) doneFmt.replace("0", left.toString()) else blocked, android.widget.Toast.LENGTH_SHORT).show()
     }
 
     val ultra = prefs.ultraCompact && !expanded
@@ -614,7 +637,7 @@ private fun NotificationCard(
                                 NotifSwipeAction.READ -> readAction?.let { NotificationBridge.runAction(context, listOf(n.key), it.title.trim().lowercase()) }
                                 NotifSwipeAction.SNOOZE -> {
                                     val m = prefs.remindPresets.firstOrNull() ?: 15
-                                    NotificationReminders.schedule(context, n.pkg, n.title.ifBlank { n.appName }, plain.ifBlank { n.text }, m)
+                                    NotificationReminders.schedule(context, n.key, n.pkg, n.title.ifBlank { n.appName }, plain.ifBlank { n.text }, m)
                                     android.widget.Toast.makeText(context, doneFmt.replace("0", m.toString()), android.widget.Toast.LENGTH_SHORT).show()
                                     NotificationBridge.dismiss(n.key)
                                 }
@@ -693,7 +716,7 @@ private fun NotificationCard(
                 if (toolsOn && !prefs.toolsInMenu) {
                     if (prefs.showCopy) MiniIcon(Icons.Rounded.ContentCopy, stringResource(R.string.panel_copy)) { copyText(context, plain) }
                     if (prefs.showShare) MiniIcon(Icons.Rounded.Share, stringResource(R.string.panel_share)) { shareText(context, n.appName, plain, prefs.shareTargetPackage) }
-                    if (prefs.showRemind) MiniIcon(Icons.Rounded.Alarm, stringResource(R.string.panel_remind), active = reminding) { reminding = !reminding }
+                    if (prefs.showRemind) MiniIcon(Icons.Rounded.Alarm, stringResource(R.string.panel_remind), active = reminding || pendingHere != null) { reminding = !reminding }
                 }
                 MiniIcon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, stringResource(if (expanded) R.string.panel_collapse else R.string.panel_expand), onClick = onToggle)
                 if (n.clearable) MiniIcon(Icons.Rounded.Close, stringResource(R.string.panel_remove)) { NotificationBridge.dismiss(n.key) }
@@ -732,6 +755,14 @@ private fun NotificationCard(
                     FlowRow(Modifier.padding(5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { ExtractedChips(extracted, context) }
                 }
             }
+            if (pendingHere != null) {
+                val left = com.appname.onehand.core.model.ReminderTime.minutesLeft(pendingHere.due, clock)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Rounded.Alarm, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                    Text(stringResource(R.string.panel_remind_left, left), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { NotificationReminders.cancel(context, n.key) }) { Text(stringResource(R.string.panel_remind_cancel)) }
+                }
+            }
             if (reminding) {
                 Text(stringResource(R.string.panel_remind_in), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -753,6 +784,23 @@ private fun NotificationCard(
                         enabled = customMinutes.toIntOrNull()?.let { it > 0 } == true,
                     ) { Text(stringResource(R.string.panel_remind_set)) }
                 }
+                FilterChip(selected = atTime, onClick = { atTime = !atTime }, label = { Text(stringResource(R.string.panel_remind_at)) }, shape = CircleShape)
+                if (atTime) {
+                    val is24 = android.text.format.DateFormat.is24HourFormat(context)
+                    val tp = androidx.compose.material3.rememberTimePickerState(initialHour = ((java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) + 1) % 24), initialMinute = 0, is24Hour = is24)
+                    androidx.compose.material3.TimeInput(tp)
+                    TextButton(onClick = { remindAt(com.appname.onehand.core.model.ReminderTime.nextAt(System.currentTimeMillis(), tp.hour, tp.minute)); reminding = false; atTime = false }) {
+                        Text(stringResource(R.string.panel_remind_set))
+                    }
+                }
+                Text(stringResource(R.string.panel_repeat), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    FilterChip(selected = repeatMin == 0, onClick = { repeatMin = 0 }, label = { Text(stringResource(R.string.panel_repeat_off)) }, shape = CircleShape)
+                    listOf(5, 15, 30, 60).forEach { m ->
+                        FilterChip(selected = repeatMin == m, onClick = { repeatMin = m }, label = { Text(stringResource(R.string.panel_repeat_every, minutesLabel(m))) }, shape = CircleShape)
+                    }
+                }
+                if (repeatMin > 0) Text(stringResource(R.string.panel_repeat_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             replying?.let { i ->
                 val qr = com.appname.onehand.core.model.QuickReplies.forApp(prefs.quickReplies, n.pkg, n.appName)
@@ -925,3 +973,39 @@ private fun FilterChip(
     selected: Boolean, onClick: () -> Unit, label: @Composable () -> Unit, modifier: Modifier = Modifier,
     shape: androidx.compose.ui.graphics.Shape = CircleShape,
 ) = CompactChip(label, onClick, selected)
+
+/** Every reminder still to come, soonest first, with a way to move it later or cancel it. */
+@Composable
+private fun RemindersList(apps: InstalledApps, mod: Modifier) {
+    val context = LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(Unit) { NotificationReminders.load(context) }
+    val all by NotificationReminders.pending.collectAsState()
+    val now by androidx.compose.runtime.produceState(System.currentTimeMillis()) { while (true) { value = System.currentTimeMillis(); kotlinx.coroutines.delay(15_000) } }
+    val items = all.entries.sortedBy { it.value.due }
+    val fmt = remember { android.text.format.DateFormat.getTimeFormat(context) }
+    Column(mod, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (items.isEmpty()) Text(stringResource(R.string.panel_reminders_empty), modifier = Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        items.forEach { (key, p) ->
+            Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        apps.icon(p.pkg)?.let { Image(it, null, Modifier.size(22.dp)) }
+                        Text(p.title.ifBlank { p.pkg }, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    }
+                    if (p.text.isNotBlank()) Text(p.text, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        stringResource(R.string.panel_reminder_when, fmt.format(java.util.Date(p.due)), com.appname.onehand.core.model.ReminderTime.minutesLeft(p.due, now)) +
+                            if (p.repeatMin > 0) "  ·  " + stringResource(R.string.panel_repeat_every, p.repeatMin.toString()) else "",
+                        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        AssistChip(onClick = { NotificationReminders.postpone(context, key, 10) }, label = { Text("+10") })
+                        AssistChip(onClick = { NotificationReminders.postpone(context, key, 60) }, label = { Text("+1h") })
+                        AssistChip(onClick = { NotificationReminders.postpone(context, key, -5) }, label = { Text("−5") })
+                        AssistChip(onClick = { NotificationReminders.cancel(context, key) }, label = { Text(stringResource(R.string.panel_remind_cancel)) })
+                    }
+                }
+            }
+        }
+    }
+}
