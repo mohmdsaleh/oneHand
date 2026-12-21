@@ -283,4 +283,6 @@
     <string name="a_q_call">شريط حجم المكالمة فقط (لسحب المقبض)</string>
     <string name="a_q_temp">شريط درجة حرارة اللون فقط (لسحب المقبض)</string>
     <string name="a_q_font">شريط حجم الخط فقط (لسحب المقبض)</string>
+    <string name="appwidget_title">ودجت تطبيق</string>
+    <string name="appwidget_sub">ودجت أندرويد يظهر داخل الشبكة</string>
 </resources>

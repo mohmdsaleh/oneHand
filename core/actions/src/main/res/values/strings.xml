@@ -278,4 +278,6 @@
     <string name="a_q_call">Call volume bar only (for a handle swipe)</string>
     <string name="a_q_temp">Color temperature bar only (for a handle swipe)</string>
     <string name="a_q_font">Font size bar only (for a handle swipe)</string>
+    <string name="appwidget_title">App widget</string>
+    <string name="appwidget_sub">An Android widget shown inside a grid</string>
 </resources>

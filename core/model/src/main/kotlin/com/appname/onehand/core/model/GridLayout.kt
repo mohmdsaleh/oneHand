@@ -10,7 +10,7 @@ object GridLayout {
     private fun actionId(r: ActionRef?): String? = r?.takeIf { it.kind == ActionKind.ACTION }?.id
 
     /** Dividers and live widgets take a whole row. */
-    fun isFullRow(r: ActionRef?): Boolean = actionId(r).let { it == ActionIds.GRID_DIVIDER || it in widgets }
+    fun isFullRow(r: ActionRef?): Boolean = actionId(r).let { it == ActionIds.GRID_DIVIDER || it in widgets || AppWidgetRefs.isWidget(r) }
 
     fun spanOf(r: ActionRef?, columns: Int): Int = (r?.span ?: 1).coerceIn(1, columns)
 
@@ -68,4 +68,22 @@ object GridFree {
     /** The fractions to store for an item dropped at [x],[y] dp. */
     fun fraction(x: Float, y: Float, size: Int, w: Float, h: Float): Pair<Float, Float> =
         (if (w - size > 0f) x / (w - size) else 0f).coerceIn(0f, 1f) to (if (h - size > 0f) y / (h - size) else 0f).coerceIn(0f, 1f)
+}
+
+/** An app widget inside a grid is stored as an action whose id says which widget it is and which provider made it. */
+object AppWidgetRefs {
+    /** An Android app widget placed in a grid has the id "appwidget:<widget id>:<provider>". */
+    const val PREFIX = "appwidget:"
+
+    fun make(widgetId: Int, provider: String, label: String): ActionRef =
+        ActionRef(ActionKind.ACTION, "${PREFIX}$widgetId:$provider", label)
+
+    fun isWidget(r: ActionRef?): Boolean = r != null && r.kind == ActionKind.ACTION && r.id.startsWith(PREFIX)
+
+    fun widgetId(id: String): Int? =
+        if (!id.startsWith(PREFIX)) null else id.removePrefix(PREFIX).substringBefore(':').toIntOrNull()
+
+    /** The flattened component name of the widget's provider. */
+    fun provider(id: String): String? =
+        if (!id.startsWith(PREFIX)) null else id.removePrefix(PREFIX).substringAfter(':', "").ifBlank { null }
 }

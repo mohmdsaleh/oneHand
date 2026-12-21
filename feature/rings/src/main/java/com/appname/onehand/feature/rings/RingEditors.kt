@@ -214,6 +214,12 @@ fun RingEditorScreen(ringId: String, onBack: () -> Unit, viewModel: SettingsEdit
                     checked = ring.gridLabels,
                     onCheckedChange = { v -> viewModel.edit { s -> s.copy(rings = s.rings.map { if (it.id == ringId) it.copy(gridLabels = v) else it }) } },
                 )
+                var pickWidget by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                androidx.compose.material3.OutlinedButton(onClick = { pickWidget = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.wp_button)) }
+                if (pickWidget) WidgetPickerDialog(
+                    onDismiss = { pickWidget = false },
+                    onPick = { ref -> viewModel.edit { s -> s.copy(rings = s.rings.map { if (it.id == ringId) it.copy(items = it.items + ref) else it }) } },
+                )
                 fun gs(t: (com.appname.onehand.core.model.GridStyle) -> com.appname.onehand.core.model.GridStyle) =
                     viewModel.edit { s -> s.copy(rings = s.rings.map { if (it.id == ringId) it.copy(gridStyle = t(it.gridStyle)) else it }) }
                 val st = ring.gridStyle

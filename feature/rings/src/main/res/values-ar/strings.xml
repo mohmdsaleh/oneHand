@@ -148,4 +148,8 @@
     <string name="gs_theme">السمة</string>
     <string name="recents_bold">نص عريض</string>
     <string name="recents_show_text">إظهار أسماء التطبيقات</string>
+    <string name="wp_button">إضافة ودجت تطبيق</string>
+    <string name="wp_title">اختر ودجت</string>
+    <string name="wp_note">ودجتات التطبيقات المثبّتة على جهازك. في المرة الأولى قد يطلب أندرويد السماح لهذا التطبيق بعرض الودجتات. الودجتات التي تحتاج إعدادًا قد يلزم ضبطها من تطبيقها نفسه.</string>
+    <string name="wp_empty">لا توجد ودجتات على هذا الجهاز.</string>
 </resources>

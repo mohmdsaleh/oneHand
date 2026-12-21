@@ -183,4 +183,6 @@
     <string name="panel_tab_reminders">التذكيرات</string>
     <string name="panel_reminders_empty">لا توجد تذكيرات. استخدم زر المنبّه على أي إشعار.</string>
     <string name="panel_reminder_when">الساعة %1$s · بعد %2$d دقيقة</string>
+    <string name="appwidget_missing">هذا الودجت غير مسموح بعد، أو أن تطبيقه حُذف.</string>
+    <string name="appwidget_allow">سماح</string>
 </resources>

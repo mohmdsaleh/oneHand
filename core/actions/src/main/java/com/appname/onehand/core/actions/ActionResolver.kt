@@ -5,6 +5,7 @@ import android.os.Build
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material.icons.rounded.CellTower
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.History
@@ -77,7 +78,9 @@ class ActionResolver @Inject constructor(
 
             ActionKind.ACTION -> {
                 val a = registry[ref.id]
-                if (a == null) {
+                if (a == null && com.appname.onehand.core.model.AppWidgetRefs.isWidget(ref)) {
+                    ResolvedAction(ref, ref.label ?: s(R.string.appwidget_title), s(R.string.appwidget_sub), "", PieIcon.Vector(Icons.Rounded.Widgets), emptyList())
+                } else if (a == null) {
                     ResolvedAction(ref, ref.label ?: ref.id, s(R.string.unknown_action), "", PieIcon.Vector(Icons.Rounded.Extension), emptyList())
                 } else {
                     ResolvedAction(

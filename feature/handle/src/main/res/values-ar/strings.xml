@@ -137,4 +137,15 @@
     <string name="tpl_nested_sub">السحب يفتح حلقة أول شريحة فيها تفتح حلقة أخرى</string>
     <string name="swipe_release">الفتح برفع الإصبع</string>
     <string name="swipe_release_sub">بعد أن يفتح السحب شبكة أو قائمة أو التطبيقات الأخيرة، مرّر إصبعك فوق تطبيق ثم ارفعه ليُفتح دون نقر. الرفع في مكان آخر يُبقي اللوحة مفتوحة.</string>
+    <string name="sec_title">قطاعات السحب</string>
+    <string name="sec_sub">قسّم السحب حسب الزاوية: السحب لأعلى أو للداخل مباشرة أو لأسفل يفتح شيئًا مختلفًا</string>
+    <string name="sec_diagram">نصف الدائرة يمثّل السحب إلى الداخل من الحافة: الأعلى لأعلى والأسفل لأسفل. القطاع الباهت لم يُحدَّد له شيء.</string>
+    <string name="sec_split">%d أقسام</string>
+    <string name="sec_add">إضافة قطاع</string>
+    <string name="sec_n">القطاع %1$d: من %2$d° إلى %3$d°</string>
+    <string name="sec_remove">حذف</string>
+    <string name="sec_from">من (الأسفل سالب)</string>
+    <string name="sec_to">إلى (الأعلى موجب)</string>
+    <string name="sec_choose">اختر ما يفتحه</string>
+    <string name="sec_hint">أثناء السحب تظهر عبارة بجانب إصبعك تخبرك في أي قطاع أنت. واصل السحب للداخل ليُفتح. تفتح القطاعات شبكة أو قائمة أو لوحة أو تطبيقًا أو أي إجراء، أما شريطا الصوت والسطوع فغير متاحين هنا.</string>
 </resources>

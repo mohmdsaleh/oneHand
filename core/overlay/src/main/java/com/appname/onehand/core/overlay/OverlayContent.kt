@@ -814,6 +814,7 @@ private fun RingListPanel(content: PanelContent.RingList, onClose: () -> Unit, o
 private fun GridWidget(id: String, controls: SystemControls, onRun: (ActionRef) -> Unit) {
     val c = MaterialTheme.colorScheme
     val box = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.surfaceContainerHighest).padding(horizontal = 14.dp, vertical = 8.dp)
+    if (id.startsWith(com.appname.onehand.core.model.AppWidgetRefs.PREFIX)) { AppWidgetBox(id, box); return }
     when (id) {
         com.appname.onehand.core.model.ActionIds.GRID_W_BRIGHTNESS, com.appname.onehand.core.model.ActionIds.GRID_W_VOLUME -> {
             val target = if (id == com.appname.onehand.core.model.ActionIds.GRID_W_BRIGHTNESS) com.appname.onehand.core.model.SliderTarget.BRIGHTNESS else com.appname.onehand.core.model.SliderTarget.MEDIA_VOLUME
@@ -927,4 +928,32 @@ private fun FreeGridBox(content: PanelContent.Grid, controls: SystemControls, on
             }
         }
     }
+}
+
+/** An Android app widget inside a grid. If it was never allowed (or its app is gone) a small card explains it. */
+@Composable
+private fun AppWidgetBox(id: String, box: Modifier) {
+    val context = LocalContext.current
+    val widgetId = com.appname.onehand.core.model.AppWidgetRefs.widgetId(id) ?: return
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        com.appname.onehand.core.ui.AppWidgetsHost.acquire(context)
+        onDispose { com.appname.onehand.core.ui.AppWidgetsHost.release() }
+    }
+    val info = remember(widgetId) { android.appwidget.AppWidgetManager.getInstance(context).getAppWidgetInfo(widgetId) }
+    if (info == null) {
+        val provider = com.appname.onehand.core.model.AppWidgetRefs.provider(id)?.let { android.content.ComponentName.unflattenFromString(it) }
+        Row(box, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringRes(R.string.appwidget_missing), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+            if (provider != null) androidx.compose.material3.FilledTonalButton(
+                onClick = { runCatching { context.startActivity(com.appname.onehand.core.ui.AppWidgetsHost.bindIntent(widgetId, provider)) } },
+            ) { Text(stringRes(R.string.appwidget_allow)) }
+        }
+        return
+    }
+    val density = LocalDensity.current.density
+    val h = (info.minHeight / density).coerceIn(56f, 380f).dp
+    androidx.compose.ui.viewinterop.AndroidView(
+        factory = { ctx -> com.appname.onehand.core.ui.AppWidgetsHost.host(ctx).createView(ctx, widgetId, info) },
+        modifier = Modifier.fillMaxWidth().height(h).clip(RoundedCornerShape(18.dp)),
+    )
 }

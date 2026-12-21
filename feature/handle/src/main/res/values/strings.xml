@@ -136,4 +136,15 @@
     <string name="tpl_nested_sub">Swipe opens a ring whose first slice opens another ring</string>
     <string name="swipe_release">Open by lifting the finger</string>
     <string name="swipe_release_sub">After the swipe opens a grid, list or recent apps, slide over an app and lift your finger to open it, no tap needed. Lifting elsewhere keeps the panel open.</string>
+    <string name="sec_title">Swipe sectors</string>
+    <string name="sec_sub">Split the swipe by angle: swiping up, straight in or down opens something different</string>
+    <string name="sec_diagram">The half circle shows the swipe going inward from the edge: up is the top, down is the bottom. A faint sector has nothing assigned.</string>
+    <string name="sec_split">%d parts</string>
+    <string name="sec_add">Add a sector</string>
+    <string name="sec_n">Sector %1$d: %2$d° to %3$d°</string>
+    <string name="sec_remove">Remove</string>
+    <string name="sec_from">From (down is negative)</string>
+    <string name="sec_to">To (up is positive)</string>
+    <string name="sec_choose">Choose what it opens</string>
+    <string name="sec_hint">While you swipe, a label by your finger tells you which sector you are in. Keep going inward to open it. Sectors open a grid, list, panel, app or any action; the volume and brightness bars are not available here.</string>
 </resources>

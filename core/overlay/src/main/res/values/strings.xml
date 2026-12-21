@@ -182,4 +182,6 @@
     <string name="panel_tab_reminders">Reminders</string>
     <string name="panel_reminders_empty">No reminders set. Use the alarm button on a notification.</string>
     <string name="panel_reminder_when">At %1$s · in %2$d min</string>
+    <string name="appwidget_missing">This widget is not allowed yet, or its app was removed.</string>
+    <string name="appwidget_allow">Allow</string>
 </resources>

@@ -96,7 +96,11 @@ fun HandleScreen(viewModel: SettingsEditorViewModel = hiltViewModel()) {
         item { SectionHeader(stringResource(R.string.section_handles), "${settings.handles.size}") }
         item { HandleSelector(settings, viewModel::selectHandle, alwaysShow = true) }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 4.dp)) {
+            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+            androidx.compose.foundation.layout.FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(bottom = 4.dp),
+            ) {
                 TonalPill(
                     stringResource(R.string.add_handle),
                     onClick = { viewModel.addHandle() },
@@ -399,6 +403,7 @@ fun HandleScreen(viewModel: SettingsEditorViewModel = hiltViewModel()) {
             }
         }
         if (handle.swipeOpens && handle.swipeIsQuickSlider()) item { QuickSliderCard(handle, viewModel) }
+        if (handle.swipeOpens) item { SectorsCard(settings, handle, viewModel) }
         item { SectionHeader(stringResource(R.string.section_visibility)) }
         item { VisibilityCard(handle, viewModel) }
         item { SectionHeader(stringResource(R.string.section_open_lock)) }
@@ -837,4 +842,85 @@ private fun QuickSliderCard(handle: HandleConfig, viewModel: SettingsEditorViewM
         onDismiss = { pickColor = false },
         onPick = { argb -> edit { it.copy(color = argb) }; pickColor = false },
     )
+}
+
+/** Splits the swipe into angled sectors: each one opens its own thing, and a hint by the finger says which. */
+@Composable
+private fun SectorsCard(settings: com.appname.onehand.core.model.AppSettings, handle: HandleConfig, viewModel: SettingsEditorViewModel) {
+    val resolver = rememberUiDeps().resolver()
+    var pickFor by remember { mutableStateOf<Int?>(null) }
+    fun setSectors(list: List<com.appname.onehand.core.model.SwipeSector>) = viewModel.editHandle(handle.id) { it.copy(sectors = list) }
+    GroupCard(GroupPos.SINGLE) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.sec_title), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.sec_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            androidx.compose.material3.Switch(
+                checked = handle.sectorsEnabled,
+                onCheckedChange = { v ->
+                    viewModel.editHandle(handle.id) {
+                        it.copy(sectorsEnabled = v, sectors = if (v && it.sectors.isEmpty()) com.appname.onehand.core.model.SwipeSectors.evenSplit(3) else it.sectors)
+                    }
+                },
+            )
+        }
+        if (handle.sectorsEnabled) {
+            val colors = listOf(Color(0xFF4F8CFF), Color(0xFF2EC4A0), Color(0xFFFFB020), Color(0xFFE5547A), Color(0xFF9B6CFF), Color(0xFF6C7A89))
+            androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(110.dp).padding(vertical = 6.dp)) {
+                val r = size.height * 0.95f
+                val c = androidx.compose.ui.geometry.Offset(0f, size.height / 2f)
+                handle.sectors.forEachIndexed { i, s ->
+                    drawArc(
+                        color = colors[i % colors.size].copy(alpha = if (s.action.isNone) 0.25f else 0.8f),
+                        startAngle = -s.toDeg.toFloat(), sweepAngle = (s.toDeg - s.fromDeg).toFloat(), useCenter = true,
+                        topLeft = androidx.compose.ui.geometry.Offset(c.x - r, c.y - r), size = androidx.compose.ui.geometry.Size(r * 2, r * 2),
+                    )
+                }
+            }
+            Text(stringResource(R.string.sec_diagram), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(2, 3, 4).forEach { n ->
+                    OutlinedButton(onClick = { setSectors(com.appname.onehand.core.model.SwipeSectors.evenSplit(n).mapIndexed { i, s -> s.copy(action = handle.sectors.getOrNull(i)?.action ?: ActionRef.None) }) }) {
+                        Text(stringResource(R.string.sec_split, n))
+                    }
+                }
+                OutlinedButton(
+                    onClick = { setSectors(handle.sectors + com.appname.onehand.core.model.SwipeSector(-90, 90)) },
+                    enabled = handle.sectors.size < 6,
+                ) { Text(stringResource(R.string.sec_add)) }
+            }
+            handle.sectors.forEachIndexed { i, s ->
+                Column(Modifier.padding(top = 8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.size(14.dp).clip(androidx.compose.foundation.shape.CircleShape).background(colors[i % colors.size]))
+                        Text(stringResource(R.string.sec_n, i + 1, s.fromDeg, s.toDeg), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                        androidx.compose.material3.TextButton(onClick = { setSectors(handle.sectors.filterIndexed { j, _ -> j != i }) }) { Text(stringResource(R.string.sec_remove)) }
+                    }
+                    LabeledSlider(
+                        stringResource(R.string.sec_from), "${s.fromDeg}°", s.fromDeg.toFloat(),
+                        { v -> setSectors(handle.sectors.mapIndexed { j, x -> if (j == i) x.copy(fromDeg = v.roundToInt().coerceAtMost(x.toDeg - 1)) else x }) }, -90f..89f,
+                    )
+                    LabeledSlider(
+                        stringResource(R.string.sec_to), "${s.toDeg}°", s.toDeg.toFloat(),
+                        { v -> setSectors(handle.sectors.mapIndexed { j, x -> if (j == i) x.copy(toDeg = v.roundToInt().coerceAtLeast(x.fromDeg + 1)) else x }) }, -89f..90f,
+                    )
+                    OutlinedButton(onClick = { pickFor = i }, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (s.action.isNone) stringResource(R.string.sec_choose) else resolver.resolve(s.action).title)
+                    }
+                }
+            }
+            Text(stringResource(R.string.sec_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+        }
+    }
+    pickFor?.let { idx ->
+        ActionPickerSheet(
+            title = stringResource(R.string.sec_title), subtitle = handle.name,
+            usedKeys = emptySet(), rings = settings.allRings, allowRings = true,
+            current = handle.sectors.getOrNull(idx)?.action?.takeIf { !it.isNone },
+            onDismiss = { pickFor = null },
+            onPick = { picked -> setSectors(handle.sectors.mapIndexed { j, x -> if (j == idx) x.copy(action = picked) else x }) },
+        )
+    }
 }

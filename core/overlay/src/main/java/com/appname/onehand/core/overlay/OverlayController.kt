@@ -40,6 +40,8 @@ import com.appname.onehand.core.model.ModuleIds
 import com.appname.onehand.core.model.RingSource
 import com.appname.onehand.core.model.SizeContext
 import com.appname.onehand.core.model.AppSettings
+import com.appname.onehand.core.model.HandleConfig
+import com.appname.onehand.core.model.SwipeSectors
 import com.appname.onehand.core.model.Edge
 import com.appname.onehand.core.actions.OcrBridge
 import com.appname.onehand.core.actions.OcrEngine
@@ -478,6 +480,43 @@ class OverlayController(
 
     private var swipeRef: ActionRef? = null
     private var swipeFired = false
+    /** The handle being touched splits its swipe into angled sectors. */
+    private var sectorHandle: HandleConfig? = null
+
+    private var hintView: android.widget.TextView? = null
+
+    /** A small label by the finger saying what the swipe will open. [ref] null hides it. */
+    private fun showHint(ref: ActionRef?, x: Float, y: Float) {
+        if (ref == null) { hideHint(); return }
+        val text = deps.resolver.resolve(ref, settings.rings).title
+        val v = hintView ?: android.widget.TextView(ui).apply {
+            setTextColor(android.graphics.Color.WHITE)
+            textSize = 15f
+            val pad = (12 * density).toInt()
+            setPadding(pad * 2, pad, pad * 2, pad)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xE61F2A37.toInt()); cornerRadius = 40f * density
+            }
+        }.also { hintView = it }
+        v.text = text
+        v.measure(0, 0)
+        val (sw, _) = screenSize()
+        val lp = baseParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.LEFT
+            this.x = (x - v.measuredWidth / 2f).toInt().coerceIn(0, (sw - v.measuredWidth).coerceAtLeast(0))
+            this.y = (y - 96 * density).toInt().coerceAtLeast(0)
+        }
+        runCatching { if (v.parent != null) wm.updateViewLayout(v, lp) else wm.addView(v, lp) }
+    }
+
+    private fun hideHint() {
+        val v = hintView ?: return
+        runCatching { if (v.parent != null) wm.removeViewImmediate(v) }
+    }
 
     /** A handle that lists recent apps needs the list rebuilt at every touch. */
     private fun refreshQuickList(id: String) {
@@ -713,17 +752,39 @@ class OverlayController(
                 refreshStyleIfScheduleFlipped()
                 swipeFired = false
                 swipeRef = swipeTrigger(handleId)
+                sectorHandle = global.handles.firstOrNull { it.id == handleId }?.takeIf { it.swipeOpens && it.sectorsEnabled && it.sectors.any { s -> !s.action.isNone } }
+                hideHint()
                 // A handle whose swipe opens a grid, a panel or any other action has no pie to steer, so the engine stays out of it.
-                if (swipeRef == null && global.handles.firstOrNull { it.id == handleId }?.swipeOpens != false) engine.onDown(edge, e.rawX, e.rawY, e.eventTime)
+                if (swipeRef == null && sectorHandle == null && global.handles.firstOrNull { it.id == handleId }?.swipeOpens != false) engine.onDown(edge, e.rawX, e.rawY, e.eventTime)
                 refreshRecents()
                 beginHandleTouch(handleId, e)
             }
 
             MotionEvent.ACTION_MOVE -> {
                 val trigger = swipeRef
+                val sh = sectorHandle
+                if (sh != null && !swipeFired) {
+                    val inward = if (edge == Edge.RIGHT) touchDownX - e.rawX else e.rawX - touchDownX
+                    if (inward > 10f * density) {
+                        val sector = SwipeSectors.find(sh.sectors, SwipeSectors.angleDeg(inward, touchDownY - e.rawY))
+                        showHint(sector?.action, e.rawX, e.rawY)
+                        // Far enough to commit: the sector under the finger now opens.
+                        if (sector != null && inward > 36f * density) {
+                            swipeFired = true
+                            cancelHandleLongPress()
+                            hideHint()
+                            lastGeometry = buildGeometry(sh.edge, touchDownY)
+                            forceBesideUntil = android.os.SystemClock.uptimeMillis() + 1500
+                            HoverBridge.clear()
+                            run(sector.action)
+                        }
+                    } else hideHint()
+                }
                 if (trigger != null && !swipeFired) {
                     val inward = if (edge == Edge.RIGHT) touchDownX - e.rawX else e.rawX - touchDownX
+                    if (inward > 10f * density) showHint(trigger, e.rawX, e.rawY) else hideHint()
                     if (inward > 28f * density && inward > kotlin.math.abs(e.rawY - touchDownY)) {
+                        hideHint()
                         swipeFired = true
                         cancelHandleLongPress()
                         global.handles.firstOrNull { it.id == touchHandleId }?.let { h -> lastGeometry = buildGeometry(h.edge, touchDownY) }
@@ -741,6 +802,8 @@ class OverlayController(
             MotionEvent.ACTION_UP -> {
                 main.removeCallbacks(holdCheck)
                 stopStepRepeat()
+                hideHint()
+                sectorHandle = null
                 val wasActive = engine.phase == GestureEngine.Phase.ACTIVE
                 if (!wasActive && swipeFired) {
                     swipeFired = false
@@ -785,6 +848,8 @@ class OverlayController(
                 cancelHandleLongPress()
                 main.removeCallbacks(holdCheck)
                 stopStepRepeat()
+                hideHint()
+                sectorHandle = null
                 engine.cancel()
             }
         }
