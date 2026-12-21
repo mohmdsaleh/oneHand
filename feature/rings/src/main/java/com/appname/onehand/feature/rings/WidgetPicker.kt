@@ -50,11 +50,7 @@ fun WidgetPickerDialog(onDismiss: () -> Unit, onPick: (ActionRef) -> Unit) {
                             Modifier.fillMaxWidth().clickable {
                                 val provider: ComponentName = info.provider
                                 val id = AppWidgetsHost.allocate(context)
-                                if (AppWidgetsHost.bind(context, id, provider)) {
-                                    AppWidgetsHost.configureIntent(info, id)?.let { runCatching { context.startActivity(it) } }
-                                } else {
-                                    runCatching { context.startActivity(AppWidgetsHost.bindIntent(id, provider)) }
-                                }
+                                runCatching { context.startActivity(AppWidgetsHost.bindFlow(context, id, provider)) }
                                 onPick(AppWidgetRefs.make(id, provider.flattenToString(), label))
                                 onDismiss()
                             }.padding(vertical = 8.dp),

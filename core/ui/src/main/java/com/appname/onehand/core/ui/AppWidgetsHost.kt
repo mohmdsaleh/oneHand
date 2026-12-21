@@ -38,6 +38,17 @@ object AppWidgetsHost {
     fun bind(context: Context, widgetId: Int, provider: ComponentName): Boolean =
         runCatching { AppWidgetManager.getInstance(context).bindAppWidgetIdIfAllowed(widgetId, provider) }.getOrDefault(false)
 
+    /**
+     * Starts the whole add-a-widget flow in a small invisible screen: it binds the widget (asking the user to allow it the first time)
+     * and runs the widget's own setup screen if it has one. The system's allow screen only appears when it is started for a result,
+     * which a service or a plain startActivity cannot do.
+     */
+    fun bindFlow(context: Context, widgetId: Int, provider: ComponentName): Intent =
+        Intent(context, WidgetBindActivity::class.java)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, provider)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
     /** The system's "allow this app to create widgets" screen. */
     fun bindIntent(widgetId: Int, provider: ComponentName): Intent =
         Intent(AppWidgetManager.ACTION_APPWIDGET_BIND)

@@ -747,7 +747,7 @@ private fun RingListPanel(content: PanelContent.RingList, onClose: () -> Unit, o
     val iconsOnly = content.recents && p.shape == com.appname.onehand.core.model.RecentsShape.ICONS
     val pills = content.recents && p.shape == com.appname.onehand.core.model.RecentsShape.PILLS
     val rowBg = if (p.bgColor != 0L) Color(p.bgColor) else null
-    val rowText = if (p.textColor != 0L) Color(p.textColor) else Color.Unspecified
+    val rowText = if (p.textColor != 0L) Color(p.textColor) else c.onSurface
     val rowBorder = if (p.borderDp > 0) Modifier.border(p.borderDp.dp, if (p.borderColor != 0L) Color(p.borderColor) else c.outlineVariant, if (pills) CircleShape else shape) else Modifier
     val weight = if (p.boldText) FontWeight.Bold else FontWeight.Normal
     val place = if (content.anchorY < 0f) Modifier else Modifier.layout { measurable, constraints ->
@@ -802,7 +802,15 @@ private fun RingListPanel(content: PanelContent.RingList, onClose: () -> Unit, o
                 horizontalArrangement = if (iconsOnly) Arrangement.Center else Arrangement.spacedBy(12.dp),
             ) {
                 GridIcon(item, p.iconDp, 35)
-                if (!iconsOnly && p.showText) Text(item.label, fontSize = p.textSp.sp, fontWeight = weight, color = rowText, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                if (!iconsOnly && p.showText) Text(item.label, fontSize = p.textSp.sp, fontWeight = weight, color = rowText, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (content.recents && p.closeButton && !iconsOnly) {
+                    val pkg = content.refs.getOrNull(i)?.id
+                    Box(
+                        Modifier.size((p.iconDp * 0.85f).dp).clip(CircleShape).background(c.onSurface.copy(alpha = 0.12f))
+                            .clickable { if (pkg != null) scope.launch { if (onCloseApp(pkg)) closed = closed + i } },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Rounded.Close, null, Modifier.size((p.iconDp * 0.5f).dp), tint = c.onSurface) }
+                }
             }
         }
         if (content.ui.isEmpty()) Text(stringRes(R.string.panel_recent_empty), modifier = Modifier.padding(12.dp))
@@ -945,7 +953,7 @@ private fun AppWidgetBox(id: String, box: Modifier) {
         Row(box, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringRes(R.string.appwidget_missing), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
             if (provider != null) androidx.compose.material3.FilledTonalButton(
-                onClick = { runCatching { context.startActivity(com.appname.onehand.core.ui.AppWidgetsHost.bindIntent(widgetId, provider)) } },
+                onClick = { runCatching { context.startActivity(com.appname.onehand.core.ui.AppWidgetsHost.bindFlow(context, widgetId, provider)) } },
             ) { Text(stringRes(R.string.appwidget_allow)) }
         }
         return
