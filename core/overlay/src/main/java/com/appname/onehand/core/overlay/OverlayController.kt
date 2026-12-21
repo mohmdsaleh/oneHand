@@ -769,14 +769,22 @@ class OverlayController(
                         val sector = SwipeSectors.find(sh.sectors, SwipeSectors.angleDeg(inward, touchDownY - e.rawY))
                         showHint(sector?.action, e.rawX, e.rawY)
                         // Far enough to commit: the sector under the finger now opens.
-                        if (sector != null && inward > 36f * density) {
-                            swipeFired = true
+                        val need = screenSize().first * sh.sectorDistancePercent / 100f
+                        if (sector != null && inward > need) {
                             cancelHandleLongPress()
                             hideHint()
-                            lastGeometry = buildGeometry(sh.edge, touchDownY)
-                            forceBesideUntil = android.os.SystemClock.uptimeMillis() + 1500
-                            HoverBridge.clear()
-                            run(sector.action)
+                            if (sector.action.kind == ActionKind.ACTION && sector.action.id == com.appname.onehand.core.model.ActionIds.OPEN_PIE) {
+                                // The sector for the normal pie: hand the swipe over to the pie from where it started.
+                                sectorHandle = null
+                                engine.onDown(edge, touchDownX, touchDownY, e.eventTime)
+                                if (engine.onMove(e.rawX, e.rawY, e.eventTime)) pushRender()
+                            } else {
+                                swipeFired = true
+                                lastGeometry = buildGeometry(sh.edge, touchDownY)
+                                forceBesideUntil = android.os.SystemClock.uptimeMillis() + 1500
+                                HoverBridge.clear()
+                                run(sector.action)
+                            }
                         }
                     } else hideHint()
                 }

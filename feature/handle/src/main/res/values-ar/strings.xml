@@ -148,4 +148,7 @@
     <string name="sec_to">إلى (الأعلى موجب)</string>
     <string name="sec_choose">اختر ما يفتحه</string>
     <string name="sec_hint">أثناء السحب تظهر عبارة بجانب إصبعك تخبرك في أي قطاع أنت. واصل السحب للداخل ليُفتح. تفتح القطاعات شبكة أو قائمة أو لوحة أو تطبيقًا أو أي إجراء، أما شريطا الصوت والسطوع فغير متاحين هنا.</string>
+    <string name="sec_distance">مسافة السحب لفتح القطاع</string>
+    <string name="sec_distance_hint">نسبة من عرض الشاشة. ارفعها إن كان سحب قصير يفتح قطاعًا بالخطأ.</string>
+    <string name="sec_normal_pie">فتح الدائرة العادية</string>
 </resources>

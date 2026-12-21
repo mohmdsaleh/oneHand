@@ -147,4 +147,7 @@
     <string name="sec_to">To (up is positive)</string>
     <string name="sec_choose">Choose what it opens</string>
     <string name="sec_hint">While you swipe, a label by your finger tells you which sector you are in. Keep going inward to open it. Sectors open a grid, list, panel, app or any action; the volume and brightness bars are not available here.</string>
+    <string name="sec_distance">Swipe distance to open a sector</string>
+    <string name="sec_distance_hint">Percent of the screen width. Raise it if a short swipe opens a sector by accident.</string>
+    <string name="sec_normal_pie">Open the normal pie</string>
 </resources>

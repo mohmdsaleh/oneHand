@@ -93,6 +93,8 @@ data class HandleConfig(
     /** Swiping inward opens a different thing depending on the angle of the swipe (see [SwipeSector]). */
     val sectorsEnabled: Boolean = false,
     val sectors: List<SwipeSector> = emptyList(),
+    /** How far to swipe inward before a sector opens, percent of the screen width. */
+    val sectorDistancePercent: Int = 18,
     /** After a swipe opens a grid, a list or a panel: lifting the finger over an item opens it, no tap needed. Off: the panel just stays open. */
     val swipeLaunchOnRelease: Boolean = true,
     /** Look of the single bar shown by a slider-only swipe; inherits the pie's slider settings until [QuickSliderLook.custom]. */
@@ -130,6 +132,7 @@ data class HandleConfig(
         opacity = opacity.coerceIn(0, 100),
         openLockMs = openLockMs.coerceIn(0, 3000),
         sectors = SwipeSectors.sanitized(sectors),
+        sectorDistancePercent = sectorDistancePercent.coerceIn(5, 70),
         profile = profile.copy(
             slices = profile.slices.take(AppSettings.MAX_SLICES),
             ringButtons = profile.ringButtons.take(AppSettings.MAX_RING_BUTTONS),

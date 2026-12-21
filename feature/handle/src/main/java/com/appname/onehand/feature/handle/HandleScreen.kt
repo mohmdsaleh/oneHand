@@ -878,6 +878,11 @@ private fun SectorsCard(settings: com.appname.onehand.core.model.AppSettings, ha
                     )
                 }
             }
+            LabeledSlider(
+                stringResource(R.string.sec_distance), "${handle.sectorDistancePercent}%", handle.sectorDistancePercent.toFloat(),
+                { v -> viewModel.editHandle(handle.id) { it.copy(sectorDistancePercent = v.roundToInt().coerceIn(5, 70)) } }, 5f..70f,
+            )
+            Text(stringResource(R.string.sec_distance_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(stringResource(R.string.sec_diagram), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -909,6 +914,12 @@ private fun SectorsCard(settings: com.appname.onehand.core.model.AppSettings, ha
                     OutlinedButton(onClick = { pickFor = i }, modifier = Modifier.fillMaxWidth()) {
                         Text(if (s.action.isNone) stringResource(R.string.sec_choose) else resolver.resolve(s.action).title)
                     }
+                    val isPie = s.action.kind == com.appname.onehand.core.model.ActionKind.ACTION && s.action.id == com.appname.onehand.core.model.ActionIds.OPEN_PIE
+                    androidx.compose.material3.FilterChip(
+                        selected = isPie,
+                        onClick = { setSectors(handle.sectors.mapIndexed { j, x -> if (j == i) x.copy(action = ActionRef.action(com.appname.onehand.core.model.ActionIds.OPEN_PIE)) else x }) },
+                        label = { Text(stringResource(R.string.sec_normal_pie)) },
+                    )
                 }
             }
             Text(stringResource(R.string.sec_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
