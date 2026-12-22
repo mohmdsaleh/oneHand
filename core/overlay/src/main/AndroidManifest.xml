@@ -20,6 +20,19 @@
             android:label="@string/shelf_add_label"
             android:theme="@android:style/Theme.DeviceDefault.Dialog.NoActionBar" />
         <activity
+            android:name=".MarkupActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode|keyboard|keyboardHidden"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity
+            android:name=".ShelfNoteActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.DeviceDefault.Dialog.NoActionBar" />
+        <activity
             android:name=".ShelfAddActivity"
             android:exported="true"
             android:excludeFromRecents="true"

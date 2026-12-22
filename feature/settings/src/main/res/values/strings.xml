@@ -445,4 +445,6 @@
     <string name="notif_sens_failed">Could not change it. Shizuku must be running and allowed for this app.</string>
     <string name="floating_lock">Close floating windows when the phone locks</string>
     <string name="floating_lock_sub">Windows such as notifications and notes are closed when the screen turns off or the phone is locked, so they don\'t stay over the lock screen.</string>
+    <string name="snip_elements">Smart screenshot shows elements</string>
+    <string name="snip_elements_sub">Outline recognised pictures and text as soon as it opens</string>
 </resources>

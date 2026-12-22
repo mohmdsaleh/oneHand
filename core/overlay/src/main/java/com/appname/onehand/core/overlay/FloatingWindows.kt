@@ -161,10 +161,33 @@ class FloatingWindows(
     fun close(id: String) {
         val e = open.remove(id) ?: return
         customs.remove(id)
+        beforeLift.remove(id)
         runCatching { wm.removeViewImmediate(e.view) }
     }
 
     fun closeAll() = open.keys.toList().forEach(::close)
+
+    fun setHidden(id: String, hidden: Boolean) {
+        open[id]?.view?.visibility = if (hidden) android.view.View.GONE else android.view.View.VISIBLE
+    }
+
+    private val beforeLift = HashMap<String, Pair<Int, Int>>()
+
+    /** Overlay windows cover the keyboard, so while one is typed in it moves to the top and stays out of its way. */
+    fun lift(id: String, on: Boolean) {
+        val e = open[id] ?: return
+        val (_, sh) = screen()
+        if (on) {
+            if (id !in beforeLift) beforeLift[id] = e.lp.y to e.lp.height
+            e.lp.y = dp(28)
+            e.lp.height = minOf(e.lp.height, (sh * 0.45f).toInt())
+        } else {
+            val (y, h) = beforeLift.remove(id) ?: return
+            e.lp.y = y
+            e.lp.height = h
+        }
+        runCatching { wm.updateViewLayout(e.view, e.lp) }
+    }
 
     /** After a rotation or a resolution change: keeps every window reachable. */
     fun reclamp() {

@@ -94,6 +94,13 @@ object ShelfStore {
     }
 
     @Synchronized
+    fun updateText(context: Context, id: String, text: String) {
+        if (text.isBlank()) return
+        load(context)
+        commit(context, state.value.map { if (it.id == id && !it.isImage) it.copy(text = text) else it })
+    }
+
+    @Synchronized
     fun remove(context: Context, ids: Set<String>) = commit(context, state.value.filterNot { it.id in ids })
 
     @Synchronized

@@ -3,28 +3,30 @@ package com.appname.onehand.core.overlay
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DocumentScanner
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.SaveAlt
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -63,7 +65,7 @@ import kotlin.math.hypot
 /** Why the picture of the screen was taken: it decides what the main buttons are. */
 enum class SnipMode { FULL, OCR, SHELF }
 
-enum class SnipAction { COPY, SHARE, SAVE, TEXT, PIN, SHELF }
+enum class SnipAction { COPY, SHARE, SAVE, TEXT, PIN, SHELF, EDIT }
 
 /** The chosen picture and, for pinning, where on the screen it was. */
 data class SnipResult(val action: SnipAction, val bitmap: Bitmap, val left: Int, val top: Int)
@@ -74,13 +76,11 @@ data class SnipResult(val action: SnipAction, val bitmap: Bitmap, val left: Int,
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun SnipPanel(shot: Bitmap, mode: SnipMode, elements: List<SelBox>, onDone: (SnipResult) -> Unit, onCancel: () -> Unit) {
+internal fun SnipPanel(shot: Bitmap, mode: SnipMode, elements: List<SelBox>, showElements: Boolean, onDone: (SnipResult) -> Unit, onCancel: () -> Unit) {
     var size by remember { mutableStateOf(IntSize.Zero) }
     var box by remember { mutableStateOf<SelBox?>(null) }
     var dragging by remember { mutableStateOf(false) }
-    var showAll by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf<Bitmap?>(null) }
-    var edited by remember { mutableStateOf<Bitmap?>(null) }
+    var showAll by remember { mutableStateOf(showElements) }
     var barHeight by remember { mutableStateOf(0) }
     val image = remember(shot) { shot.asImageBitmap() }
     // What the apps describe, plus what can be seen in the picture itself.
@@ -102,13 +102,7 @@ internal fun SnipPanel(shot: Bitmap, mode: SnipMode, elements: List<SelBox>, onD
     fun done(action: SnipAction) {
         val b = box
         val sx = if (size.width > 0) shot.width.toFloat() / size.width else 1f
-        onDone(SnipResult(action, edited ?: cut(), ((b?.l ?: 0f) * sx).toInt(), ((b?.t ?: 0f) * sx).toInt()))
-    }
-
-    val drawn = editing
-    if (drawn != null) {
-        SnipMarkup(drawn, onDone = { edited = it; editing = null }, onCancel = { editing = null })
-        return
+        onDone(SnipResult(action, cut(), ((b?.l ?: 0f) * sx).toInt(), ((b?.t ?: 0f) * sx).toInt()))
     }
 
     // Taps here are ours: they must not reach the panel root, which would close it.
@@ -133,7 +127,6 @@ internal fun SnipPanel(shot: Bitmap, mode: SnipMode, elements: List<SelBox>, onD
                         if (!moved && hypot(p.x - from.x, p.y - from.y) > viewConfiguration.touchSlop) {
                             moved = true
                             dragging = true
-                            edited = null
                         }
                         if (moved) {
                             box = if (grab != BoxGrab.NONE && before != null) {
@@ -150,7 +143,7 @@ internal fun SnipPanel(shot: Bitmap, mode: SnipMode, elements: List<SelBox>, onD
                         val sy = h / shot.height
                         val inView = candidates.map { SelBox(it.l * sx, it.t * sy, it.r * sx, it.b * sy) }
                         val stack = SnipGeometry.targetsAt(inView, from.x, from.y, w, h, minSide)
-                        SnipGeometry.nextTarget(box, stack)?.let { box = it; edited = null }
+                        SnipGeometry.nextTarget(box, stack)?.let { box = it }
                     } else if (box?.let { it.w < minSide || it.h < minSide } == true) {
                         box = before
                     }
@@ -201,38 +194,36 @@ internal fun SnipPanel(shot: Bitmap, mode: SnipMode, elements: List<SelBox>, onD
                     .onSizeChanged { barHeight = it.height }
                     .pointerInput(Unit) { detectTapGestures { } },
             ) {
-                Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                Column(Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
+                    val sized = box
                     Text(
-                        stringResource(if (box == null) R.string.snip_hint else R.string.snip_hint_more),
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        if (sized == null || size.width == 0) stringResource(R.string.snip_hint)
+                        else "${(sized.w * shot.width / size.width).toInt()} × ${(sized.h * shot.width / size.width).toInt()}  ·  " + stringResource(R.string.snip_hint_more),
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2,
                     )
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val whole = box == null
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         when (mode) {
-                            SnipMode.OCR -> Button(onClick = { done(SnipAction.TEXT) }) { Text(stringResource(if (whole) R.string.ocr_full_screen else R.string.ocr_read_box)) }
-                            SnipMode.SHELF -> Button(onClick = { done(SnipAction.SHELF) }) { Text(stringResource(if (whole) R.string.ocr_full_screen else R.string.shelf_save_box)) }
+                            SnipMode.OCR -> IconAct(Icons.Rounded.DocumentScanner, R.string.snip_text, selected = true) { done(SnipAction.TEXT) }
+                            SnipMode.SHELF -> IconAct(Icons.Rounded.Inventory2, R.string.snip_to_shelf, selected = true) { done(SnipAction.SHELF) }
                             SnipMode.FULL -> {
-                                Chip(R.string.shelf_copy) { done(SnipAction.COPY) }
-                                Chip(R.string.snip_share) { done(SnipAction.SHARE) }
-                                Chip(R.string.snip_save) { done(SnipAction.SAVE) }
-                                Chip(R.string.snip_text) { done(SnipAction.TEXT) }
-                                Chip(R.string.snip_pin) { done(SnipAction.PIN) }
-                                Chip(R.string.snip_to_shelf) { done(SnipAction.SHELF) }
-                                Chip(if (edited != null) R.string.snip_draw_more else R.string.snip_draw) { editing = edited ?: cut() }
+                                IconAct(Icons.Rounded.ContentCopy, R.string.shelf_copy) { done(SnipAction.COPY) }
+                                IconAct(Icons.Rounded.Share, R.string.snip_share) { done(SnipAction.SHARE) }
+                                IconAct(Icons.Rounded.SaveAlt, R.string.snip_save) { done(SnipAction.SAVE) }
+                                IconAct(Icons.Rounded.PushPin, R.string.snip_pin) { done(SnipAction.PIN) }
+                                IconAct(Icons.Rounded.Edit, R.string.snip_draw) { done(SnipAction.EDIT) }
+                                IconAct(Icons.Rounded.DocumentScanner, R.string.snip_text) { done(SnipAction.TEXT) }
+                                IconAct(Icons.Rounded.Inventory2, R.string.snip_to_shelf) { done(SnipAction.SHELF) }
                             }
                         }
-                        FilterChip(selected = showAll, onClick = { showAll = !showAll }, label = { Text(stringResource(R.string.snip_show_elements)) })
-                        if (box != null) Chip(R.string.snip_whole) { box = null; edited = null }
-                        Chip(R.string.ocr_cancel, onCancel)
+                        IconAct(Icons.Rounded.Visibility, R.string.snip_show_elements, selected = showAll) { showAll = !showAll }
+                        if (box != null) IconAct(Icons.Rounded.Fullscreen, R.string.snip_whole) { box = null }
+                        IconAct(Icons.Rounded.Close, R.string.ocr_cancel, onClick = onCancel)
                     }
                 }
             }
         }
     }
 }
-
-@Composable
-private fun Chip(label: Int, onClick: () -> Unit) = AssistChip(onClick = onClick, label = { Text(stringResource(label)) })
 
 private fun visualBlocks(shot: Bitmap): List<SelBox> = runCatching {
     val w = 270
@@ -246,141 +237,3 @@ private fun visualBlocks(shot: Bitmap): List<SelBox> = runCatching {
     VisualBlocks.find(pixels, w, h).map { SelBox(it.l * sx, it.t * sy, it.r * sx, it.b * sy) }
 }.getOrDefault(emptyList())
 
-private enum class Tool { PEN, ARROW, BOX, MARKER, HIDE }
-
-private class Mark(val tool: Tool, val color: Int, val points: List<Offset>)
-
-private val markColors = listOf(0xFFE53935.toInt(), 0xFFFDD835.toInt(), 0xFF43A047.toInt(), 0xFF1E88E5.toInt(), 0xFF000000.toInt(), 0xFFFFFFFF.toInt())
-
-/** Drawing on the cut-out before it is used: pen, arrow, frame, highlighter and hiding private parts. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun SnipMarkup(base: Bitmap, onDone: (Bitmap) -> Unit, onCancel: () -> Unit) {
-    var tool by remember { mutableStateOf(Tool.PEN) }
-    var color by remember { mutableStateOf(markColors[0]) }
-    var marks by remember { mutableStateOf(emptyList<Mark>()) }
-    var current by remember { mutableStateOf<Mark?>(null) }
-    var view by remember { mutableStateOf(IntSize.Zero) }
-    val image = remember(base) { base.asImageBitmap() }
-    Column(
-        Modifier.fillMaxSize().background(Color(0xF0101010)).pointerInput(Unit) { detectTapGestures { } }.padding(top = 40.dp, bottom = 32.dp, start = 12.dp, end = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Box(Modifier.aspectRatio(base.width.toFloat() / base.height).onSizeChanged { view = it }) {
-                Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
-                Canvas(
-                    Modifier.fillMaxSize().pointerInput(tool, color) {
-                        // Points are kept in the picture's own pixels.
-                        fun toPicture(p: Offset) = Offset(p.x * base.width / size.width, p.y * base.height / size.height)
-                        detectDragGestures(
-                            onDragStart = { current = Mark(tool, color, listOf(toPicture(it))) },
-                            onDrag = { change, _ ->
-                                change.consume()
-                                val m = current ?: return@detectDragGestures
-                                val p = toPicture(change.position)
-                                current = Mark(m.tool, m.color, if (m.tool == Tool.PEN || m.tool == Tool.MARKER) m.points + p else listOf(m.points.first(), p))
-                            },
-                            onDragEnd = { current?.let { if (it.points.size > 1) marks = marks + it }; current = null },
-                            onDragCancel = { current = null },
-                        )
-                    },
-                ) {
-                    val k = size.width / base.width
-                    (marks + listOfNotNull(current)).forEach { m ->
-                        if (m.points.size < 2) return@forEach
-                        val pts = m.points.map { Offset(it.x * k, it.y * k) }
-                        val a = pts.first()
-                        val z = pts.last()
-                        val ink = Color(m.color)
-                        val thick = strokeFor(base) * k
-                        val corner = Offset(minOf(a.x, z.x), minOf(a.y, z.y))
-                        val extent = Size(kotlin.math.abs(a.x - z.x), kotlin.math.abs(a.y - z.y))
-                        when (m.tool) {
-                            Tool.PEN -> pts.zipWithNext().forEach { (p, q) -> drawLine(ink, p, q, thick, androidx.compose.ui.graphics.StrokeCap.Round) }
-                            Tool.MARKER -> pts.zipWithNext().forEach { (p, q) -> drawLine(ink.copy(alpha = 0.3f), p, q, thick * 3.5f) }
-                            Tool.ARROW -> {
-                                drawLine(ink, a, z, thick, androidx.compose.ui.graphics.StrokeCap.Round)
-                                arrowHead(a.x, a.y, z.x, z.y, thick * 4f).forEach { drawLine(ink, z, Offset(it.first, it.second), thick, androidx.compose.ui.graphics.StrokeCap.Round) }
-                            }
-                            Tool.BOX -> drawRect(ink, corner, extent, style = Stroke(thick))
-                            Tool.HIDE -> drawRect(Color(0xFF9E9E9E), corner, extent)
-                        }
-                    }
-                }
-            }
-        }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf(Tool.PEN to R.string.snip_pen, Tool.ARROW to R.string.snip_arrow, Tool.BOX to R.string.snip_frame, Tool.MARKER to R.string.snip_marker, Tool.HIDE to R.string.snip_hide).forEach { (t, label) ->
-                FilterChip(
-                    selected = tool == t, onClick = { tool = t }, label = { Text(stringResource(label), color = Color.White) },
-                )
-            }
-        }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            markColors.forEach { c ->
-                Box(Modifier.size(if (c == color) 34.dp else 26.dp).background(Color(c), CircleShape).clickable { color = c })
-            }
-        }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { onDone(render(base, marks)) }) { Text(stringResource(R.string.snip_done)) }
-            Button(onClick = { marks = marks.dropLast(1) }, enabled = marks.isNotEmpty()) { Text(stringResource(R.string.snip_undo)) }
-            Button(onClick = onCancel) { Text(stringResource(R.string.ocr_cancel)) }
-        }
-    }
-}
-
-private fun strokeFor(b: Bitmap): Float = (maxOf(b.width, b.height) / 180f).coerceIn(3f, 14f)
-
-private fun arrowHead(ax: Float, ay: Float, zx: Float, zy: Float, length: Float): List<Pair<Float, Float>> {
-    val angle = kotlin.math.atan2(zy - ay, zx - ax)
-    return listOf(angle + 2.6f, angle - 2.6f).map { (zx + length * kotlin.math.cos(it)) to (zy + length * kotlin.math.sin(it)) }
-}
-
-/** The picture with the marks burnt in. Hidden parts are turned into large blocks, so nothing can be read back. */
-private fun render(base: Bitmap, marks: List<Mark>): Bitmap {
-    if (marks.isEmpty()) return base
-    val out = base.copy(Bitmap.Config.ARGB_8888, true) ?: return base
-    val canvas = android.graphics.Canvas(out)
-    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-    paint.strokeCap = android.graphics.Paint.Cap.ROUND
-    val thick = strokeFor(base)
-    for (m in marks) {
-        val a = m.points.first()
-        val z = m.points.last()
-        val l = minOf(a.x, z.x)
-        val t = minOf(a.y, z.y)
-        val r = maxOf(a.x, z.x)
-        val b = maxOf(a.y, z.y)
-        paint.style = android.graphics.Paint.Style.STROKE
-        paint.color = m.color
-        paint.strokeWidth = thick
-        when (m.tool) {
-            Tool.PEN -> m.points.zipWithNext().forEach { (p, q) -> canvas.drawLine(p.x, p.y, q.x, q.y, paint) }
-            Tool.MARKER -> {
-                paint.color = (m.color and 0x00FFFFFF) or 0x4D000000
-                paint.strokeWidth = thick * 3.5f
-                paint.strokeCap = android.graphics.Paint.Cap.BUTT
-                m.points.zipWithNext().forEach { (p, q) -> canvas.drawLine(p.x, p.y, q.x, q.y, paint) }
-                paint.strokeCap = android.graphics.Paint.Cap.ROUND
-            }
-            Tool.ARROW -> {
-                canvas.drawLine(a.x, a.y, z.x, z.y, paint)
-                arrowHead(a.x, a.y, z.x, z.y, thick * 4f).forEach { canvas.drawLine(z.x, z.y, it.first, it.second, paint) }
-            }
-            Tool.BOX -> canvas.drawRect(l, t, r, b, paint)
-            Tool.HIDE -> {
-                val x = l.toInt().coerceIn(0, out.width - 1)
-                val y = t.toInt().coerceIn(0, out.height - 1)
-                val w = (r - l).toInt().coerceIn(1, out.width - x)
-                val h = (b - t).toInt().coerceIn(1, out.height - y)
-                val region = Bitmap.createBitmap(out, x, y, w, h)
-                val tiny = Bitmap.createScaledBitmap(region, maxOf(1, w / 32), maxOf(1, h / 32), true)
-                val blocks = Bitmap.createScaledBitmap(tiny, w, h, false)
-                canvas.drawBitmap(blocks, x.toFloat(), y.toFloat(), null)
-            }
-        }
-    }
-    return out
-}

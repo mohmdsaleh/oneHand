@@ -19,11 +19,31 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AssistChip
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.DocumentScanner
+import androidx.compose.material.icons.rounded.DynamicFeed
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FlipToBack
+import androidx.compose.material.icons.rounded.FlipToFront
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.LinkOff
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Opacity
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.SaveAlt
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.ZoomIn
+import androidx.compose.material.icons.rounded.ZoomOut
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +73,7 @@ internal class PinnedShots(
     private val params: (Int, Int, Int) -> WindowManager.LayoutParams,
     private val lifecycle: OverlayLifecycleOwner,
     private val onReadText: (Bitmap) -> Unit,
+    private val onEdit: (Bitmap) -> Unit,
 ) {
     private class Pin(val id: Int, val bitmap: Bitmap) {
         lateinit var view: TrackingComposeView
@@ -62,6 +83,7 @@ internal class PinnedShots(
         var small = mutableStateOf(false)
         var alpha = mutableStateOf(1f)
         var linked = mutableStateOf(false)
+        var locked = mutableStateOf(false)
         var ox = 0
         var oy = 0
     }
@@ -188,6 +210,7 @@ internal class PinnedShots(
         var small by pin.small
         var alpha by pin.alpha
         var linked by pin.linked
+        var locked by pin.locked
         val total by count
         val image = remember(pin) { pin.bitmap.asImageBitmap() }
         val shownWidth = if (small) dp(MIN_DP) else width
@@ -213,13 +236,13 @@ internal class PinnedShots(
                                 val a = pressed[0].position
                                 val b = pressed[1].position
                                 val distance = hypot(a.x - b.x, a.y - b.y)
-                                if (last > 0f && distance > 0f && !pin.small.value) scale(pin, distance / last)
+                                if (last > 0f && distance > 0f && !pin.small.value && !pin.locked.value) scale(pin, distance / last)
                                 last = distance
                                 pinched = true
                             } else if (!pinched) {
                                 val dx = pin.view.rawX - start.x
                                 val dy = pin.view.rawY - start.y
-                                if (!moved && hypot(dx, dy) > slop) moved = true
+                                if (!moved && !pin.locked.value && hypot(dx, dy) > slop) moved = true
                                 if (moved) drag(pin, dx, dy)
                             }
                             pressed.forEach { it.consume() }
@@ -238,25 +261,27 @@ internal class PinnedShots(
             }
             if (menu && !small) {
                 Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 6.dp) {
-                    FlowRow(Modifier.widthIn(max = 300.dp).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Chip(R.string.shelf_copy) { SnipImages.copy(ui, pin.bitmap); menu = false }
-                        Chip(R.string.snip_share) { menu = false; SnipImages.share(ui, listOf(pin.bitmap)) }
-                        Chip(R.string.snip_save) { SnipImages.save(ui, pin.bitmap); menu = false }
-                        Chip(R.string.snip_text) { menu = false; onReadText(pin.bitmap) }
-                        Chip(R.string.snip_to_shelf) { keep(pin.bitmap); menu = false }
-                        Chip(R.string.snip_bigger) { scale(pin, 1.25f) }
-                        Chip(R.string.snip_smaller) { scale(pin, 0.8f) }
-                        Chip(R.string.snip_opacity) { alpha = if (alpha > 0.85f) 0.7f else if (alpha > 0.55f) 0.4f else 1f }
-                        Chip(R.string.snip_front) { toFront(pin) }
-                        Chip(R.string.snip_back) { toBack(pin) }
-                        if (total > 1) Chip(if (linked) R.string.snip_unlink else R.string.snip_link) { linked = !linked }
-                        Chip(R.string.snip_minimize) { menu = false; small = true }
-                        Chip(R.string.snip_close) { close(pin) }
+                    FlowRow(Modifier.widthIn(max = 260.dp).padding(4.dp)) {
+                        IconAct(Icons.Rounded.ContentCopy, R.string.shelf_copy, size = 36) { SnipImages.copy(ui, pin.bitmap); menu = false }
+                        IconAct(Icons.Rounded.Share, R.string.snip_share, size = 36) { menu = false; SnipImages.share(ui, listOf(pin.bitmap)) }
+                        IconAct(Icons.Rounded.SaveAlt, R.string.snip_save, size = 36) { SnipImages.save(ui, pin.bitmap); menu = false }
+                        IconAct(Icons.Rounded.Edit, R.string.snip_draw, size = 36) { menu = false; onEdit(pin.bitmap) }
+                        IconAct(Icons.Rounded.DocumentScanner, R.string.snip_text, size = 36) { menu = false; onReadText(pin.bitmap) }
+                        IconAct(Icons.Rounded.Inventory2, R.string.snip_to_shelf, size = 36) { keep(pin.bitmap); menu = false }
+                        IconAct(Icons.Rounded.ZoomIn, R.string.snip_bigger, size = 36) { scale(pin, 1.25f) }
+                        IconAct(Icons.Rounded.ZoomOut, R.string.snip_smaller, size = 36) { scale(pin, 0.8f) }
+                        IconAct(Icons.Rounded.Opacity, R.string.snip_opacity, size = 36) { alpha = if (alpha > 0.85f) 0.7f else if (alpha > 0.55f) 0.4f else 1f }
+                        IconAct(Icons.Rounded.FlipToFront, R.string.snip_front, size = 36) { toFront(pin) }
+                        IconAct(Icons.Rounded.FlipToBack, R.string.snip_back, size = 36) { toBack(pin) }
+                        IconAct(if (locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen, R.string.snip_lock, selected = locked, size = 36) { locked = !locked }
+                        if (total > 1) IconAct(if (linked) Icons.Rounded.LinkOff else Icons.Rounded.Link, if (linked) R.string.snip_unlink else R.string.snip_link, selected = linked, size = 36) { linked = !linked }
+                        IconAct(Icons.Rounded.Remove, R.string.snip_minimize, size = 36) { menu = false; small = true }
+                        IconAct(Icons.Rounded.Close, R.string.snip_close, size = 36) { close(pin) }
                         if (total > 1) {
-                            Chip(R.string.snip_arrange) { arrange() }
-                            Chip(R.string.snip_combine) { menu = false; combine() }
-                            Chip(R.string.snip_share_all) { menu = false; SnipImages.share(ui, chosenForAll().map { it.bitmap }) }
-                            Chip(R.string.snip_close_all) { closeAll() }
+                            IconAct(Icons.Rounded.GridView, R.string.snip_arrange, size = 36) { arrange() }
+                            IconAct(Icons.Rounded.Layers, R.string.snip_combine, size = 36) { menu = false; combine() }
+                            IconAct(Icons.Rounded.DynamicFeed, R.string.snip_share_all, size = 36) { menu = false; SnipImages.share(ui, chosenForAll().map { it.bitmap }) }
+                            IconAct(Icons.Rounded.DeleteSweep, R.string.snip_close_all, size = 36) { closeAll() }
                         }
                     }
                 }
@@ -273,9 +298,6 @@ internal class PinnedShots(
             }
         }.start()
     }
-
-    @Composable
-    private fun Chip(label: Int, onClick: () -> Unit) = AssistChip(onClick = onClick, label = { Text(stringResource(label)) })
 
     private companion object {
         const val MAX = 12

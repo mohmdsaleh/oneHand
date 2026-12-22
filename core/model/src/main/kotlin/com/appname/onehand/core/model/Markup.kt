@@ -1,0 +1,175 @@
+package com.appname.onehand.core.model
+
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+
+/** A point of a drawing, in the picture's own pixels. */
+data class Pt(val x: Float, val y: Float)
+
+enum class MarkTool {
+    SELECT, PEN, MARKER, ERASER,
+    LINE, ARROW, DOUBLE_ARROW, CURVE, RECT, ROUND_RECT, OVAL, TRIANGLE, STAR,
+    TEXT, NUMBER, BLUR, SPOTLIGHT, CROP,
+}
+
+/** One thing drawn on a picture. Shapes use their first and last point, the pens use all of them. */
+data class Mark(
+    val tool: MarkTool,
+    val points: List<Pt>,
+    val color: Int,
+    val size: Float,
+    val filled: Boolean = false,
+    val dashed: Boolean = false,
+    val text: String = "",
+    val number: Int = 0,
+) {
+    fun moved(dx: Float, dy: Float): Mark = copy(points = points.map { Pt(it.x + dx, it.y + dy) })
+}
+
+object MarkGeometry {
+    private fun toSegment(p: Pt, a: Pt, b: Pt): Float {
+        val dx = b.x - a.x
+        val dy = b.y - a.y
+        val len = dx * dx + dy * dy
+        val t = if (len == 0f) 0f else (((p.x - a.x) * dx + (p.y - a.y) * dy) / len).coerceIn(0f, 1f)
+        return hypot(p.x - a.x - t * dx, p.y - a.y - t * dy)
+    }
+
+    /** The point that bends a curved arrow: a quarter of its length to the side of the middle. */
+    fun curveControl(a: Pt, b: Pt) = Pt((a.x + b.x) / 2f + (b.y - a.y) * 0.3f, (a.y + b.y) / 2f - (b.x - a.x) * 0.3f)
+
+    /** Whether a touch at [p] is on the mark. Text has its own test where it can be measured. */
+    fun hits(m: Mark, p: Pt, slop: Float): Boolean {
+        if (m.points.isEmpty()) return false
+        val a = m.points.first()
+        val b = m.points.last()
+        val l = min(a.x, b.x)
+        val t = min(a.y, b.y)
+        val r = max(a.x, b.x)
+        val bt = max(a.y, b.y)
+        val inside = p.x >= l - slop && p.x <= r + slop && p.y >= t - slop && p.y <= bt + slop
+        return when (m.tool) {
+            MarkTool.PEN, MarkTool.MARKER ->
+                if (m.points.size == 1) hypot(p.x - a.x, p.y - a.y) <= slop
+                else m.points.zipWithNext().any { (s, e) -> toSegment(p, s, e) <= slop + m.size }
+            MarkTool.LINE, MarkTool.ARROW, MarkTool.DOUBLE_ARROW -> toSegment(p, a, b) <= slop + m.size
+            MarkTool.CURVE -> {
+                val c = curveControl(a, b)
+                (0..16).map { i ->
+                    val u = i / 16f
+                    val v = 1 - u
+                    Pt(v * v * a.x + 2 * v * u * c.x + u * u * b.x, v * v * a.y + 2 * v * u * c.y + u * u * b.y)
+                }.zipWithNext().any { (s, e) -> toSegment(p, s, e) <= slop + m.size }
+            }
+            MarkTool.NUMBER -> hypot(p.x - a.x, p.y - a.y) <= slop + m.size * 3
+            MarkTool.BLUR, MarkTool.SPOTLIGHT -> inside
+            else -> {
+                if (!inside) false
+                else if (m.filled) true
+                // An empty shape is taken by its outline, so what is inside it stays reachable.
+                else p.x <= l + slop || p.x >= r - slop || p.y <= t + slop || p.y >= bt - slop || (r - l) < slop * 3 || (bt - t) < slop * 3
+            }
+        }
+    }
+
+    /** The two short strokes of an arrow head at [tip], coming from [from]. */
+    fun arrowHead(from: Pt, tip: Pt, length: Float): Pair<Pt, Pt> {
+        val angle = atan2(tip.y - from.y, tip.x - from.x)
+        fun at(a: Float) = Pt(tip.x + length * cos(a), tip.y + length * sin(a))
+        return at(angle + 2.6f) to at(angle - 2.6f)
+    }
+}
+
+/** Turns a shape drawn by hand into a clean one. */
+object ShapeRecognizer {
+    data class Shape(val tool: MarkTool, val from: Pt, val to: Pt)
+
+    fun recognize(points: List<Pt>, minSize: Float): Shape? {
+        if (points.size < 4) return null
+        val l = points.minOf { it.x }
+        val r = points.maxOf { it.x }
+        val t = points.minOf { it.y }
+        val b = points.maxOf { it.y }
+        val diag = hypot(r - l, b - t)
+        if (diag < minSize) return null
+        val length = points.zipWithNext().sumOf { (a, c) -> hypot(c.x - a.x, c.y - a.y).toDouble() }.toFloat()
+        val first = points.first()
+        val last = points.last()
+        val gap = hypot(last.x - first.x, last.y - first.y)
+
+        if (gap / length > 0.94f) return Shape(MarkTool.LINE, first, straighten(first, last))
+
+        if (gap < diag * 0.28f && length > diag * 2f) {
+            val area = abs(points.indices.sumOf { i ->
+                val p = points[i]
+                val q = points[(i + 1) % points.size]
+                (p.x * q.y - q.x * p.y).toDouble()
+            }.toFloat()) / 2f
+            val boxArea = (r - l) * (b - t)
+            if (boxArea <= 0f) return null
+            val fill = area / boxArea
+            val corners = simplify(points, diag * 0.08f).let { if (hypot(it.first().x - it.last().x, it.first().y - it.last().y) < diag * 0.28f) it.size - 1 else it.size }
+            val box = Pt(l, t) to Pt(r, b)
+            return when {
+                fill > 0.86f -> Shape(MarkTool.RECT, box.first, box.second)
+                fill in 0.66f..0.86f -> {
+                    // Nearly as wide as tall: a true circle.
+                    val w = r - l
+                    val h = b - t
+                    if (min(w, h) / max(w, h) > 0.85f) {
+                        val d = (w + h) / 2f
+                        val cx = (l + r) / 2f
+                        val cy = (t + b) / 2f
+                        Shape(MarkTool.OVAL, Pt(cx - d / 2, cy - d / 2), Pt(cx + d / 2, cy + d / 2))
+                    } else Shape(MarkTool.OVAL, box.first, box.second)
+                }
+                fill in 0.36f..0.66f && corners in 3..4 -> Shape(MarkTool.TRIANGLE, box.first, box.second)
+                else -> null
+            }
+        }
+
+        // One stroke arrow: a long shaft, then the head drawn back from the tip.
+        val s = simplify(points, diag * 0.05f)
+        if (s.size in 3..6) {
+            val shaft = hypot(s[1].x - s[0].x, s[1].y - s[0].y)
+            val tip = s[1]
+            val headStays = s.drop(2).all { hypot(it.x - tip.x, it.y - tip.y) < shaft * 0.45f }
+            if (headStays && shaft > diag * 0.6f) return Shape(MarkTool.ARROW, s[0], tip)
+        }
+        return null
+    }
+
+    /** Lines within a few degrees of level or upright are made exactly so. */
+    private fun straighten(a: Pt, b: Pt): Pt {
+        val dx = abs(b.x - a.x)
+        val dy = abs(b.y - a.y)
+        return when {
+            dy < dx * 0.09f -> Pt(b.x, a.y)
+            dx < dy * 0.09f -> Pt(a.x, b.y)
+            else -> b
+        }
+    }
+
+    /** Ramer–Douglas–Peucker: the few points that keep the form of the stroke. */
+    fun simplify(points: List<Pt>, epsilon: Float): List<Pt> {
+        if (points.size < 3) return points
+        val a = points.first()
+        val b = points.last()
+        var far = 0
+        var best = 0f
+        val len = hypot(b.x - a.x, b.y - a.y)
+        for (i in 1 until points.size - 1) {
+            val p = points[i]
+            val d = if (len == 0f) hypot(p.x - a.x, p.y - a.y)
+            else abs((b.x - a.x) * (a.y - p.y) - (a.x - p.x) * (b.y - a.y)) / len
+            if (d > best) { best = d; far = i }
+        }
+        if (best <= epsilon) return listOf(a, b)
+        return simplify(points.subList(0, far + 1), epsilon).dropLast(1) + simplify(points.subList(far, points.size), epsilon)
+    }
+}

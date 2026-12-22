@@ -12,36 +12,48 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.view.View
+import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.rounded.FlipToFront
-import androidx.compose.material.icons.rounded.OpenInNew
-import androidx.compose.material3.FilterChip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AllInbox
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FlipToFront
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.NoteAdd
+import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.PictureInPicture
 import androidx.compose.material.icons.rounded.PushPin
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.rounded.Screenshot
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.rounded.ViewSidebar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -55,7 +67,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -67,138 +81,227 @@ import com.appname.onehand.core.model.ShelfItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** What the shelf window needs from the overlay that opened it. */
+/** How the shelf sits on the screen. */
+internal enum class ShelfMode { FLOATING, LEFT, RIGHT }
+
+/** What the shelf needs from the overlay that opened it. */
 internal object ShelfBridge {
     var pin: ((android.graphics.Bitmap) -> Unit)? = null
     var screenshot: (() -> Unit)? = null
+    var edit: ((android.graphics.Bitmap) -> Unit)? = null
+    var mode: ((ShelfMode) -> Unit)? = null
+    var close: (() -> Unit)? = null
+    var hide: ((Boolean) -> Unit)? = null
+    /** The floating window makes room for the keyboard while its search field is being typed in. */
+    var typing: ((Boolean) -> Unit)? = null
+    /** Runs something that needs the shelf window to have focus (reading the clipboard). */
+    var withFocus: ((() -> Unit) -> Unit)? = null
 }
 
 private enum class ShelfFilter { ALL, TEXT, PICTURES, PINNED }
 
-/** The shelf: collect texts and pictures, then drag, copy or share them together. */
-@OptIn(ExperimentalLayoutApi::class)
+private class ShelfState {
+    var selected by mutableStateOf(emptySet<String>())
+    var filter by mutableStateOf(ShelfFilter.ALL)
+    var query by mutableStateOf("")
+}
+
+/** The floating shelf: collect texts and pictures, then drag, copy or share them together. */
 @Composable
 internal fun ShelfPanel(onScreenshot: () -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
     val view = LocalView.current
-    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { ShelfStore.load(context) } }
-    val items by ShelfStore.items.collectAsState()
-    var selected by remember { mutableStateOf(emptySet<String>()) }
-    var filter by remember { mutableStateOf(ShelfFilter.ALL) }
-    var query by remember { mutableStateOf("") }
+    val items = shelfItems()
+    val ui = remember { ShelfState() }
     val dropping by ShelfDrop.hovering.collectAsState()
+    val picked = ui.selected.filterTo(HashSet()) { id -> items.any { it.id == id } }
+    var menu by remember { mutableStateOf("") }
     val shown = items.filter { item ->
-        when (filter) {
+        when (ui.filter) {
             ShelfFilter.ALL -> true
             ShelfFilter.TEXT -> !item.isImage
             ShelfFilter.PICTURES -> item.isImage
             ShelfFilter.PINNED -> item.pinned
-        } && (query.isBlank() || item.text.contains(query.trim(), ignoreCase = true))
+        } && (ui.query.isBlank() || item.text.contains(ui.query.trim(), ignoreCase = true))
     }.sortedByDescending { it.pinned }
-    val picked = selected.filterTo(HashSet()) { id -> items.any { it.id == id } }
 
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            AssistChip(onClick = { pasteInto(context) }, label = { Text(stringResource(R.string.shelf_paste)) })
-            AssistChip(onClick = { ShelfBridge.screenshot?.invoke() ?: onScreenshot() }, label = { Text(stringResource(R.string.shelf_shot)) })
-            AssistChip(onClick = { receive(context) }, label = { Text(stringResource(R.string.shelf_receive)) })
-            if (Shelf.chosen(items, picked).count { it.isImage } >= 2 && picked.isNotEmpty()) {
-                AssistChip(onClick = { merge(context, Shelf.chosen(items, picked)); selected = emptySet() }, label = { Text(stringResource(R.string.snip_combine)) })
-            }
-            if (items.isNotEmpty()) {
-                AssistChip(onClick = { share(context, Shelf.chosen(items, picked)); onClose() }, label = {
-                    Text(if (picked.isEmpty()) stringResource(R.string.shelf_share_all) else stringResource(R.string.shelf_share_n, picked.size))
-                })
-                if (Shelf.joinedText(Shelf.chosen(items, picked)).isNotEmpty()) {
-                    AssistChip(onClick = { copy(context, Shelf.chosen(items, picked).filterNot { it.isImage }) }, label = { Text(stringResource(R.string.shelf_copy_text)) })
-                }
-                AssistChip(
-                    onClick = {
-                        if (picked.isEmpty()) ShelfStore.clearUnpinned(context) else ShelfStore.remove(context, picked)
-                        selected = emptySet()
-                    },
-                    label = { Text(stringResource(if (picked.isEmpty()) R.string.shelf_clear else R.string.shelf_delete)) },
-                )
-            }
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState())) {
+            IconAct(Icons.Rounded.ContentPaste, R.string.shelf_paste, size = 34) { pasteInto(context) }
+            IconAct(Icons.Rounded.NoteAdd, R.string.shelf_new_note, size = 34) { ShelfNoteActivity.open(context) }
+            IconAct(Icons.Rounded.Screenshot, R.string.shelf_shot, size = 34) { ShelfBridge.screenshot?.invoke() ?: onScreenshot() }
+            IconAct(Icons.Rounded.Download, R.string.shelf_receive, size = 34) { receive(context) }
+            SelectionActions(items, picked, size = 34, onDone = { ui.selected = emptySet() }, onShared = onClose)
+            IconAct(Icons.Rounded.ViewSidebar, R.string.shelf_dock, size = 34) { ShelfBridge.mode?.invoke(ShelfMode.RIGHT) }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.weight(1f)) {
-                Box(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-                    if (query.isEmpty()) Text(stringResource(R.string.shelf_search), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Box(Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
+                    if (ui.query.isEmpty()) Text(stringResource(R.string.shelf_search), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     BasicTextField(
-                        value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(),
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+                        value = ui.query, onValueChange = { ui.query = it }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth().onFocusChanged { focus ->
+                            ShelfBridge.typing?.invoke(focus.isFocused)
+                            // An overlay window does not always bring the keyboard up by itself.
+                            if (focus.isFocused) view.postDelayed({
+                                context.getSystemService(InputMethodManager::class.java)?.showSoftInput(view, 0)
+                            }, 300)
+                        },
+                        textStyle = MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onSurface),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     )
                 }
             }
-            if (query.isNotBlank()) AssistChip(onClick = { ShelfStore.addText(context, query.trim()); query = "" }, label = { Text(stringResource(R.string.shelf_keep_note)) })
-        }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(
-                ShelfFilter.ALL to R.string.shelf_f_all, ShelfFilter.TEXT to R.string.shelf_f_text,
-                ShelfFilter.PICTURES to R.string.shelf_f_pictures, ShelfFilter.PINNED to R.string.shelf_f_pinned,
-            ).forEach { (f, label) -> FilterChip(selected = filter == f, onClick = { filter = f }, label = { Text(stringResource(label)) }) }
+                Triple(ShelfFilter.ALL, Icons.Rounded.AllInbox, R.string.shelf_f_all),
+                Triple(ShelfFilter.TEXT, Icons.Rounded.TextFields, R.string.shelf_f_text),
+                Triple(ShelfFilter.PICTURES, Icons.Rounded.Image, R.string.shelf_f_pictures),
+                Triple(ShelfFilter.PINNED, Icons.Rounded.PushPin, R.string.shelf_f_pinned),
+            ).forEach { (f, icon, label) -> IconAct(icon, label, selected = ui.filter == f, size = 30) { ui.filter = f } }
         }
-        Text(
-            stringResource(if (dropping) R.string.shelf_drop_release else if (items.isEmpty()) R.string.shelf_empty else R.string.shelf_hint),
+        if (dropping || items.isEmpty()) Text(
+            stringResource(if (dropping) R.string.shelf_drop_release else R.string.shelf_empty),
             style = MaterialTheme.typography.bodySmall,
             color = if (dropping) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             items(shown, key = { it.id }) { item ->
-                ShelfRow(
-                    item = item,
-                    selected = item.id in picked,
-                    onToggle = { selected = if (item.id in picked) picked - item.id else picked + item.id },
+                val selected = item.id in picked
+                ItemTile(
+                    item = item, selected = selected,
+                    onToggle = { ui.selected = if (selected) picked - item.id else picked + item.id },
                     // Holding a selected item drags the whole selection; holding another one drags just it.
-                    onDrag = { drag(context, view, if (item.id in picked) Shelf.chosen(items, picked) else listOf(item)) },
+                    onDrag = { drag(context, view, if (selected) Shelf.chosen(items, picked) else listOf(item)) },
+                    more = { IconAct(Icons.Rounded.MoreVert, R.string.shelf_more, size = 28) { menu = if (menu == item.id) "" else item.id } },
+                    below = { if (menu == item.id) Row(Modifier.horizontalScroll(rememberScrollState())) { ItemActions(item, 32) { menu = "" } } },
                 )
             }
         }
+    }
+}
+
+/** The shelf as a narrow strip on an edge of the screen. */
+@Composable
+internal fun ShelfStrip(side: ShelfMode, onCollapse: () -> Unit) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val items = shelfItems()
+    val ui = remember { ShelfState() }
+    val dropping by ShelfDrop.hovering.collectAsState()
+    val picked = ui.selected.filterTo(HashSet()) { id -> items.any { it.id == id } }
+    val left = side == ShelfMode.LEFT
+    Column(Modifier.fillMaxSize().padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row {
+            IconAct(if (left) Icons.Rounded.ChevronLeft else Icons.Rounded.ChevronRight, R.string.shelf_collapse, size = 30, onClick = onCollapse)
+            IconAct(Icons.Rounded.SwapHoriz, R.string.shelf_swap, size = 30) { ShelfBridge.mode?.invoke(if (left) ShelfMode.RIGHT else ShelfMode.LEFT) }
+            IconAct(Icons.Rounded.PictureInPicture, R.string.shelf_float, size = 30) { ShelfBridge.mode?.invoke(ShelfMode.FLOATING) }
+            IconAct(Icons.Rounded.Close, R.string.snip_close, size = 30) { ShelfBridge.close?.invoke() }
+        }
+        Row {
+            IconAct(Icons.Rounded.ContentPaste, R.string.shelf_paste, size = 30) { ShelfBridge.withFocus?.invoke { pasteInto(context) } }
+            IconAct(Icons.Rounded.NoteAdd, R.string.shelf_new_note, size = 30) { ShelfNoteActivity.open(context) }
+            IconAct(Icons.Rounded.Screenshot, R.string.shelf_shot, size = 30) { ShelfBridge.screenshot?.invoke() }
+            IconAct(Icons.Rounded.Download, R.string.shelf_receive, size = 30) { receive(context) }
+        }
+        if (items.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState())) {
+            SelectionActions(items, picked, size = 30, onDone = { ui.selected = emptySet() }, onShared = {})
+            val one = items.firstOrNull { picked.size == 1 && it.id in picked }
+            if (one != null) ItemActions(one, 30) { ui.selected = emptySet() }
+        }
+        if (dropping || items.isEmpty()) Text(
+            stringResource(if (dropping) R.string.shelf_drop_release else R.string.shelf_drop_here),
+            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary,
+        )
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            items(items.sortedByDescending { it.pinned }, key = { it.id }) { item ->
+                val selected = item.id in picked
+                ItemTile(
+                    item = item, selected = selected,
+                    onToggle = { ui.selected = if (selected) picked - item.id else picked + item.id },
+                    onDrag = { drag(context, view, if (selected) Shelf.chosen(items, picked) else listOf(item)) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun shelfItems(): List<ShelfItem> {
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { ShelfStore.load(context) } }
+    val items by ShelfStore.items.collectAsState()
+    return items
+}
+
+/** Share, copy, join and delete for the selection, or for everything when nothing is selected. */
+@Composable
+private fun SelectionActions(items: List<ShelfItem>, picked: Set<String>, size: Int, onDone: () -> Unit, onShared: () -> Unit) {
+    if (items.isEmpty()) return
+    val context = LocalContext.current
+    val chosen = Shelf.chosen(items, picked)
+    IconAct(Icons.Rounded.Share, if (picked.isEmpty()) R.string.shelf_share_all else R.string.snip_share, size = size) { share(context, chosen); onShared() }
+    if (Shelf.joinedText(chosen).isNotEmpty()) {
+        IconAct(Icons.Rounded.ContentCopy, R.string.shelf_copy_text, size = size) { copy(context, chosen.filterNot { it.isImage }) }
+    }
+    if (picked.isNotEmpty() && chosen.count { it.isImage } >= 2) {
+        IconAct(Icons.Rounded.Layers, R.string.snip_combine, size = size) { merge(context, chosen); onDone() }
+    }
+    IconAct(Icons.Rounded.Delete, if (picked.isEmpty()) R.string.shelf_clear else R.string.shelf_delete, size = size) {
+        if (picked.isEmpty()) ShelfStore.clearUnpinned(context) else ShelfStore.remove(context, picked)
+        onDone()
+    }
+}
+
+/** What can be done with one item. */
+@Composable
+private fun ItemActions(item: ShelfItem, size: Int, onDone: () -> Unit) {
+    val context = LocalContext.current
+    IconAct(Icons.Rounded.PushPin, R.string.shelf_pin, selected = item.pinned, size = size) { ShelfStore.togglePin(context, item.id) }
+    IconAct(Icons.Rounded.ContentCopy, R.string.shelf_copy, size = size) { copy(context, listOf(item)); onDone() }
+    if (item.isImage) {
+        IconAct(Icons.Rounded.Edit, R.string.snip_draw, size = size) { bitmapOf(context, item)?.let { ShelfBridge.edit?.invoke(it) }; onDone() }
+        IconAct(Icons.Rounded.FlipToFront, R.string.snip_pin, size = size) { bitmapOf(context, item)?.let { ShelfBridge.pin?.invoke(it) }; onDone() }
+    } else {
+        IconAct(Icons.Rounded.Edit, R.string.shelf_edit, size = size) { ShelfNoteActivity.open(context, item.id); onDone() }
+        val link = item.text.trim().takeIf { t -> (t.startsWith("http://") || t.startsWith("https://")) && t.none { it.isWhitespace() } }
+        if (link != null) IconAct(Icons.Rounded.OpenInNew, R.string.ocr_open, size = size) { openUrl(context, link); onDone() }
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ShelfRow(item: ShelfItem, selected: Boolean, onToggle: () -> Unit, onDrag: () -> Unit) {
+private fun ItemTile(
+    item: ShelfItem,
+    selected: Boolean,
+    onToggle: () -> Unit,
+    onDrag: () -> Unit,
+    more: @Composable () -> Unit = {},
+    below: @Composable () -> Unit = {},
+) {
     val context = LocalContext.current
     Surface(
         color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
         modifier = Modifier.fillMaxWidth().combinedClickable(onClick = onToggle, onLongClick = onDrag),
     ) {
-        Row(Modifier.padding(start = 10.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                if (item.isImage) {
-                    val thumb by produceState<ImageBitmap?>(null, item.file) { value = withContext(Dispatchers.IO) { thumbnail(context, item.file) } }
-                    thumb?.let { Image(it, stringResource(R.string.shelf_image), Modifier.size(72.dp)) }
-                } else {
-                    Text(item.text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        Column {
+            Row(Modifier.padding(start = 8.dp).heightIn(min = 34.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f).padding(vertical = 4.dp)) {
+                    if (item.isImage) {
+                        val thumb by produceState<ImageBitmap?>(null, item.file) { value = withContext(Dispatchers.IO) { thumbnail(context, item.file) } }
+                        thumb?.let { Image(it, stringResource(R.string.shelf_image), Modifier.size(52.dp)) }
+                    } else {
+                        Text(item.text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
                 }
+                more()
             }
-            IconButton(onClick = { ShelfStore.togglePin(context, item.id) }, modifier = Modifier.size(36.dp)) {
-                Icon(
-                    Icons.Rounded.PushPin, stringResource(R.string.shelf_pin), Modifier.size(18.dp),
-                    tint = if (item.pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                )
-            }
-            val link = if (item.isImage) null else item.text.trim().takeIf { t -> (t.startsWith("http://") || t.startsWith("https://")) && t.none { it.isWhitespace() } }
-            if (link != null) IconButton(onClick = { openUrl(context, link) }, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Rounded.OpenInNew, stringResource(R.string.ocr_open), Modifier.size(18.dp))
-            }
-            if (item.isImage) IconButton(onClick = { pinToScreen(context, item) }, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Rounded.FlipToFront, stringResource(R.string.snip_pin), Modifier.size(18.dp))
-            }
-            IconButton(onClick = { copy(context, listOf(item)) }, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Rounded.ContentCopy, stringResource(R.string.shelf_copy), Modifier.size(18.dp))
-            }
-            IconButton(onClick = { ShelfStore.remove(context, setOf(item.id)) }, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Rounded.Delete, stringResource(R.string.shelf_delete), Modifier.size(18.dp))
-            }
+            below()
         }
     }
 }
+
+private fun bitmapOf(context: Context, item: ShelfItem) = BitmapFactory.decodeFile(ShelfStore.file(context, item.file).path)
 
 private fun receive(context: Context) {
     runCatching { context.startActivity(Intent(context, ShelfDropActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
@@ -208,16 +311,11 @@ private fun openUrl(context: Context, url: String) {
     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
 
-private fun pinToScreen(context: Context, item: ShelfItem) {
-    val bitmap = BitmapFactory.decodeFile(ShelfStore.file(context, item.file).path) ?: return
-    ShelfBridge.pin?.invoke(bitmap)
-}
-
 /** The selected pictures as one new picture on the shelf. */
 private fun merge(context: Context, items: List<ShelfItem>) {
     val app = context.applicationContext
     Thread {
-        val pictures = items.filter { it.isImage }.reversed().mapNotNull { BitmapFactory.decodeFile(ShelfStore.file(app, it.file).path) }
+        val pictures = items.filter { it.isImage }.reversed().mapNotNull { bitmapOf(app, it) }
         val ok = SnipImages.combine(pictures)?.let { ShelfStore.addBitmap(app, it) } == true
         if (!ok) Handler(Looper.getMainLooper()).post { Toast.makeText(app, R.string.snip_failed, Toast.LENGTH_SHORT).show() }
     }.start()

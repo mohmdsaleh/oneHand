@@ -456,6 +456,13 @@ fun SettingsScreen(
             )
         }
         row {
+            SwitchRow(
+                title = stringResource(R.string.snip_elements), subtitle = stringResource(R.string.snip_elements_sub),
+                checked = settings.snipShowElements, onCheckedChange = { v -> viewModel.edit { it.copy(snipShowElements = v) } },
+                pos = GroupPos.SINGLE,
+            )
+        }
+        row {
             GroupCard(GroupPos.SINGLE) {
                 Text(stringResource(R.string.ocr_language), style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(10.dp))

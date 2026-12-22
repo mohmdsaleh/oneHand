@@ -581,6 +581,7 @@ class OverlayController(
     /** Closes the floating windows, the panel and the floating keyboard (when the phone locks). */
     fun closeFloatingWindows() {
         pins.closeAll()
+        dock.close()
         floating.closeAll()
         closePanel()
         keyboard.hide()
@@ -605,6 +606,7 @@ class OverlayController(
         mouse.hide()
         keyboard.hide()
         pins.closeAll()
+        dock.close()
         floating.closeAll()
         removeAllHandles()
         removePieWindow()
@@ -641,7 +643,7 @@ class OverlayController(
             if (besideNow()) { showRecentsBeside(); return }
         }
         // The shelf always floats: it stays next to the app you drag into.
-        if (id == ModuleIds.SHELF) { closePanel(); if (floating.isOpen(id)) floating.close(id) else openShelf(); return }
+        if (id == ModuleIds.SHELF) { closePanel(); if (shelfIsOpen) closeShelf() else openShelf(); return }
         // Floating windows are for panels you want to keep next to your work; Recent apps is a one-shot picker.
         if ((settings.floatingWindows || (id == ModuleIds.NOTIFICATION_LIST && settings.notificationPrefs.keepOpen)) && id != ModuleIds.RECENT_APPS) floating.toggle(id) else showPanel(PanelContent.Module(id))
     }
@@ -665,6 +667,7 @@ class OverlayController(
             ui, wm, scheme = { scheme() }, screen = { screenSize() },
             params = { w, h, f -> baseParams(w, h, f) }, lifecycle = lifecycle,
             onReadText = { bitmap -> startReading(bitmap) },
+            onEdit = { bitmap -> editPicture(bitmap) },
         )
     }
 
@@ -682,8 +685,8 @@ class OverlayController(
             if (stickyOpen) closePie()
             closePanel()
             // Our own windows must not be in the picture.
-            val shelfWasOpen = floating.isOpen(ModuleIds.SHELF)
-            if (shelfWasOpen) floating.close(ModuleIds.SHELF)
+            val shelfWasOpen = shelfIsOpen
+            if (shelfWasOpen) hideShelf(true)
             pins.setHidden(true)
             // The pie and any panel must be off the screen before the picture is taken.
             kotlinx.coroutines.delay(380)
@@ -691,12 +694,12 @@ class OverlayController(
             // Read what the apps on screen are made of before our own window covers them.
             val elements = if (shot != null) host.screenElements() else emptyList()
             pins.setHidden(false)
+            if (shelfWasOpen) hideShelf(false)
             if (shot == null) {
                 android.widget.Toast.makeText(service, ui.getString(R.string.ocr_capture_failed), android.widget.Toast.LENGTH_LONG).show()
-                if (shelfWasOpen) floating.show(ModuleIds.SHELF)
                 return@launch
             }
-            showPanel(PanelContent.Snip(shot, mode, elements))
+            showPanel(PanelContent.Snip(shot, mode, elements, settings.snipShowElements))
         }
     }
 
@@ -710,6 +713,7 @@ class OverlayController(
             SnipAction.TEXT -> startReading(bitmap)
             SnipAction.PIN -> pins.add(bitmap, result.left, result.top)
             SnipAction.SHELF -> saveToShelf(bitmap)
+            SnipAction.EDIT -> editPicture(bitmap)
         }
     }
 
@@ -731,14 +735,57 @@ class OverlayController(
         scope.launch {
             val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ShelfStore.addBitmap(service, bitmap) }
             android.widget.Toast.makeText(service, ui.getString(if (ok) R.string.shelf_added else R.string.shelf_add_failed), android.widget.Toast.LENGTH_SHORT).show()
-            if (ok && !floating.isOpen(ModuleIds.SHELF)) openShelf()
+            if (ok && !shelfIsOpen) openShelf()
         }
     }
+
+    private val dock by lazy {
+        ShelfDock(
+            ui, service, wm, scheme = { scheme() }, screen = { screenSize() },
+            params = { w, h, f -> baseParams(w, h, f) }, lifecycle = lifecycle,
+        )
+    }
+
+    private val shelfPrefs by lazy { service.getSharedPreferences("shelf_ui", android.content.Context.MODE_PRIVATE) }
+
+    private fun shelfMode(): ShelfMode =
+        ShelfMode.entries.firstOrNull { it.name == shelfPrefs.getString("mode", null) } ?: ShelfMode.FLOATING
+
+    private val shelfIsOpen: Boolean get() = dock.isOpen || floating.isOpen(ModuleIds.SHELF)
 
     private fun openShelf() {
         ShelfBridge.pin = { bitmap -> pins.add(bitmap) }
         ShelfBridge.screenshot = { shelfScreenshot() }
-        floating.show(ModuleIds.SHELF)
+        ShelfBridge.edit = { bitmap -> editPicture(bitmap) }
+        ShelfBridge.close = { closeShelf() }
+        ShelfBridge.hide = { hidden -> hideShelf(hidden) }
+        ShelfBridge.typing = { on -> floating.lift(ModuleIds.SHELF, on) }
+        ShelfBridge.withFocus = { block -> dock.withFocus(block) }
+        ShelfBridge.mode = { mode ->
+            shelfPrefs.edit().putString("mode", mode.name).apply()
+            // Posted: the button that asked for it lives in the window being replaced.
+            main.post { closeShelf(); openShelf() }
+        }
+        val mode = shelfMode()
+        if (mode == ShelfMode.FLOATING) floating.show(ModuleIds.SHELF) else dock.show(mode)
+    }
+
+    private fun closeShelf() {
+        floating.close(ModuleIds.SHELF)
+        dock.close()
+    }
+
+    private fun hideShelf(hidden: Boolean) {
+        floating.setHidden(ModuleIds.SHELF, hidden)
+        dock.setHidden(hidden)
+    }
+
+    /** Opens the editor; what it pins or reads comes back here. */
+    private fun editPicture(bitmap: android.graphics.Bitmap) {
+        MarkupSession.onPin = { pins.add(it) }
+        MarkupSession.onReadText = { startReading(it) }
+        MarkupSession.onVisible = { visible -> pins.setHidden(visible); hideShelf(visible) }
+        MarkupSession.open(service, bitmap)
     }
 
     private fun readOcr(lang: com.appname.onehand.core.model.OcrLanguage) {

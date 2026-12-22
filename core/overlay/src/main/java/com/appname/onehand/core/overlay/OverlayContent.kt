@@ -165,7 +165,7 @@ sealed interface PanelContent {
     data object AppDrawer : PanelContent
 
     /** The screen picture to draw a box on before reading its text. */
-    data class Snip(val shot: android.graphics.Bitmap, val mode: SnipMode, val elements: List<com.appname.onehand.core.model.SelBox>) : PanelContent
+    data class Snip(val shot: android.graphics.Bitmap, val mode: SnipMode, val elements: List<com.appname.onehand.core.model.SelBox>, val showElements: Boolean = false) : PanelContent
 }
 
 class PanelHolder {
@@ -211,7 +211,7 @@ fun PanelRoot(
             is PanelContent.SubRing -> SubRingPanel(content, onClose, onRun)
             is PanelContent.Grid -> GridRingPanel(content, controls, onClose, onRun)
             is PanelContent.RingList -> RingListPanel(content, onClose, onRun, onCloseApp)
-            is PanelContent.Snip -> SnipPanel(content.shot, content.mode, content.elements, onSnip, onClose)
+            is PanelContent.Snip -> SnipPanel(content.shot, content.mode, content.elements, content.showElements, onSnip, onClose)
             PanelContent.AppDrawer -> PanelCard(wide = true) { AppDrawerPanel(apps) { onRun(it); onClose() } }
         }
     }

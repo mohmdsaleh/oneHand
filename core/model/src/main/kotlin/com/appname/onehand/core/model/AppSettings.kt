@@ -166,6 +166,8 @@ data class AppSettings(
     val floatingWindows: Boolean = false,
     /** Floating windows and panels are closed when the phone locks or the screen goes off, so they never sit over the lock screen. */
     val closeFloatingOnLock: Boolean = true,
+    /** The smart screenshot opens with everything it recognised already outlined. */
+    val snipShowElements: Boolean = false,
 
     /** Text snippets: typing a trigger in any field offers or inserts a ready text. */
     /** Language(s) the screen-text reader looks for. */
