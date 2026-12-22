@@ -182,6 +182,7 @@ class OverlayController(
             displayKey = { displayKeyNow() },
             params = { w, h, f -> baseParams(w, h, f) }, lifecycle = lifecycle, positions = positions,
             titleOf = { id -> com.appname.onehand.core.actions.Modules[id]?.let { ui.getString(it.titleRes) } ?: id },
+            onViewCreated = { id, view -> if (id == ModuleIds.SHELF) view.setOnDragListener(ShelfDrop.listener(service)) },
         ) { id, close ->
             ModulePanelBody(
                 id = id, controls = deps.controls, apps = deps.apps, recents = deps.recents,
@@ -579,6 +580,7 @@ class OverlayController(
 
     /** Closes the floating windows, the panel and the floating keyboard (when the phone locks). */
     fun closeFloatingWindows() {
+        pins.closeAll()
         floating.closeAll()
         closePanel()
         keyboard.hide()
@@ -591,6 +593,7 @@ class OverlayController(
         removePieWindow()
         closePanel()
         floating.reclamp()
+        pins.reclamp()
         if (active) {
             ensurePieWindow()
             layoutHandles()
@@ -601,6 +604,7 @@ class OverlayController(
         main.removeCallbacksAndMessages(null)
         mouse.hide()
         keyboard.hide()
+        pins.closeAll()
         floating.closeAll()
         removeAllHandles()
         removePieWindow()
@@ -636,6 +640,8 @@ class OverlayController(
             recentsNow()
             if (besideNow()) { showRecentsBeside(); return }
         }
+        // The shelf always floats: it stays next to the app you drag into.
+        if (id == ModuleIds.SHELF) { closePanel(); if (floating.isOpen(id)) floating.close(id) else openShelf(); return }
         // Floating windows are for panels you want to keep next to your work; Recent apps is a one-shot picker.
         if ((settings.floatingWindows || (id == ModuleIds.NOTIFICATION_LIST && settings.notificationPrefs.keepOpen)) && id != ModuleIds.RECENT_APPS) floating.toggle(id) else showPanel(PanelContent.Module(id))
     }
@@ -654,42 +660,85 @@ class OverlayController(
 
     // ------------------------------------------------------------------ reading the screen's text
 
-    private var ocrShot: android.graphics.Bitmap? = null
+    private val pins by lazy {
+        PinnedShots(
+            ui, wm, scheme = { scheme() }, screen = { screenSize() },
+            params = { w, h, f -> baseParams(w, h, f) }, lifecycle = lifecycle,
+            onReadText = { bitmap -> startReading(bitmap) },
+        )
+    }
 
-    /** Takes a picture of the screen (after the pie is gone), then lets the user pick all of it or draw a box. */
-    fun startOcr() {
-        OcrBridge.inserter = { host.insertText(it) }
+    /** Takes a picture of the screen (after the pie is gone), then lets the user pick all of it or a part. */
+    fun startOcr() = pickFromScreen(SnipMode.OCR)
+
+    /** The whole screen or a part of it goes to the shelf. */
+    fun shelfScreenshot() = pickFromScreen(SnipMode.SHELF)
+
+    /** Smart screenshot: pick a part, then copy, share, save, read, pin or draw on it. */
+    fun startSnip() = pickFromScreen(SnipMode.FULL)
+
+    private fun pickFromScreen(mode: SnipMode) {
         scope.launch {
             if (stickyOpen) closePie()
             closePanel()
+            // Our own windows must not be in the picture.
+            val shelfWasOpen = floating.isOpen(ModuleIds.SHELF)
+            if (shelfWasOpen) floating.close(ModuleIds.SHELF)
+            pins.setHidden(true)
             // The pie and any panel must be off the screen before the picture is taken.
             kotlinx.coroutines.delay(380)
             val shot = host.captureScreen()
+            // Read what the apps on screen are made of before our own window covers them.
+            val elements = if (shot != null) host.screenElements() else emptyList()
+            pins.setHidden(false)
             if (shot == null) {
                 android.widget.Toast.makeText(service, ui.getString(R.string.ocr_capture_failed), android.widget.Toast.LENGTH_LONG).show()
+                if (shelfWasOpen) floating.show(ModuleIds.SHELF)
                 return@launch
             }
-            ocrShot = shot
-            showPanel(PanelContent.OcrSelect(shot))
+            showPanel(PanelContent.Snip(shot, mode, elements))
         }
     }
 
-    /** [region] is left, top, right, bottom as fractions of the picture; null reads the whole screen. */
-    private fun onOcrPicked(region: FloatArray?) {
-        val shot = ocrShot ?: return
-        ocrShot = null
+    private fun onSnipped(result: SnipResult) {
         closePanel()
+        val bitmap = result.bitmap
+        when (result.action) {
+            SnipAction.COPY -> SnipImages.copy(service, bitmap)
+            SnipAction.SHARE -> SnipImages.share(service, listOf(bitmap))
+            SnipAction.SAVE -> SnipImages.save(service, bitmap)
+            SnipAction.TEXT -> startReading(bitmap)
+            SnipAction.PIN -> pins.add(bitmap, result.left, result.top)
+            SnipAction.SHELF -> saveToShelf(bitmap)
+        }
+    }
+
+    private fun startReading(bitmap: android.graphics.Bitmap) {
+        OcrBridge.inserter = { host.insertText(it) }
         OcrBridge.state.value = OcrState.Working
         if (!floating.isOpen(ModuleIds.OCR_RESULT)) floating.show(ModuleIds.OCR_RESULT)
         scope.launch {
-            val r = region?.let { com.appname.onehand.core.model.OcrText.region(shot.width, shot.height, it[0], it[1], it[2], it[3]) }
-            val crop = if (r == null) shot else android.graphics.Bitmap.createBitmap(shot, r[0], r[1], r[2], r[3])
-            if (crop !== shot) shot.recycle()
+            // A copy of its own: the OCR side may recycle the picture it keeps.
+            val copy = bitmap.copy(android.graphics.Bitmap.Config.ARGB_8888, false) ?: bitmap
             // Keep the picture so the language can be switched from the result window.
-            OcrBridge.keepImage(crop)
+            OcrBridge.keepImage(copy)
             OcrBridge.rerun = { lang -> readOcr(lang) }
             readOcr(settings.ocrLanguage)
         }
+    }
+
+    private fun saveToShelf(bitmap: android.graphics.Bitmap) {
+        scope.launch {
+            val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ShelfStore.addBitmap(service, bitmap) }
+            android.widget.Toast.makeText(service, ui.getString(if (ok) R.string.shelf_added else R.string.shelf_add_failed), android.widget.Toast.LENGTH_SHORT).show()
+            if (ok && !floating.isOpen(ModuleIds.SHELF)) openShelf()
+        }
+    }
+
+    private fun openShelf() {
+        ShelfBridge.pin = { bitmap -> pins.add(bitmap) }
+        ShelfBridge.screenshot = { shelfScreenshot() }
+        floating.show(ModuleIds.SHELF)
     }
 
     private fun readOcr(lang: com.appname.onehand.core.model.OcrLanguage) {
@@ -1529,7 +1578,7 @@ class OverlayController(
                             closePanel()
                             deps.permissions.request(Requirement.NOTIFICATION_ACCESS)
                         },
-                        onOcrPick = { region -> onOcrPicked(region) },
+                        onSnip = { result -> onSnipped(result) },
                     )
                 }
             }

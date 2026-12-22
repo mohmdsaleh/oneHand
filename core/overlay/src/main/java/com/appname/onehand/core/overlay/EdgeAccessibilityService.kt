@@ -418,6 +418,35 @@ class EdgeAccessibilityService : AccessibilityService(), ActionHost {
         overlay?.startOcr()
     }
 
+    override fun shelfScreenshot() {
+        overlay?.shelfScreenshot()
+    }
+
+    override fun startSnip() {
+        overlay?.startSnip()
+    }
+
+    override suspend fun screenElements(): List<com.appname.onehand.core.model.SelBox> =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val out = ArrayList<com.appname.onehand.core.model.SelBox>()
+            val bounds = android.graphics.Rect()
+            var visited = 0
+            fun walk(node: AccessibilityNodeInfo, depth: Int) {
+                if (visited++ > 1500 || depth > 40 || !node.isVisibleToUser) return
+                node.getBoundsInScreen(bounds)
+                if (bounds.width() > 0 && bounds.height() > 0) {
+                    out.add(com.appname.onehand.core.model.SelBox(bounds.left.toFloat(), bounds.top.toFloat(), bounds.right.toFloat(), bounds.bottom.toFloat()))
+                }
+                for (i in 0 until node.childCount) node.getChild(i)?.let { walk(it, depth + 1) }
+            }
+            runCatching {
+                windows.filter { it.type != android.view.accessibility.AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY }
+                    .sortedByDescending { it.layer }
+                    .forEach { w -> w.root?.let { walk(it, 0) } }
+            }
+            out
+        }
+
     override fun showMousePad() {
         overlay?.toggleMousePad()
     }

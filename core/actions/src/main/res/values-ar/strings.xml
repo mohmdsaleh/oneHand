@@ -285,4 +285,10 @@
     <string name="a_q_font">شريط حجم الخط فقط (لسحب المقبض)</string>
     <string name="appwidget_title">ودجت تطبيق</string>
     <string name="appwidget_sub">ودجت أندرويد يظهر داخل الشبكة</string>
+    <string name="m_shelf">الرف</string>
+    <string name="m_shelf_sub">اجمع النصوص والصور ثم اسحبها أو شاركها</string>
+    <string name="a_shelf_shot">لقطة إلى الرف</string>
+    <string name="a_shelf_shot_sub">احفظ الشاشة أو جزءًا منها في الرف</string>
+    <string name="a_snip">لقطة ذكية</string>
+    <string name="a_snip_sub">حدد عنصرًا أو ارسم مربعًا ثم انسخ أو شارك أو ثبّت أو ارسم أو استخرج النص</string>
 </resources>

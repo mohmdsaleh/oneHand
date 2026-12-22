@@ -64,6 +64,15 @@ interface ActionHost {
     /** Starts reading the text on the screen: take a picture, let the user pick the whole screen or a box, show the text. */
     fun startOcr()
 
+    /** Like [startOcr], but the picked part of the screen is put on the shelf. */
+    fun shelfScreenshot()
+
+    /** Smart screenshot: pick a part of the screen, then decide what to do with it. */
+    fun startSnip()
+
+    /** Boxes (in screen pixels) of what the apps on screen are made of: pictures, text, buttons, cards. */
+    suspend fun screenElements(): List<com.appname.onehand.core.model.SelBox>
+
     /** Opens the pie at the handle without a swipe (used by hardware-keyboard shortcuts). */
     fun showPie()
 

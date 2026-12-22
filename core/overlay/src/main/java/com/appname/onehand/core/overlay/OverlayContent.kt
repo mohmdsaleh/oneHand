@@ -165,7 +165,7 @@ sealed interface PanelContent {
     data object AppDrawer : PanelContent
 
     /** The screen picture to draw a box on before reading its text. */
-    data class OcrSelect(val shot: android.graphics.Bitmap) : PanelContent
+    data class Snip(val shot: android.graphics.Bitmap, val mode: SnipMode, val elements: List<com.appname.onehand.core.model.SelBox>) : PanelContent
 }
 
 class PanelHolder {
@@ -185,7 +185,7 @@ fun PanelRoot(
     onClose: () -> Unit,
     onRun: (ActionRef) -> Unit,
     onGrantNotifications: () -> Unit,
-    onOcrPick: (FloatArray?) -> Unit = {},
+    onSnip: (SnipResult) -> Unit = {},
 ) {
     val content = holder.content ?: return
     Box(
@@ -211,7 +211,7 @@ fun PanelRoot(
             is PanelContent.SubRing -> SubRingPanel(content, onClose, onRun)
             is PanelContent.Grid -> GridRingPanel(content, controls, onClose, onRun)
             is PanelContent.RingList -> RingListPanel(content, onClose, onRun, onCloseApp)
-            is PanelContent.OcrSelect -> OcrSelectPanel(content.shot, onOcrPick, onClose)
+            is PanelContent.Snip -> SnipPanel(content.shot, content.mode, content.elements, onSnip, onClose)
             PanelContent.AppDrawer -> PanelCard(wide = true) { AppDrawerPanel(apps) { onRun(it); onClose() } }
         }
     }
@@ -241,6 +241,7 @@ fun ModulePanelBody(
             ModuleIds.CALCULATOR -> CalculatorPanel()
             ModuleIds.CLOCK -> ClockPanel()
             ModuleIds.OCR_RESULT -> OcrResultPanel()
+            ModuleIds.SHELF -> ShelfPanel({ onRun(ActionRef.action(com.appname.onehand.core.model.ActionIds.SHELF_SCREENSHOT)) }, onClose)
             ModuleIds.BATTERY -> BatteryPanel()
             ModuleIds.BRIGHTNESS -> SliderPanel(controls, listOf(com.appname.onehand.core.model.SliderTarget.BRIGHTNESS))
             ModuleIds.VOLUMES -> SliderPanel(

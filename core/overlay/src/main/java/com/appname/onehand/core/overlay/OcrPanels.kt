@@ -1,12 +1,7 @@
 package com.appname.onehand.core.overlay
 
-import android.graphics.Bitmap
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,105 +59,11 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.appname.onehand.core.actions.OcrBridge
 import com.appname.onehand.core.actions.OcrState
-import com.appname.onehand.core.model.BoxGrab
 import com.appname.onehand.core.model.FoundKind
 import com.appname.onehand.core.model.Found
 import com.appname.onehand.core.model.OcrFind
 import com.appname.onehand.core.model.OcrText
-import com.appname.onehand.core.model.SelBox
-import com.appname.onehand.core.model.SelectionBox
 import kotlin.math.abs
-
-/** The picture of the screen under a dimmed veil: draw a box, drag its corners and edges to fit it, or read the whole screen. */
-@Composable
-internal fun OcrSelectPanel(shot: Bitmap, onPick: (FloatArray?) -> Unit, onCancel: () -> Unit) {
-    val density = androidx.compose.ui.platform.LocalDensity.current.density
-    var size by remember { mutableStateOf(IntSize.Zero) }
-    var box by remember { mutableStateOf<SelBox?>(null) }
-    val image = remember(shot) { shot.asImageBitmap() }
-    val minPx = 48f * density
-    val slop = 28f * density
-    // Taps here are ours: they must not reach the panel root, which would close it.
-    Box(Modifier.fillMaxSize().onSizeChanged { size = it }.pointerInput(Unit) { detectTapGestures { } }) {
-        Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
-        Canvas(
-            Modifier.fillMaxSize().pointerInput(size) {
-                var grab = BoxGrab.NONE
-                var fresh = false
-                detectDragGestures(
-                    onDragStart = { p ->
-                        val cur = box
-                        grab = if (cur == null) BoxGrab.NONE else SelectionBox.grab(cur, p.x, p.y, slop)
-                        fresh = grab == BoxGrab.NONE
-                        if (fresh) {
-                            // Outside the box: a new one starts here and grows with the finger.
-                            box = SelBox(p.x, p.y, p.x + 1f, p.y + 1f)
-                            grab = BoxGrab.BR
-                        }
-                    },
-                    onDrag = { change, delta ->
-                        change.consume()
-                        val cur = box ?: return@detectDragGestures
-                        box = SelectionBox.drag(cur, grab, delta.x, delta.y, size.width.toFloat(), size.height.toFloat(), if (fresh) 1f else minPx)
-                    },
-                    onDragEnd = {
-                        // A new box that stayed tiny is dropped; one that is small but intended is made big enough to hold.
-                        box = box?.let { if (it.w < 16f || it.h < 16f) null else it }
-                    },
-                )
-            },
-        ) {
-            val veil = Color.Black.copy(alpha = 0.55f)
-            val bx = box
-            if (bx != null) {
-                clipRect(bx.l, bx.t, bx.r, bx.b, clipOp = ClipOp.Difference) { drawRect(veil) }
-                drawRect(Color.White, Offset(bx.l, bx.t), Size(bx.w, bx.h), style = Stroke(2.dp.toPx()))
-                val cx = (bx.l + bx.r) / 2f; val cy = (bx.t + bx.b) / 2f
-                val dots = listOf(
-                    Offset(bx.l, bx.t), Offset(bx.r, bx.t), Offset(bx.l, bx.b), Offset(bx.r, bx.b),
-                    Offset(cx, bx.t), Offset(cx, bx.b), Offset(bx.l, cy), Offset(bx.r, cy),
-                )
-                dots.forEach {
-                    drawCircle(Color.White, 8.dp.toPx(), it)
-                    drawCircle(Color(0xFF1E88E5), 5.dp.toPx(), it)
-                }
-            } else {
-                drawRect(veil)
-            }
-        }
-        Surface(
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier.align(Alignment.TopCenter).padding(top = 56.dp, start = 16.dp, end = 16.dp),
-        ) {
-            Text(
-                stringResource(if (box == null) R.string.ocr_hint else R.string.ocr_hint_adjust),
-                Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium,
-            )
-        }
-        Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 48.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Button(
-                enabled = box != null && size.width > 0 && size.height > 0,
-                modifier = Modifier.fillMaxWidth(),
-                onClick = {
-                    val bx = box ?: return@Button
-                    val w = size.width.toFloat(); val h = size.height.toFloat()
-                    onPick(floatArrayOf(bx.l / w, bx.t / h, bx.r / w, bx.b / h))
-                },
-            ) { Text(stringResource(R.string.ocr_read_box), maxLines = 1) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(
-                    onClick = onCancel, modifier = Modifier.weight(1f),
-                    colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surface),
-                ) { Text(stringResource(R.string.ocr_cancel), maxLines = 1) }
-                FilledTonalButton(onClick = { onPick(null) }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.ocr_full_screen), maxLines = 1) }
-            }
-        }
-    }
-}
 
 /** The floating window: the text that was read, with free selection or line-by-line picking, copy and paste into the app below. */
 @Composable
@@ -255,6 +156,12 @@ private fun OcrTextView(text: String) {
                 if (!ok) android.widget.Toast.makeText(context, context.getString(R.string.ocr_no_field), android.widget.Toast.LENGTH_SHORT).show()
             }) { Text(stringResource(if (selected.isEmpty()) R.string.ocr_paste_all else R.string.ocr_paste_selected)) }
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { shareText(context, selected.ifEmpty { text }) }) { Text(stringResource(R.string.snip_share)) }
+            OutlinedButton(onClick = {
+                if (ShelfStore.addText(context, selected.ifEmpty { text })) android.widget.Toast.makeText(context, R.string.shelf_added, android.widget.Toast.LENGTH_SHORT).show()
+            }) { Text(stringResource(R.string.snip_to_shelf)) }
+        }
     }
 }
 
@@ -305,3 +212,8 @@ private fun FoundChips(found: List<Found>) {
 }
 
 private fun Modifier.weightedHeight(): Modifier = this.then(Modifier.heightIn(max = 300.dp))
+
+private fun shareText(context: android.content.Context, text: String) {
+    val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text)
+    runCatching { context.startActivity(android.content.Intent.createChooser(send, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+}

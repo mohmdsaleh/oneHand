@@ -280,4 +280,10 @@
     <string name="a_q_font">Font size bar only (for a handle swipe)</string>
     <string name="appwidget_title">App widget</string>
     <string name="appwidget_sub">An Android widget shown inside a grid</string>
+    <string name="m_shelf">Shelf</string>
+    <string name="m_shelf_sub">Collect text and pictures, then drag or share them</string>
+    <string name="a_shelf_shot">Screenshot to shelf</string>
+    <string name="a_shelf_shot_sub">Keep the screen or part of it on the shelf</string>
+    <string name="a_snip">Smart screenshot</string>
+    <string name="a_snip_sub">Pick an element or draw a box, then copy, share, pin, draw or read it</string>
 </resources>

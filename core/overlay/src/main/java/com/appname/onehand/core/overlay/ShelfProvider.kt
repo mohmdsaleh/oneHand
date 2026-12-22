@@ -1,0 +1,53 @@
+package com.appname.onehand.core.overlay
+
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.database.Cursor
+import android.database.MatrixCursor
+import android.net.Uri
+import android.os.ParcelFileDescriptor
+import android.provider.OpenableColumns
+import java.io.File
+import java.io.FileNotFoundException
+
+/** Lets the app that receives a share or a drop read one picture of the shelf, read only. Not exported. */
+class ShelfProvider : ContentProvider() {
+    private fun fileOf(uri: Uri): File? {
+        val name = uri.lastPathSegment ?: return null
+        val ctx = context ?: return null
+        val f = if (uri.pathSegments.size == 2 && uri.pathSegments[0] == "snip") {
+            File(SnipImages.dir(ctx), File(name).name)
+        } else {
+            ShelfStore.file(ctx, name)
+        }
+        return f.takeIf { it.name == name && it.isFile && name != "index.json" }
+    }
+
+    override fun onCreate() = true
+
+    override fun getType(uri: Uri): String = when (fileOf(uri)?.extension) {
+        "jpg" -> "image/jpeg"
+        "webp" -> "image/webp"
+        "gif" -> "image/gif"
+        "png" -> "image/png"
+        else -> "application/octet-stream"
+    }
+
+    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+        val f = fileOf(uri) ?: throw FileNotFoundException(uri.toString())
+        if (mode != "r") throw SecurityException("read only")
+        return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY)
+    }
+
+    override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor? {
+        val f = fileOf(uri) ?: return null
+        val columns = projection?.toList() ?: listOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
+        val cursor = MatrixCursor(columns.toTypedArray())
+        cursor.addRow(columns.map { if (it == OpenableColumns.DISPLAY_NAME) f.name else if (it == OpenableColumns.SIZE) f.length() else null }.toTypedArray())
+        return cursor
+    }
+
+    override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+    override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?) = 0
+    override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?) = 0
+}

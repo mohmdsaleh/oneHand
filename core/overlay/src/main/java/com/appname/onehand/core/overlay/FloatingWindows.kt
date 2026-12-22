@@ -71,6 +71,7 @@ class FloatingWindows(
     private val lifecycle: OverlayLifecycleOwner,
     private val positions: WindowPositions,
     private val titleOf: (String) -> String,
+    private val onViewCreated: (String, android.view.View) -> Unit = { _, _ -> },
     private val content: @Composable (id: String, close: () -> Unit) -> Unit,
 ) {
     private class Entry(val view: TrackingComposeView, val lp: WindowManager.LayoutParams) {
@@ -101,7 +102,7 @@ class FloatingWindows(
         if (isOpen(id)) return
         val (sw, sh) = screen()
         val custom = customs[id]
-        val wide = id == ModuleIds.NOTES || id == ModuleIds.NOTIFICATION_LIST || id == ModuleIds.OCR_RESULT
+        val wide = id == ModuleIds.NOTES || id == ModuleIds.NOTIFICATION_LIST || id == ModuleIds.OCR_RESULT || id == ModuleIds.SHELF
         val tall = custom == null && id == ModuleIds.NOTIFICATION_LIST
         val defW = minOf(dp(custom?.widthDp ?: if (wide) 380 else 320), sw)
         // The notification list is tall by default: most of the screen's height, against the right edge.
@@ -119,7 +120,7 @@ class FloatingWindows(
         val saved = if (docked) null else if (custom == null || custom.remember) positions.get(displayKey(), id)?.takeIf { it.w > 0 } else null
         val rect = (saved ?: start).clamp(sw, sh, dp(MIN_W_DP), dp(MIN_H_DP))
         // Only text windows may take focus, so the on-screen keyboard works there while everything else leaves the app underneath alone.
-        val focusable = id == ModuleIds.NOTES || id == ModuleIds.OCR_RESULT || id == ModuleIds.NOTIFICATION_LIST
+        val focusable = id == ModuleIds.SHELF || id == ModuleIds.NOTES || id == ModuleIds.OCR_RESULT || id == ModuleIds.NOTIFICATION_LIST
         var flags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
             WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
         if (!focusable) flags = flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
@@ -151,6 +152,7 @@ class FloatingWindows(
                 }
             }
         }
+        onViewCreated(id, view)
         lifecycle.attach(view)
         runCatching { wm.addView(view, p); open[id] = Entry(view, p) }
             .onFailure { AppLog.log("Floating", "Window failed: ${it.message}") }

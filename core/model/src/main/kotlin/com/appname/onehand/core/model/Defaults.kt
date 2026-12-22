@@ -66,6 +66,8 @@ object ActionIds {
     const val GRID_W_BLUETOOTH = "grid_w_bluetooth"
     const val GRID_W_TIMER = "grid_w_timer"
     const val OCR_SCREEN = "ocr_screen"
+    const val SHELF_SCREENSHOT = "shelf_screenshot"
+    const val SNIP = "smart_screenshot"
     const val FLASHLIGHT = "flashlight"
     const val AUTO_ROTATE = "auto_rotate"
     const val ROTATE_LEFT = "rotate_left"
@@ -141,6 +143,7 @@ object ModuleIds {
     const val TIMER = "timer_module"
     const val CALCULATOR = "calculator"
     const val OCR_RESULT = "ocr_result"
+    const val SHELF = "shelf"
 }
 
 object Defaults {

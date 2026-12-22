@@ -12,6 +12,7 @@ import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -39,6 +40,7 @@ object Modules {
         ModuleInfo(ModuleIds.TIMER, R.string.m_timer, R.string.m_timer_sub, Icons.Rounded.Timer),
         ModuleInfo(ModuleIds.CALCULATOR, R.string.m_calculator, R.string.m_calculator_sub, Icons.Rounded.Calculate),
         ModuleInfo(ModuleIds.OCR_RESULT, R.string.m_ocr, R.string.m_ocr_sub, Icons.Rounded.DocumentScanner),
+        ModuleInfo(ModuleIds.SHELF, R.string.m_shelf, R.string.m_shelf_sub, Icons.Rounded.Inventory2),
         ModuleInfo(ModuleIds.VOLUMES, R.string.m_volumes, R.string.m_volumes_sub, Icons.Rounded.Equalizer),
     )
 
