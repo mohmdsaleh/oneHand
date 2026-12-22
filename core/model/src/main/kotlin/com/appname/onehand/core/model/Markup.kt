@@ -27,7 +27,13 @@ data class Mark(
     val dashed: Boolean = false,
     val text: String = "",
     val number: Int = 0,
+    /** Turned by this many degrees around its own middle. */
+    val angle: Float = 0f,
 ) {
+    val center: Pt
+        get() = if (points.isEmpty()) Pt(0f, 0f)
+        else Pt((points.minOf { it.x } + points.maxOf { it.x }) / 2f, (points.minOf { it.y } + points.maxOf { it.y }) / 2f)
+
     fun moved(dx: Float, dy: Float): Mark = copy(points = points.map { Pt(it.x + dx, it.y + dy) })
 }
 
@@ -46,6 +52,8 @@ object MarkGeometry {
     /** Whether a touch at [p] is on the mark. Text has its own test where it can be measured. */
     fun hits(m: Mark, p: Pt, slop: Float): Boolean {
         if (m.points.isEmpty()) return false
+        @Suppress("NAME_SHADOWING")
+        val p = rotate(p, m.center, -m.angle)
         val a = m.points.first()
         val b = m.points.last()
         val l = min(a.x, b.x)
@@ -75,6 +83,44 @@ object MarkGeometry {
                 else p.x <= l + slop || p.x >= r - slop || p.y <= t + slop || p.y >= bt - slop || (r - l) < slop * 3 || (bt - t) < slop * 3
             }
         }
+    }
+
+    fun rotate(p: Pt, around: Pt, degrees: Float): Pt {
+        if (degrees == 0f) return p
+        val a = degrees * Math.PI.toFloat() / 180f
+        val dx = p.x - around.x
+        val dy = p.y - around.y
+        return Pt(around.x + dx * cos(a) - dy * sin(a), around.y + dx * sin(a) + dy * cos(a))
+    }
+
+    /** The direction from [from] to [to] in degrees, 0 to the right and growing upwards, as people read it. */
+    fun heading(from: Pt, to: Pt): Float {
+        val d = -atan2(to.y - from.y, to.x - from.x) * 180f / Math.PI.toFloat()
+        return (d + 360f) % 360f
+    }
+
+    /** [to] moved so the line from [from] lies on a multiple of [step] degrees, keeping its length. */
+    fun snapAngle(from: Pt, to: Pt, step: Float = 15f): Pt {
+        val length = hypot(to.x - from.x, to.y - from.y)
+        val a = atan2(to.y - from.y, to.x - from.x)
+        val unit = step * Math.PI.toFloat() / 180f
+        val snapped = kotlin.math.round(a / unit) * unit
+        return Pt(from.x + length * cos(snapped), from.y + length * sin(snapped))
+    }
+
+    /** [to] moved so the box from [from] is as wide as it is tall. */
+    fun square(from: Pt, to: Pt): Pt {
+        val side = max(abs(to.x - from.x), abs(to.y - from.y))
+        return Pt(from.x + if (to.x < from.x) -side else side, from.y + if (to.y < from.y) -side else side)
+    }
+
+    /** Drags one end (0 or 1) of a two point mark to [to] while the other end stays where it is on the picture. */
+    fun dragEnd(m: Mark, index: Int, to: Pt): Mark {
+        val fixed = rotate(m.points[1 - index], m.center, m.angle)
+        val middle = Pt((fixed.x + to.x) / 2f, (fixed.y + to.y) / 2f)
+        val a = rotate(to, middle, -m.angle)
+        val b = rotate(fixed, middle, -m.angle)
+        return m.copy(points = if (index == 0) listOf(a, b) else listOf(b, a))
     }
 
     /** The two short strokes of an arrow head at [tip], coming from [from]. */

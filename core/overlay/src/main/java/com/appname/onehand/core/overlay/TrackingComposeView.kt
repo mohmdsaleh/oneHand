@@ -24,6 +24,12 @@ class TrackingComposeView(context: Context) : FrameLayout(context) {
 
     fun setContent(content: @Composable () -> Unit) = compose.setContent(content)
 
+    /** Drags from other apps, taken by the window itself before the content can swallow them. */
+    var dragHandler: android.view.View.OnDragListener? = null
+
+    override fun dispatchDragEvent(event: android.view.DragEvent): Boolean =
+        dragHandler?.onDrag(this, event) ?: super.dispatchDragEvent(event)
+
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         rawX = ev.rawX
         rawY = ev.rawY

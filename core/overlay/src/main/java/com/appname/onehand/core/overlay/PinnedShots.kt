@@ -73,9 +73,11 @@ internal class PinnedShots(
     private val params: (Int, Int, Int) -> WindowManager.LayoutParams,
     private val lifecycle: OverlayLifecycleOwner,
     private val onReadText: (Bitmap) -> Unit,
-    private val onEdit: (Bitmap) -> Unit,
+    private val onEdit: (Bitmap, android.graphics.RectF, (Bitmap) -> Unit) -> Unit,
 ) {
-    private class Pin(val id: Int, val bitmap: Bitmap) {
+    private class Pin(val id: Int, picture: Bitmap) {
+        var shot = mutableStateOf(picture)
+        val bitmap: Bitmap get() = shot.value
         lateinit var view: TrackingComposeView
         lateinit var lp: WindowManager.LayoutParams
         var width = mutableStateOf(0)
@@ -103,7 +105,7 @@ internal class PinnedShots(
         val pin = Pin(nextId++, bitmap)
         // Its own size on screen, but never more than most of the screen.
         val fit = minOf(1f, sw * 0.8f / bitmap.width, sh * 0.5f / bitmap.height)
-        pin.width.value = maxOf(dp(MIN_DP), (bitmap.width * fit).toInt())
+        pin.width.value = minOf(widest(bitmap), maxOf(dp(MIN_DP), (bitmap.width * fit).toInt()))
         val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
             WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
@@ -151,9 +153,30 @@ internal class PinnedShots(
 
     private fun drag(pin: Pin, dx: Float, dy: Float) = group(pin).forEach { move(it, it.ox + dx.toInt(), it.oy + dy.toInt()) }
 
+    /**
+     * The largest width that still shows the whole picture. A window cannot be larger than the screen, so both
+     * sides limit it; limiting only one would stretch the other.
+     */
+    private fun widest(bitmap: Bitmap): Int {
+        val (sw, sh) = screen()
+        return maxOf(1, minOf(sw.toLong(), sh * 9L / 10 * bitmap.width / bitmap.height).toInt())
+    }
+
     private fun scale(pin: Pin, factor: Float) {
-        val (sw, _) = screen()
-        pin.width.value = (pin.width.value * factor).toInt().coerceIn(dp(MIN_DP), maxOf(dp(MIN_DP), sw))
+        val max = widest(pin.bitmap)
+        pin.width.value = (pin.width.value * factor).toInt().coerceIn(minOf(dp(MIN_DP), max), max)
+    }
+
+    private fun edit(pin: Pin) {
+        pin.menu.value = false
+        val height = (pin.width.value.toLong() * pin.bitmap.height / pin.bitmap.width).toInt()
+        val home = android.graphics.RectF(
+            pin.lp.x.toFloat(), pin.lp.y.toFloat(), (pin.lp.x + pin.width.value).toFloat(), (pin.lp.y + height).toFloat(),
+        )
+        onEdit(pin.bitmap, home) { changed ->
+            pin.shot.value = changed
+            pin.width.value = minOf(pin.width.value, widest(changed))
+        }
     }
 
     /** Adds the window again, which puts it above the others. Posted: the tap that asked for it is still being handled. */
@@ -188,8 +211,8 @@ internal class PinnedShots(
             val column = if (heights[0] <= heights[1]) 0 else 1
             p.menu.value = false
             p.small.value = false
-            p.width.value = width
-            val height = width * p.bitmap.height / p.bitmap.width
+            p.width.value = minOf(width, widest(p.bitmap))
+            val height = p.width.value * p.bitmap.height / p.bitmap.width
             move(p, gap + column * (width + gap), minOf(heights[column], sh - dp(96)))
             heights[column] += height + gap
         }
@@ -212,9 +235,10 @@ internal class PinnedShots(
         var linked by pin.linked
         var locked by pin.locked
         val total by count
-        val image = remember(pin) { pin.bitmap.asImageBitmap() }
+        val shot by pin.shot
+        val image = remember(shot) { shot.asImageBitmap() }
         val shownWidth = if (small) dp(MIN_DP) else width
-        val shownHeight = if (small) dp(MIN_DP) else (width.toLong() * pin.bitmap.height / pin.bitmap.width).toInt().coerceAtLeast(1)
+        val shownHeight = if (small) dp(MIN_DP) else (width.toLong() * shot.height / shot.width).toInt().coerceAtLeast(1)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Surface(
                 shape = RoundedCornerShape(if (small) 28.dp else 10.dp),
@@ -265,7 +289,7 @@ internal class PinnedShots(
                         IconAct(Icons.Rounded.ContentCopy, R.string.shelf_copy, size = 36) { SnipImages.copy(ui, pin.bitmap); menu = false }
                         IconAct(Icons.Rounded.Share, R.string.snip_share, size = 36) { menu = false; SnipImages.share(ui, listOf(pin.bitmap)) }
                         IconAct(Icons.Rounded.SaveAlt, R.string.snip_save, size = 36) { SnipImages.save(ui, pin.bitmap); menu = false }
-                        IconAct(Icons.Rounded.Edit, R.string.snip_draw, size = 36) { menu = false; onEdit(pin.bitmap) }
+                        IconAct(Icons.Rounded.Edit, R.string.snip_draw, size = 36) { edit(pin) }
                         IconAct(Icons.Rounded.DocumentScanner, R.string.snip_text, size = 36) { menu = false; onReadText(pin.bitmap) }
                         IconAct(Icons.Rounded.Inventory2, R.string.snip_to_shelf, size = 36) { keep(pin.bitmap); menu = false }
                         IconAct(Icons.Rounded.ZoomIn, R.string.snip_bigger, size = 36) { scale(pin, 1.25f) }

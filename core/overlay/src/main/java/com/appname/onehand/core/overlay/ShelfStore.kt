@@ -106,6 +106,9 @@ object ShelfStore {
     @Synchronized
     fun togglePin(context: Context, id: String) = commit(context, Shelf.togglePin(state.value, id))
 
+    @Synchronized
+    fun clearAll(context: Context) = commit(context, emptyList())
+
     /** Empties the shelf but keeps what was pinned. */
     @Synchronized
     fun clearUnpinned(context: Context) = commit(context, state.value.filter { it.pinned })

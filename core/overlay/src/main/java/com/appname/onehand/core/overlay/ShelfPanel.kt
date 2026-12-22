@@ -33,6 +33,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AllInbox
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
@@ -89,6 +92,7 @@ internal object ShelfBridge {
     var pin: ((android.graphics.Bitmap) -> Unit)? = null
     var screenshot: (() -> Unit)? = null
     var edit: ((android.graphics.Bitmap) -> Unit)? = null
+    var openText: ((ShelfItem) -> Unit)? = null
     var mode: ((ShelfMode) -> Unit)? = null
     var close: (() -> Unit)? = null
     var hide: ((Boolean) -> Unit)? = null
@@ -132,6 +136,7 @@ internal fun ShelfPanel(onScreenshot: () -> Unit, onClose: () -> Unit) {
             IconAct(Icons.Rounded.Screenshot, R.string.shelf_shot, size = 34) { ShelfBridge.screenshot?.invoke() ?: onScreenshot() }
             IconAct(Icons.Rounded.Download, R.string.shelf_receive, size = 34) { receive(context) }
             SelectionActions(items, picked, size = 34, onDone = { ui.selected = emptySet() }, onShared = onClose)
+            DeleteAll(items, 34) { ui.selected = emptySet() }
             IconAct(Icons.Rounded.ViewSidebar, R.string.shelf_dock, size = 34) { ShelfBridge.mode?.invoke(ShelfMode.RIGHT) }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -170,6 +175,7 @@ internal fun ShelfPanel(onScreenshot: () -> Unit, onClose: () -> Unit) {
                 ItemTile(
                     item = item, selected = selected,
                     onToggle = { ui.selected = if (selected) picked - item.id else picked + item.id },
+                    onOpen = { open(context, item) },
                     // Holding a selected item drags the whole selection; holding another one drags just it.
                     onDrag = { drag(context, view, if (selected) Shelf.chosen(items, picked) else listOf(item)) },
                     more = { IconAct(Icons.Rounded.MoreVert, R.string.shelf_more, size = 28) { menu = if (menu == item.id) "" else item.id } },
@@ -205,6 +211,7 @@ internal fun ShelfStrip(side: ShelfMode, onCollapse: () -> Unit) {
         }
         if (items.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState())) {
             SelectionActions(items, picked, size = 30, onDone = { ui.selected = emptySet() }, onShared = {})
+            DeleteAll(items, 30) { ui.selected = emptySet() }
             val one = items.firstOrNull { picked.size == 1 && it.id in picked }
             if (one != null) ItemActions(one, 30) { ui.selected = emptySet() }
         }
@@ -218,6 +225,7 @@ internal fun ShelfStrip(side: ShelfMode, onCollapse: () -> Unit) {
                 ItemTile(
                     item = item, selected = selected,
                     onToggle = { ui.selected = if (selected) picked - item.id else picked + item.id },
+                    onOpen = { open(context, item) },
                     onDrag = { drag(context, view, if (selected) Shelf.chosen(items, picked) else listOf(item)) },
                 )
             }
@@ -274,6 +282,7 @@ private fun ItemTile(
     item: ShelfItem,
     selected: Boolean,
     onToggle: () -> Unit,
+    onOpen: () -> Unit,
     onDrag: () -> Unit,
     more: @Composable () -> Unit = {},
     below: @Composable () -> Unit = {},
@@ -282,10 +291,12 @@ private fun ItemTile(
     Surface(
         color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
-        modifier = Modifier.fillMaxWidth().combinedClickable(onClick = onToggle, onLongClick = onDrag),
+        modifier = Modifier.fillMaxWidth().combinedClickable(onClick = onOpen, onLongClick = onDrag),
     ) {
         Column {
-            Row(Modifier.padding(start = 8.dp).heightIn(min = 34.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(start = 2.dp).heightIn(min = 34.dp), verticalAlignment = Alignment.CenterVertically) {
+                // The circle picks the item; the rest of the row opens it.
+                IconAct(if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, R.string.shelf_select, size = 28, onClick = onToggle)
                 Box(Modifier.weight(1f).padding(vertical = 4.dp)) {
                     if (item.isImage) {
                         val thumb by produceState<ImageBitmap?>(null, item.file) { value = withContext(Dispatchers.IO) { thumbnail(context, item.file) } }
@@ -297,6 +308,35 @@ private fun ItemTile(
                 more()
             }
             below()
+        }
+    }
+}
+
+/** A picture opens as a floating window on the screen, a text in the text window. */
+private fun open(context: Context, item: ShelfItem) {
+    if (item.isImage) bitmapOf(context, item)?.let { ShelfBridge.pin?.invoke(it) } else ShelfBridge.openText?.invoke(item)
+}
+
+/** Everything, pinned items too. The first tap asks, the second within three seconds does it. */
+@Composable
+private fun DeleteAll(items: List<ShelfItem>, size: Int, onDone: () -> Unit) {
+    if (items.isEmpty()) return
+    val context = LocalContext.current
+    var armed by remember { mutableStateOf(false) }
+    LaunchedEffect(armed) {
+        if (armed) {
+            kotlinx.coroutines.delay(3000)
+            armed = false
+        }
+    }
+    IconAct(Icons.Rounded.DeleteForever, R.string.shelf_delete_all, selected = armed, size = size) {
+        if (armed) {
+            ShelfStore.clearAll(context)
+            armed = false
+            onDone()
+        } else {
+            armed = true
+            Toast.makeText(context, R.string.shelf_delete_all_confirm, Toast.LENGTH_SHORT).show()
         }
     }
 }

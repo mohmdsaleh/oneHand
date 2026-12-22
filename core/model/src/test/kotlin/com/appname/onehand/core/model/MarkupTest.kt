@@ -34,6 +34,28 @@ class MarkupTest {
     }
 
     @Test
+    fun snapsAnglesAndSquares() {
+        val end = MarkGeometry.snapAngle(Pt(0f, 0f), Pt(100f, 5f))
+        assertEquals(0f, end.y, 0.01f)
+        assertEquals(45f, MarkGeometry.heading(Pt(0f, 0f), Pt(10f, -10f)), 0.01f)
+        assertEquals(Pt(-30f, 30f), MarkGeometry.square(Pt(0f, 0f), Pt(-30f, 10f)))
+    }
+
+    @Test
+    fun draggingAnEndOfATurnedBoxKeepsTheOtherInPlace() {
+        val box = Mark(MarkTool.RECT, listOf(Pt(0f, 0f), Pt(100f, 50f)), 0, 4f, angle = 90f)
+        val fixed = MarkGeometry.rotate(box.points[0], box.center, 90f)
+        val to = Pt(10f, 200f)
+        val next = MarkGeometry.dragEnd(box, 1, to)
+        val stillThere = MarkGeometry.rotate(next.points[0], next.center, 90f)
+        val moved = MarkGeometry.rotate(next.points[1], next.center, 90f)
+        assertEquals(fixed.x, stillThere.x, 0.01f)
+        assertEquals(fixed.y, stillThere.y, 0.01f)
+        assertEquals(to.x, moved.x, 0.01f)
+        assertEquals(to.y, moved.y, 0.01f)
+    }
+
+    @Test
     fun touchFindsOutlineNotTheInside() {
         val box = Mark(MarkTool.RECT, listOf(Pt(0f, 0f), Pt(100f, 100f)), 0, 4f)
         assertTrue(MarkGeometry.hits(box, Pt(1f, 50f), 10f))

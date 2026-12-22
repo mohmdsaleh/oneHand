@@ -182,7 +182,7 @@ class OverlayController(
             displayKey = { displayKeyNow() },
             params = { w, h, f -> baseParams(w, h, f) }, lifecycle = lifecycle, positions = positions,
             titleOf = { id -> com.appname.onehand.core.actions.Modules[id]?.let { ui.getString(it.titleRes) } ?: id },
-            onViewCreated = { id, view -> if (id == ModuleIds.SHELF) view.setOnDragListener(ShelfDrop.listener(service)) },
+            onViewCreated = { id, view -> if (id == ModuleIds.SHELF) (view as TrackingComposeView).dragHandler = ShelfDrop.listener(service) },
         ) { id, close ->
             ModulePanelBody(
                 id = id, controls = deps.controls, apps = deps.apps, recents = deps.recents,
@@ -580,6 +580,7 @@ class OverlayController(
 
     /** Closes the floating windows, the panel and the floating keyboard (when the phone locks). */
     fun closeFloatingWindows() {
+        markup.close()
         pins.closeAll()
         dock.close()
         floating.closeAll()
@@ -605,6 +606,7 @@ class OverlayController(
         main.removeCallbacksAndMessages(null)
         mouse.hide()
         keyboard.hide()
+        markup.close()
         pins.closeAll()
         dock.close()
         floating.closeAll()
@@ -667,7 +669,7 @@ class OverlayController(
             ui, wm, scheme = { scheme() }, screen = { screenSize() },
             params = { w, h, f -> baseParams(w, h, f) }, lifecycle = lifecycle,
             onReadText = { bitmap -> startReading(bitmap) },
-            onEdit = { bitmap -> editPicture(bitmap) },
+            onEdit = { bitmap, home, done -> editPicture(bitmap, home, done) },
         )
     }
 
@@ -713,7 +715,10 @@ class OverlayController(
             SnipAction.TEXT -> startReading(bitmap)
             SnipAction.PIN -> pins.add(bitmap, result.left, result.top)
             SnipAction.SHELF -> saveToShelf(bitmap)
-            SnipAction.EDIT -> editPicture(bitmap)
+            SnipAction.EDIT -> editPicture(
+                bitmap,
+                android.graphics.RectF(result.left.toFloat(), result.top.toFloat(), (result.left + bitmap.width).toFloat(), (result.top + bitmap.height).toFloat()),
+            )
         }
     }
 
@@ -757,6 +762,7 @@ class OverlayController(
         ShelfBridge.pin = { bitmap -> pins.add(bitmap) }
         ShelfBridge.screenshot = { shelfScreenshot() }
         ShelfBridge.edit = { bitmap -> editPicture(bitmap) }
+        ShelfBridge.openText = { item -> openText(item) }
         ShelfBridge.close = { closeShelf() }
         ShelfBridge.hide = { hidden -> hideShelf(hidden) }
         ShelfBridge.typing = { on -> floating.lift(ModuleIds.SHELF, on) }
@@ -770,6 +776,17 @@ class OverlayController(
         if (mode == ShelfMode.FLOATING) floating.show(ModuleIds.SHELF) else dock.show(mode)
     }
 
+    /** A text of the shelf in a window of its own. */
+    private fun openText(item: com.appname.onehand.core.model.ShelfItem) {
+        val window = "text:" + item.id
+        floating.showCustom(
+            window,
+            FloatingWindows.Custom(ui.getString(R.string.text_title), 340, 440, remember = false, focusable = true) {
+                TextWindow(item.id, item.text, insert = { host.insertText(it) }, typing = { on -> floating.lift(window, on) })
+            },
+        )
+    }
+
     private fun closeShelf() {
         floating.close(ModuleIds.SHELF)
         dock.close()
@@ -780,12 +797,20 @@ class OverlayController(
         dock.setHidden(hidden)
     }
 
-    /** Opens the editor; what it pins or reads comes back here. */
-    private fun editPicture(bitmap: android.graphics.Bitmap) {
-        MarkupSession.onPin = { pins.add(it) }
-        MarkupSession.onReadText = { startReading(it) }
-        MarkupSession.onVisible = { visible -> pins.setHidden(visible); hideShelf(visible) }
-        MarkupSession.open(service, bitmap)
+    private val markup by lazy {
+        MarkupOverlay(
+            ui, service, wm, scheme = { scheme() }, params = { w, h, f -> baseParams(w, h, f) }, lifecycle = lifecycle,
+            onPin = { pins.add(it) }, onReadText = { startReading(it) },
+            onClosed = { pins.setHidden(false); hideShelf(false) },
+        )
+    }
+
+    /** Draws on [bitmap] right where it is; with [replace] the changed picture goes back to its owner. */
+    private fun editPicture(bitmap: android.graphics.Bitmap, home: android.graphics.RectF? = null, replace: ((android.graphics.Bitmap) -> Unit)? = null) {
+        pins.setHidden(true)
+        hideShelf(true)
+        markup.open(bitmap, home, replace)
+        if (!markup.isOpen) { pins.setHidden(false); hideShelf(false) }
     }
 
     private fun readOcr(lang: com.appname.onehand.core.model.OcrLanguage) {

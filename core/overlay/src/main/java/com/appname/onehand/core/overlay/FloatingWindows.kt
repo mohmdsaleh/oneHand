@@ -79,7 +79,11 @@ class FloatingWindows(
     }
 
     /** A window whose content is given by the caller (snippet options, user button panels) instead of a module. */
-    class Custom(val title: String, val widthDp: Int, val heightDp: Int, val remember: Boolean, val body: @Composable (close: () -> Unit) -> Unit)
+    class Custom(
+        val title: String, val widthDp: Int, val heightDp: Int, val remember: Boolean,
+        val focusable: Boolean = false,
+        val body: @Composable (close: () -> Unit) -> Unit,
+    )
 
     private val customs = HashMap<String, Custom>()
     private val open = LinkedHashMap<String, Entry>()
@@ -91,7 +95,7 @@ class FloatingWindows(
     /** Opening a module that is already open closes it again. */
     fun toggle(id: String) = if (isOpen(id)) close(id) else show(id)
 
-    /** Opens (or replaces) a window with caller-provided content. Never takes keyboard focus. */
+    /** Opens (or replaces) a window with caller-provided content. */
     fun showCustom(id: String, custom: Custom) {
         if (isOpen(id)) close(id)
         customs[id] = custom
@@ -109,7 +113,10 @@ class FloatingWindows(
         val docked = tall && NotificationPrefsBridge.prefs.value.dockSide
         val defH = if (docked) sh else if (tall) (sh * 0.82f).toInt() else dp(custom?.heightDp ?: if (wide) 460 else 400)
         val n = open.size
-        val start = if (custom != null && !custom.remember) {
+        val start = if (custom != null && custom.focusable && !custom.remember) {
+            // Text windows start high, clear of the keyboard.
+            WindowRect((sw - defW) / 2 + dp(20) * (n % 4), dp(64) + dp(28) * (n % 4), defW, defH)
+        } else if (custom != null && !custom.remember) {
             // Option lists sit low on the screen, near where the keyboard and the text being typed usually are.
             WindowRect((sw - defW) / 2, (sh * 0.45f).toInt(), defW, defH)
         } else if (tall) {
@@ -120,7 +127,7 @@ class FloatingWindows(
         val saved = if (docked) null else if (custom == null || custom.remember) positions.get(displayKey(), id)?.takeIf { it.w > 0 } else null
         val rect = (saved ?: start).clamp(sw, sh, dp(MIN_W_DP), dp(MIN_H_DP))
         // Only text windows may take focus, so the on-screen keyboard works there while everything else leaves the app underneath alone.
-        val focusable = id == ModuleIds.SHELF || id == ModuleIds.NOTES || id == ModuleIds.OCR_RESULT || id == ModuleIds.NOTIFICATION_LIST
+        val focusable = custom?.focusable == true || id == ModuleIds.SHELF || id == ModuleIds.NOTES || id == ModuleIds.OCR_RESULT || id == ModuleIds.NOTIFICATION_LIST
         var flags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
             WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
         if (!focusable) flags = flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE

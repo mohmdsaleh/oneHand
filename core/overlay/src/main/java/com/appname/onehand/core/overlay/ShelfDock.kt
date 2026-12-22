@@ -62,7 +62,7 @@ internal class ShelfDock(
             setContent { MaterialTheme(colorScheme = scheme()) { Content() } }
         }
         val drop = ShelfDrop.listener(service)
-        v.setOnDragListener { target, event ->
+        v.dragHandler = View.OnDragListener { target, event ->
             if (event.action == DragEvent.ACTION_DRAG_ENTERED) collapsed = false
             drop.onDrag(target, event)
         }

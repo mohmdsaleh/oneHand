@@ -23,8 +23,8 @@ internal object ShelfDrop {
     val hovering = MutableStateFlow(false)
 
     fun accepts(description: ClipDescription?): Boolean =
-        description != null && description.label != "OneHand" &&
-            (description.hasMimeType("text/*") || description.hasMimeType("image/*"))
+        // Everything from outside: what can't be used is reported when it is let go.
+        description != null && description.label != "OneHand"
 
     /** Copies the dropped entries off the main thread, then reports how many were kept. */
     fun take(context: Context, clip: ClipData, done: (added: Int, total: Int) -> Unit) {
@@ -41,7 +41,7 @@ internal object ShelfDrop {
                     ok = runCatching { ShelfStore.addImage(app, uri, mime) }.getOrDefault(false)
                 }
                 if (!ok) {
-                    val text = entry.text?.toString() ?: uri?.takeIf { it.scheme == "http" || it.scheme == "https" }?.toString()
+                    val text = entry.text?.toString() ?: entry.htmlText?.let { android.text.Html.fromHtml(it, 0).toString() } ?: uri?.takeIf { it.scheme == "http" || it.scheme == "https" }?.toString()
                     ok = text != null && ShelfStore.addText(app, text)
                 }
                 if (ok) added++
@@ -65,6 +65,10 @@ internal object ShelfDrop {
                     take(context, clip) { added, total ->
                         val message = if (added == total) R.string.shelf_added else R.string.shelf_drop_blocked
                         Toast.makeText(context, message, if (added == total) Toast.LENGTH_SHORT else Toast.LENGTH_LONG).show()
+                        // Open the strip that is allowed to read pictures, so a second drag succeeds.
+                        if (added < total) runCatching {
+                            context.startActivity(android.content.Intent(context, ShelfDropActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                        }
                     }
                 }
                 true
