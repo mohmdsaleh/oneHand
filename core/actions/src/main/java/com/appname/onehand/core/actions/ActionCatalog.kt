@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeDown
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.CropFree
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.HorizontalRule
 import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.AirplanemodeActive
@@ -214,6 +215,9 @@ object ActionCatalog {
         },
         CustomAction(ActionIds.SNIP, R.string.a_snip, R.string.a_snip_sub, D, Icons.Rounded.CropFree, listOf(Requirement.ACCESSIBILITY)) { ctx ->
             ctx.requireHost()?.startSnip()?.let { true } ?: false
+        },
+        CustomAction(ActionIds.PHOTO_ANNOTATE, R.string.a_photo_annotate, R.string.a_photo_annotate_sub, D, Icons.Rounded.PhotoCamera, listOf(Requirement.ACCESSIBILITY)) { ctx ->
+            ctx.requireHost()?.takePhoto()?.let { true } ?: false
         },
         CustomAction(ActionIds.LONG_SHOT, R.string.a_long_shot, R.string.a_long_shot_sub, D, Icons.Rounded.CropFree, listOf(Requirement.ACCESSIBILITY)) { ctx ->
             ctx.requireHost()?.startLongShot()?.let { true } ?: false

@@ -1,5 +1,6 @@
 package com.appname.onehand.core.overlay
 
+import android.content.ClipData
 import android.content.Context
 import android.graphics.Bitmap
 import android.view.Gravity
@@ -9,6 +10,16 @@ import android.view.WindowManager
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.NorthEast
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -97,6 +108,10 @@ internal class PinnedShots(
     private var nextId = 0
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
     private val count = mutableStateOf(0)
+    /** The pin whose picture is being dragged to another app. */
+    private var dragging: Pin? = null
+    private var dragged: List<Bitmap> = emptyList()
+    private val giveUp = Runnable { endDrag(accepted = true) }
 
     private val density: Float get() = ui.resources.displayMetrics.density
     private fun dp(v: Int) = (v * density).toInt()
@@ -121,6 +136,14 @@ internal class PinnedShots(
         pin.view = TrackingComposeView(ui).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setContent { MaterialTheme(colorScheme = scheme()) { PinContent(pin) } }
+        }
+        pin.view.dragHandler = View.OnDragListener { _, event ->
+            if (dragging !== pin) return@OnDragListener false
+            when (event.action) {
+                android.view.DragEvent.ACTION_DRAG_STARTED -> true
+                android.view.DragEvent.ACTION_DRAG_ENDED -> { endDrag(event.result); true }
+                else -> false
+            }
         }
         lifecycle.attach(pin.view)
         runCatching { wm.addView(pin.view, pin.lp) }
@@ -208,12 +231,67 @@ internal class PinnedShots(
         }
     }
 
+    /** Hands the picture to the system's drag and drop, and gets the windows out of the way. */
+    private fun startDrag(pin: Pin, clip: ClipData, bitmaps: List<Bitmap>) {
+        if (dragging != null) return
+        pins.forEach(::hideMenu)
+        dragging = pin
+        dragged = bitmaps
+        val started = runCatching {
+            pin.view.startDragAndDrop(
+                clip, Thumb(pin.view, bitmaps), null, View.DRAG_FLAG_GLOBAL or View.DRAG_FLAG_GLOBAL_URI_READ,
+            )
+        }.getOrDefault(false)
+        if (!started) { dragging = null; offer(pin, bitmaps); return }
+        for (p in pins) {
+            p.lp.alpha = 0.25f
+            p.lp.flags = p.lp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            if (p === pin) {
+                val small = minOf(dp(96), p.lp.width)
+                p.lp.height = (p.lp.height * small.toFloat() / p.lp.width).toInt().coerceAtLeast(1)
+                p.lp.width = small
+            }
+            runCatching { wm.updateViewLayout(p.view, p.lp) }
+        }
+        // In case the system never says that the drag ended.
+        main.postDelayed(giveUp, 60_000)
+    }
+
+    private fun endDrag(accepted: Boolean) {
+        val pin = dragging ?: return
+        dragging = null
+        main.removeCallbacks(giveUp)
+        val bitmaps = dragged
+        dragged = emptyList()
+        // Posted: changing windows while the drag event is still being delivered is asking for trouble.
+        main.post {
+            for (p in pins) {
+                p.lp.alpha = 1f
+                p.lp.flags = p.lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+                apply(p)
+            }
+            if (!accepted && pin in pins) offer(pin, bitmaps)
+        }
+    }
+
+    /** Nothing took the picture: offer the other ways of getting it there. */
+    private fun offer(pin: Pin, bitmaps: List<Bitmap>) {
+        hideMenu(pin)
+        val view = openBeside(pin) { Rejected(pin, bitmaps) } ?: return
+        main.postDelayed({ if (pin.menu === view) hideMenu(pin) }, 10_000)
+    }
+
     private fun toggleMenu(pin: Pin) {
         if (pin.menu != null) { hideMenu(pin); return }
         pins.forEach(::hideMenu)
+        openBeside(pin) { PinMenu(pin) }
+    }
+
+    /** A small window next to the picture, for its buttons. */
+    private fun openBeside(pin: Pin, content: @Composable () -> Unit): TrackingComposeView? {
         val view = TrackingComposeView(ui).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
-            setContent { MaterialTheme(colorScheme = scheme()) { PinMenu(pin) } }
+            setContent { MaterialTheme(colorScheme = scheme()) { content() } }
         }
         val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
@@ -227,6 +305,7 @@ internal class PinnedShots(
         runCatching { wm.addView(view, p) }.onFailure { pin.menu = null; pin.menuLp = null }
         // Once measured, it can sit exactly against the picture.
         view.post { placeMenu(pin) }
+        return pin.menu
     }
 
     private fun hideMenu(pin: Pin) {
@@ -313,6 +392,7 @@ internal class PinnedShots(
         var small by pin.small
         val shot by pin.shot
         val image = remember(shot) { shot.asImageBitmap() }
+        Box(Modifier.fillMaxSize()) {
         Surface(
             shape = RoundedCornerShape(if (small) 28.dp else 10.dp),
             border = BorderStroke(if (linked) 3.dp else 1.dp, if (linked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
@@ -351,6 +431,94 @@ internal class PinnedShots(
         ) {
             // Fit, never stretch: the window already has the picture's shape.
             Image(image, stringResource(R.string.shelf_image), Modifier.fillMaxSize(), contentScale = if (small) ContentScale.Crop else ContentScale.Fit)
+        }
+        if (!small) DragGrip(pin, Modifier.align(Alignment.TopEnd))
+        }
+    }
+
+    /** Dragging from here takes a copy of the picture (of all linked ones) into another app. */
+    @Composable
+    private fun DragGrip(pin: Pin, modifier: Modifier) {
+        Box(
+            modifier.padding(3.dp).size(30.dp)
+                .background(MaterialTheme.colorScheme.primary, CircleShape)
+                .pointerInput(pin) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        down.consume()
+                        val start = Offset(pin.view.rawX, pin.view.rawY)
+                        val slop = viewConfiguration.touchSlop
+                        val bitmaps = group(pin).map { it.bitmap }
+                        var clip: ClipData? = null
+                        // Writing the picture out takes a moment, so it starts as soon as the finger lands.
+                        val app = ui.applicationContext
+                        Thread { val made = SnipImages.dragClip(app, bitmaps); main.post { clip = made } }.start()
+                        var moved = false
+                        var started = false
+                        while (true) {
+                            val changes = awaitPointerEvent().changes
+                            changes.forEach { it.consume() }
+                            if (changes.none { it.pressed }) break
+                            if (hypot(pin.view.rawX - start.x, pin.view.rawY - start.y) > slop) moved = true
+                            val ready = clip
+                            if (!started && moved && ready != null) {
+                                started = true
+                                startDrag(pin, ready, bitmaps)
+                            }
+                        }
+                        if (!moved) Toast.makeText(ui, R.string.pin_drag_hint, Toast.LENGTH_SHORT).show()
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Rounded.NorthEast, stringResource(R.string.pin_drag), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onPrimary)
+        }
+    }
+
+    @Composable
+    private fun Rejected(pin: Pin, bitmaps: List<Bitmap>) {
+        Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 6.dp) {
+            Column(Modifier.widthIn(max = 260.dp).padding(8.dp)) {
+                Text(stringResource(R.string.pin_drag_refused), style = MaterialTheme.typography.bodySmall)
+                Row {
+                    IconAct(Icons.Rounded.ContentCopy, R.string.shelf_copy, size = 36) {
+                        // The clipboard takes one picture: several are joined first.
+                        val one = if (bitmaps.size == 1) bitmaps[0] else SnipImages.combine(bitmaps)
+                        if (one != null) SnipImages.copy(ui, one)
+                        hideMenu(pin)
+                    }
+                    IconAct(Icons.Rounded.Share, R.string.snip_share, size = 36) { hideMenu(pin); SnipImages.share(ui, bitmaps) }
+                    IconAct(Icons.Rounded.Close, R.string.snip_close, size = 36) { hideMenu(pin) }
+                }
+            }
+        }
+    }
+
+    /** What travels under the finger: a small copy of the picture, with a number when there are several. */
+    private class Thumb(view: View, private val bitmaps: List<Bitmap>) : View.DragShadowBuilder(view) {
+        private val density = view.resources.displayMetrics.density
+        private val first = bitmaps[0]
+        private val scale = minOf(110 * density / first.width, 110 * density / first.height)
+        private val width = (first.width * scale).toInt().coerceAtLeast(1)
+        private val height = (first.height * scale).toInt().coerceAtLeast(1)
+
+        override fun onProvideShadowMetrics(size: android.graphics.Point, touch: android.graphics.Point) {
+            size.set(width, height)
+            // Held by the bottom edge, so the finger does not cover the picture.
+            touch.set(width / 2, height)
+        }
+
+        override fun onDrawShadow(canvas: android.graphics.Canvas) {
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
+            canvas.drawBitmap(first, null, android.graphics.Rect(0, 0, width, height), paint)
+            if (bitmaps.size < 2) return
+            val r = 13 * density
+            paint.color = 0xFF1A73E8.toInt()
+            canvas.drawCircle(r, r, r, paint)
+            paint.color = 0xFFFFFFFF.toInt()
+            paint.textSize = 15 * density
+            paint.textAlign = android.graphics.Paint.Align.CENTER
+            canvas.drawText(bitmaps.size.toString(), r, r + 5 * density, paint)
         }
     }
 

@@ -70,6 +70,9 @@ interface ActionHost {
     /** Smart screenshot: pick a part of the screen, then decide what to do with it. */
     fun startSnip()
 
+    /** Takes a photo and opens it in the drawing editor. */
+    fun takePhoto()
+
     /** Whether two apps are sharing the screen right now. */
     fun isSplitScreen(): Boolean
 

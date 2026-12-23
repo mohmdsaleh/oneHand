@@ -292,4 +292,6 @@
     <string name="kind_pair_sub">Split screen</string>
     <string name="toast_no_freeform">This phone may not allow free windows</string>
     <string name="toast_no_split">Split screen didn\'t open. One of the apps may not support it.</string>
+    <string name="a_photo_annotate">Photo and annotate</string>
+    <string name="a_photo_annotate_sub">Takes a photo and opens it in the drawing editor</string>
 </resources>

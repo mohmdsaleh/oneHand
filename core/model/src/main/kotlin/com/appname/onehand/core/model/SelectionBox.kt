@@ -32,6 +32,22 @@ object SelectionBox {
         }
     }
 
+    /**
+     * The point of the box that [g] is holding, for the magnifier: a corner, or the spot on an edge beside the
+     * finger at ([x], [y]). Null when the whole box is being moved or nothing is held.
+     */
+    fun held(box: SelBox, g: BoxGrab, x: Float, y: Float): Pair<Float, Float>? = when (g) {
+        BoxGrab.TL -> box.l to box.t
+        BoxGrab.TR -> box.r to box.t
+        BoxGrab.BL -> box.l to box.b
+        BoxGrab.BR -> box.r to box.b
+        BoxGrab.L -> box.l to y.coerceIn(box.t, box.b)
+        BoxGrab.R -> box.r to y.coerceIn(box.t, box.b)
+        BoxGrab.T -> x.coerceIn(box.l, box.r) to box.t
+        BoxGrab.B -> x.coerceIn(box.l, box.r) to box.b
+        BoxGrab.MOVE, BoxGrab.NONE -> null
+    }
+
     /** The box after the finger moved by ([dx], [dy]); it stays inside a [w] by [h] picture and never gets smaller than [min]. */
     fun drag(box: SelBox, g: BoxGrab, dx: Float, dy: Float, w: Float, h: Float, min: Float): SelBox {
         if (g == BoxGrab.NONE) return box

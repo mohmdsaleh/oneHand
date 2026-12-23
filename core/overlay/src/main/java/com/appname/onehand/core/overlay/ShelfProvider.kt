@@ -10,7 +10,10 @@ import android.provider.OpenableColumns
 import java.io.File
 import java.io.FileNotFoundException
 
-/** Lets the app that receives a share or a drop read one picture of the shelf, read only. Not exported. */
+/**
+ * Lets the app that receives a share or a drop read one picture, and lets the camera write the photo it was
+ * asked for. Not exported: only apps that were handed an address can use it.
+ */
 class ShelfProvider : ContentProvider() {
     private fun fileOf(uri: Uri): File? {
         val name = uri.lastPathSegment ?: return null
@@ -35,8 +38,9 @@ class ShelfProvider : ContentProvider() {
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
         val f = fileOf(uri) ?: throw FileNotFoundException(uri.toString())
-        if (mode != "r") throw SecurityException("read only")
-        return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY)
+        val photo = uri.pathSegments.firstOrNull() == "snip" && f.name.startsWith("photo-")
+        if (mode != "r" && !photo) throw SecurityException("read only")
+        return ParcelFileDescriptor.open(f, ParcelFileDescriptor.parseMode(mode))
     }
 
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor? {

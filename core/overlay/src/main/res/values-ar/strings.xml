@@ -312,4 +312,17 @@
     <string name="long_failed">تعذّر التقاط اللقطة الطويلة</string>
     <string name="long_lost">تعذّر وصل الجزء التالي فتوقفت هنا</string>
     <string name="long_limit">توقفت عند أقصى حجم</string>
+    <string name="pin_drag">اسحب إلى تطبيق آخر</string>
+    <string name="pin_drag_hint">اضغط هنا واسحب إلى تطبيق آخر</string>
+    <string name="pin_drag_refused">لم يستلم التطبيق الصورة</string>
+    <string name="annotate_share_label">ارسم بـ OneHand</string>
+    <string name="annotate_failed">تعذّر فتح الصورة</string>
+    <string name="annotate_needs_service">فعّل خدمة إمكانية الوصول لـ OneHand ثم شارك من جديد</string>
+    <string name="annotate_no_camera">لم يستجب تطبيق للكاميرا</string>
+    <string name="share_size_title">بأي حجم تشارك؟</string>
+    <string name="share_size_original">الأصلي</string>
+    <string name="share_size_working">جارٍ حساب الأحجام…</string>
+    <string name="share_quality_high">عالية</string>
+    <string name="share_quality_good">جيدة</string>
+    <string name="share_quality_small">أصغر</string>
 </resources>

@@ -69,6 +69,7 @@ object ActionIds {
     const val SHELF_SCREENSHOT = "shelf_screenshot"
     const val SNIP = "smart_screenshot"
     const val LONG_SHOT = "long_screenshot"
+    const val PHOTO_ANNOTATE = "photo_annotate"
     const val FLASHLIGHT = "flashlight"
     const val AUTO_ROTATE = "auto_rotate"
     const val ROTATE_LEFT = "rotate_left"

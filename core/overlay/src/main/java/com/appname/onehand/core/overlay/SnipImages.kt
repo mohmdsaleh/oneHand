@@ -30,6 +30,16 @@ internal object SnipImages {
         Uri.parse("content://" + context.packageName + ".shelf/snip/" + name)
     }.getOrNull()
 
+    /** The pictures as something that can be dragged into another app. */
+    fun dragClip(context: Context, bitmaps: List<Bitmap>): ClipData? {
+        val uris = bitmaps.mapNotNull { publish(context, it) }
+        if (uris.isEmpty()) return null
+        // Not labelled "OneHand": the shelf turns those away, and a pinned picture may be dropped on it.
+        val clip = ClipData("picture", arrayOf("image/png"), ClipData.Item(uris[0]))
+        uris.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
+        return clip
+    }
+
     private fun toast(context: Context, res: Int) = Toast.makeText(context, res, Toast.LENGTH_SHORT).show()
 
     fun copy(context: Context, bitmap: Bitmap) {
@@ -40,17 +50,18 @@ internal object SnipImages {
         toast(context, if (ok) R.string.shelf_copied else R.string.snip_failed)
     }
 
+    /** Opens the size chooser, which then shares. */
     fun share(context: Context, bitmaps: List<Bitmap>) {
-        val uris = ArrayList<Uri>(bitmaps.mapNotNull { publish(context, it) })
-        if (uris.isEmpty()) { toast(context, R.string.snip_failed); return }
-        val send = Intent(if (uris.size > 1) Intent.ACTION_SEND_MULTIPLE else Intent.ACTION_SEND).setType("image/png")
-        if (uris.size > 1) send.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris) else send.putExtra(Intent.EXTRA_STREAM, uris[0])
-        val clip = ClipData("OneHand", arrayOf("image/png"), ClipData.Item(uris[0]))
-        uris.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
-        send.clipData = clip
-        send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        val chooser = Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        runCatching { context.startActivity(chooser) }.onFailure { toast(context, R.string.shelf_share_failed) }
+        val app = context.applicationContext
+        Thread {
+            val names = ArrayList(bitmaps.mapNotNull { publish(app, it)?.lastPathSegment })
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                val open = Intent(app, ShareSizeActivity::class.java)
+                    .putStringArrayListExtra(ShareSizeActivity.EXTRA_NAMES, names)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (names.isEmpty() || runCatching { app.startActivity(open) }.isFailure) toast(app, R.string.snip_failed)
+            }
+        }.start()
     }
 
     /** Writes into Pictures/OneHand, which needs no permission from Android 10 on. */

@@ -41,15 +41,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -81,6 +88,9 @@ internal fun SnipPanel(shot: Bitmap, mode: SnipMode, elements: List<SelBox>, sho
     var size by remember { mutableStateOf(IntSize.Zero) }
     var box by remember { mutableStateOf<SelBox?>(null) }
     var dragging by remember { mutableStateOf(false) }
+    /** What the magnifier looks at, and where the finger is; both null when no corner or edge is held. */
+    var focus by remember { mutableStateOf<Offset?>(null) }
+    var finger by remember { mutableStateOf(Offset.Zero) }
     var showAll by remember { mutableStateOf(showElements) }
     var barHeight by remember { mutableStateOf(0) }
     val image = remember(shot) { shot.asImageBitmap() }
@@ -121,6 +131,20 @@ internal fun SnipPanel(shot: Bitmap, mode: SnipMode, elements: List<SelBox>, sho
                     var moved = false
                     val w = size.width.toFloat()
                     val h = size.height.toFloat()
+                    fun look(at: Offset) {
+                        finger = at
+                        val now = box
+                        focus = if (before != null && grab != BoxGrab.NONE && now != null) {
+                            SelectionBox.held(now, grab, at.x, at.y)?.let { Offset(it.first, it.second) }
+                        } else if (moved) {
+                            // Drawing a new box: the corner under the finger.
+                            Offset(at.x.coerceIn(0f, w), at.y.coerceIn(0f, h))
+                        } else {
+                            null
+                        }
+                    }
+                    // Holding a corner shows it enlarged at once, before it is moved.
+                    look(from)
                     while (true) {
                         val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                         if (!change.pressed) break
@@ -136,8 +160,10 @@ internal fun SnipPanel(shot: Bitmap, mode: SnipMode, elements: List<SelBox>, sho
                                 SnipGeometry.fromCorners(from.x, from.y, p.x, p.y, w, h)
                             }
                             change.consume()
+                            look(p)
                         }
                     }
+                    focus = null
                     dragging = false
                     if (!moved && w > 0f && h > 0f) {
                         val sx = w / shot.width
@@ -176,6 +202,9 @@ internal fun SnipPanel(shot: Bitmap, mode: SnipMode, elements: List<SelBox>, sho
                 drawRect(veil.copy(alpha = 0.3f))
             }
         }
+
+        val at = focus
+        if (at != null && size.width > 0) Loupe(image, box, at, finger, size, shot.width)
 
         if (!dragging) {
             val b = box
@@ -226,6 +255,57 @@ internal fun SnipPanel(shot: Bitmap, mode: SnipMode, elements: List<SelBox>, sho
         }
     }
 }
+
+/**
+ * The held corner, several times larger, with a cross on the exact point. It floats above the finger, or below
+ * it near the top of the screen, so the hand never covers it.
+ */
+@Composable
+private fun Loupe(image: ImageBitmap, box: SelBox?, focus: Offset, finger: Offset, size: IntSize, shotWidth: Int) {
+    val density = LocalDensity.current
+    val radius = with(density) { 66.dp.toPx() }
+    val away = with(density) { 135.dp.toPx() }
+    val cx = finger.x.coerceIn(radius, (size.width - radius).coerceAtLeast(radius))
+    val cy = if (finger.y - away - radius > 0f) finger.y - away else finger.y + away
+    Canvas(Modifier.fillMaxSize()) {
+        val center = Offset(cx, cy)
+        val circle = Path().apply { addOval(Rect(center, radius)) }
+        drawCircle(Color.Black, radius, center)
+        clipPath(circle) {
+            withTransform({
+                translate(center.x - focus.x * LOUPE_ZOOM, center.y - focus.y * LOUPE_ZOOM)
+                scale(LOUPE_ZOOM, LOUPE_ZOOM, Offset.Zero)
+            }) {
+                drawImage(image, dstSize = size, filterQuality = FilterQuality.None)
+                if (box != null) {
+                    drawRect(Color(0xFF1E88E5), Offset(box.l, box.t), Size(box.w, box.h), style = Stroke(1.5f.dp.toPx() / LOUPE_ZOOM))
+                }
+            }
+            // The cross: white with a dark rim, to show on any picture.
+            val arm = radius * 0.45f
+            for ((color, width) in listOf(Color.Black to 3.dp.toPx(), Color.White to 1.dp.toPx())) {
+                drawLine(color, Offset(center.x - arm, center.y), Offset(center.x + arm, center.y), width)
+                drawLine(color, Offset(center.x, center.y - arm), Offset(center.x, center.y + arm), width)
+            }
+        }
+        drawCircle(Color.White, radius, center, style = Stroke(3.dp.toPx()))
+    }
+    if (box != null) {
+        val k = shotWidth.toFloat() / size.width
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = Color.Black.copy(alpha = 0.75f),
+            modifier = Modifier.offset { IntOffset((cx - radius * 0.7f).toInt(), (cy + radius + 4).toInt()) },
+        ) {
+            Text(
+                "${(box.w * k).toInt()} × ${(box.h * k).toInt()}",
+                Modifier.padding(horizontal = 8.dp, vertical = 2.dp), color = Color.White, style = MaterialTheme.typography.labelMedium,
+            )
+        }
+    }
+}
+
+private const val LOUPE_ZOOM = 3.5f
 
 private fun visualBlocks(shot: Bitmap): List<SelBox> = runCatching {
     val w = 270

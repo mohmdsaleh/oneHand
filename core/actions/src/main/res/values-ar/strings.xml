@@ -297,4 +297,6 @@
     <string name="kind_pair_sub">تقسيم الشاشة</string>
     <string name="toast_no_freeform">قد لا يسمح هذا الهاتف بالنوافذ الحرة</string>
     <string name="toast_no_split">لم يُفتح تقسيم الشاشة. ربما أحد التطبيقين لا يدعمه.</string>
+    <string name="a_photo_annotate">صوّر وارسم</string>
+    <string name="a_photo_annotate_sub">يلتقط صورة ويفتحها في محرر الرسم</string>
 </resources>

@@ -124,6 +124,8 @@ class OverlayGroup(
     fun shelfScreenshot() = default.shelfScreenshot()
     fun startSnip() = default.startSnip()
     fun startLongShot() = default.startLongShot()
+    fun annotate(picture: android.graphics.Bitmap) = default.annotate(picture)
+    fun hidePins(hidden: Boolean) = default.hidePins(hidden)
     fun closeSticky() = controllers.values.forEach { it.closeSticky() }
     fun closeFloatingWindows() = controllers.values.forEach { it.closeFloatingWindows() }
     fun rebuild() = controllers.values.forEach { it.rebuild() }

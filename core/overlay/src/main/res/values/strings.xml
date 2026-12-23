@@ -311,4 +311,17 @@
     <string name="long_failed">Couldn\'t take the long screenshot</string>
     <string name="long_lost">Couldn\'t line up the next part, so it stopped here</string>
     <string name="long_limit">Stopped at the largest size</string>
+    <string name="pin_drag">Drag to another app</string>
+    <string name="pin_drag_hint">Press here and drag into another app</string>
+    <string name="pin_drag_refused">The app didn\'t take the picture</string>
+    <string name="annotate_share_label">Annotate (OneHand)</string>
+    <string name="annotate_failed">Couldn\'t open the picture</string>
+    <string name="annotate_needs_service">Turn on the OneHand accessibility service, then share again</string>
+    <string name="annotate_no_camera">No camera app answered</string>
+    <string name="share_size_title">Share at which size?</string>
+    <string name="share_size_original">Original</string>
+    <string name="share_size_working">Working out the sizes…</string>
+    <string name="share_quality_high">High</string>
+    <string name="share_quality_good">Good</string>
+    <string name="share_quality_small">Smallest</string>
 </resources>

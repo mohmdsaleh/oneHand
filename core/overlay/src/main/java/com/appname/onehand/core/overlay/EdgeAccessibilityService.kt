@@ -125,6 +125,8 @@ class EdgeAccessibilityService : AccessibilityService(), ActionHost {
             OverlayDeps(executor, resolver, controls, feedback, apps, permissions, recents, mouse),
             this,
         )
+        OverlayBridge.annotate = { overlay?.annotate(it) }
+        OverlayBridge.hidePins = { overlay?.hidePins(it) }
         ContextCompat.registerReceiver(
             this, screenReceiver,
             IntentFilter().apply {
@@ -272,6 +274,8 @@ class EdgeAccessibilityService : AccessibilityService(), ActionHost {
         runCatching { unregisterReceiver(screenReceiver) }
         overlay?.destroy()
         overlay = null
+        OverlayBridge.annotate = null
+        OverlayBridge.hidePins = null
         scope.cancel()
         ServiceStatus.update { it.copy(running = false, handlesVisible = false) }
     }
@@ -429,6 +433,12 @@ class EdgeAccessibilityService : AccessibilityService(), ActionHost {
     override fun isSplitScreen(): Boolean = runCatching {
         windows.any { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_SPLIT_SCREEN_DIVIDER }
     }.getOrDefault(false)
+
+    override fun takePhoto() {
+        runCatching {
+            startActivity(Intent(this, CameraAnnotateActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
 
     override fun startLongShot() {
         overlay?.startLongShot()

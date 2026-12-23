@@ -697,6 +697,17 @@ class OverlayController(
         )
     }
 
+    /** A picture from outside (shared, or just taken) goes straight into the editor. */
+    fun annotate(picture: android.graphics.Bitmap) {
+        if (stickyOpen) closePie()
+        closePanel()
+        editPicture(picture)
+    }
+
+    fun hidePins(hidden: Boolean) {
+        if (!markup.isOpen) pins.setHidden(hidden)
+    }
+
     fun startLongShot(region: android.graphics.Rect? = null) {
         if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R) {
             android.widget.Toast.makeText(service, ui.getString(R.string.ocr_capture_failed), android.widget.Toast.LENGTH_LONG).show()
