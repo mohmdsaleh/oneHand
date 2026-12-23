@@ -126,6 +126,12 @@ internal class MarkupView(context: Context, picture: Bitmap) : View(context) {
         zoom = wanted / base
         panX = if (centred || from == null) 0f else from.centerX() - width / 2f
         panY = if (centred || from == null) 0f else from.centerY() - height / 2f
+        // A long screenshot opens at readable width, showing its beginning; two fingers move down it.
+        if (from == null && bh > bw * 2.6f) {
+            val readable = width * 0.8f / bw
+            zoom = readable / base
+            panY = 130 * resources.displayMetrics.density - (height - bh * readable) / 2f
+        }
         invalidate()
     }
 

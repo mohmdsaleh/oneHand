@@ -580,6 +580,7 @@ class OverlayController(
 
     /** Closes the floating windows, the panel and the floating keyboard (when the phone locks). */
     fun closeFloatingWindows() {
+        longShot.cancel()
         markup.close()
         pins.closeAll()
         dock.close()
@@ -606,6 +607,7 @@ class OverlayController(
         main.removeCallbacksAndMessages(null)
         mouse.hide()
         keyboard.hide()
+        longShot.cancel()
         markup.close()
         pins.closeAll()
         dock.close()
@@ -682,6 +684,31 @@ class OverlayController(
     /** Smart screenshot: pick a part, then copy, share, save, read, pin or draw on it. */
     fun startSnip() = pickFromScreen(SnipMode.FULL)
 
+    private val longShot by lazy {
+        LongShot(
+            ui, service, wm, scope, host, params = { w, h, f -> baseParams(w, h, f) },
+            hideOwn = { hidden ->
+                handles.values.forEach { it.visibility = if (hidden) android.view.View.GONE else android.view.View.VISIBLE }
+                pins.setHidden(hidden)
+                hideShelf(hidden)
+            },
+            // The editor shows it, with copy, share, save, pin, shelf, text and drawing.
+            onDone = { editPicture(it) },
+        )
+    }
+
+    fun startLongShot(region: android.graphics.Rect? = null) {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R) {
+            android.widget.Toast.makeText(service, ui.getString(R.string.ocr_capture_failed), android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
+        scope.launch {
+            if (stickyOpen) closePie()
+            closePanel()
+            longShot.start(region)
+        }
+    }
+
     private fun pickFromScreen(mode: SnipMode) {
         scope.launch {
             if (stickyOpen) closePie()
@@ -714,6 +741,13 @@ class OverlayController(
             SnipAction.SAVE -> SnipImages.save(service, bitmap)
             SnipAction.TEXT -> startReading(bitmap)
             SnipAction.PIN -> pins.add(bitmap, result.left, result.top)
+            SnipAction.LONG -> {
+                // A box that is tall enough marks the part that scrolls; a small one is ignored.
+                val tall = bitmap.height >= screenSize().second * 3 / 10 && bitmap.height < screenSize().second
+                startLongShot(
+                    if (tall) android.graphics.Rect(result.left, result.top, result.left + bitmap.width, result.top + bitmap.height) else null,
+                )
+            }
             SnipAction.SHELF -> saveToShelf(bitmap)
             SnipAction.EDIT -> editPicture(
                 bitmap,

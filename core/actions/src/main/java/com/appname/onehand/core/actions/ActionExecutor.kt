@@ -65,6 +65,30 @@ class ActionExecutor @Inject constructor(
         ActionKind.NONE -> false
         ActionKind.ACTION -> registry[ref.id]?.execute(ctx) ?: false
         ActionKind.APP -> apps.launchIntent(ref.id, ref.extra)?.let { ctx.start(it) } ?: false
+        ActionKind.APP_WINDOW -> {
+            val spec = com.appname.onehand.core.model.AppWindowSpec.fromJson(ref.extra)
+            if (spec == null) {
+                false
+            } else {
+                if (!AppLaunchers.freeformSupported(context)) ctx.toast(R.string.toast_no_freeform)
+                AppLaunchers.openWindow(context, apps, spec).also { if (!it) ctx.toast(R.string.toast_nothing_to_open) }
+            }
+        }
+
+        ActionKind.APP_PAIR -> {
+            val spec = com.appname.onehand.core.model.AppPairSpec.fromJson(ref.extra)
+            val service = if (spec == null) null else ctx.requireHost()
+            if (spec == null || service == null) {
+                false
+            } else {
+                when (AppLaunchers.openPair(context, apps, service, spec)) {
+                    AppLaunchers.PairResult.OK -> true
+                    AppLaunchers.PairResult.MISSING_APP -> { ctx.toast(R.string.toast_nothing_to_open); false }
+                    AppLaunchers.PairResult.NO_SPLIT -> { ctx.toast(R.string.toast_no_split); false }
+                }
+            }
+        }
+
         ActionKind.SHORTCUT -> openUri(ctx, ref.extra.orEmpty())
         ActionKind.INTENT -> {
             val spec = IntentSpec.fromJson(ref.extra)

@@ -43,6 +43,12 @@ enum class ActionKind {
 
     /** Floating window of buttons. [ActionRef.extra] = [PanelSpec] as JSON. */
     PANEL,
+
+    /** An app in a free window. [ActionRef.extra] = [AppWindowSpec] as JSON. */
+    APP_WINDOW,
+
+    /** Two apps in split screen. [ActionRef.extra] = [AppPairSpec] as JSON. */
+    APP_PAIR,
 }
 
 /**
@@ -103,6 +109,11 @@ data class ActionRef(
 
         fun text(text: String, label: String?) = ActionRef(ActionKind.TEXT, text.hashCode().toString(), label, text)
         fun panel(spec: PanelSpec, label: String?) = ActionRef(ActionKind.PANEL, spec.toJson().hashCode().toString(), label, spec.toJson())
+
+        fun appWindow(spec: AppWindowSpec, label: String?) =
+            ActionRef(ActionKind.APP_WINDOW, spec.toJson().hashCode().toString(), label, spec.toJson())
+        fun appPair(spec: AppPairSpec, label: String?) =
+            ActionRef(ActionKind.APP_PAIR, spec.toJson().hashCode().toString(), label, spec.toJson())
 
         fun keyCode(code: Int, label: String?) = ActionRef(ActionKind.KEYCODE, code.toString(), label, code.toString())
     }

@@ -52,4 +52,16 @@ class SnipTest {
         assertEquals(listOf(0, 60), c.tops)
         assertEquals(50, SnipGeometry.column(listOf(100 to 50, 60 to 40), 10, 50).height)
     }
+
+    @Test
+    fun pinKeepsItsShapeWhateverTheZoom() {
+        var w = 300f
+        repeat(40) { w = PinSize.width(w * 1.1f, 1000, 500, 64, 1080, 2160) }
+        assertEquals(1080f, w, 0.01f)
+        assertEquals(540, PinSize.height(w, 1000, 500))
+        // A tall picture is stopped by its height, and the width follows.
+        val tall = PinSize.width(5000f, 500, 2000, 64, 1080, 2000)
+        assertEquals(500f, tall, 0.01f)
+        assertEquals(2000, PinSize.height(tall, 500, 2000))
+    }
 }

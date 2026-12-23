@@ -291,4 +291,10 @@
     <string name="a_shelf_shot_sub">احفظ الشاشة أو جزءًا منها في الرف</string>
     <string name="a_snip">لقطة ذكية</string>
     <string name="a_snip_sub">حدد عنصرًا أو ارسم مربعًا ثم انسخ أو شارك أو ثبّت أو ارسم أو استخرج النص</string>
+    <string name="a_long_shot">لقطة طويلة</string>
+    <string name="a_long_shot_sub">تمرّر الصفحة وتجمعها في صورة واحدة. المس الشاشة للإيقاف.</string>
+    <string name="kind_window_sub">في نافذة حرة</string>
+    <string name="kind_pair_sub">تقسيم الشاشة</string>
+    <string name="toast_no_freeform">قد لا يسمح هذا الهاتف بالنوافذ الحرة</string>
+    <string name="toast_no_split">لم يُفتح تقسيم الشاشة. ربما أحد التطبيقين لا يدعمه.</string>
 </resources>

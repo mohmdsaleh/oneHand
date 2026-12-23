@@ -70,6 +70,15 @@ interface ActionHost {
     /** Smart screenshot: pick a part of the screen, then decide what to do with it. */
     fun startSnip()
 
+    /** Whether two apps are sharing the screen right now. */
+    fun isSplitScreen(): Boolean
+
+    /** A screenshot of a whole page: scrolls and joins the pictures. */
+    fun startLongShot()
+
+    /** Scrolls by dragging slowly from [fromY] to [toY], without a fling. @return false when a touch interrupted it. */
+    suspend fun dragScroll(x: Float, fromY: Float, toY: Float): Boolean
+
     /** Boxes (in screen pixels) of what the apps on screen are made of: pictures, text, buttons, cards. */
     suspend fun screenElements(): List<com.appname.onehand.core.model.SelBox>
 

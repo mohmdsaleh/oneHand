@@ -14,6 +14,8 @@ import androidx.compose.material.icons.rounded.DonutLarge
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.PictureInPicture
+import androidx.compose.material.icons.rounded.VerticalSplit
 import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.CallSplit
 import com.appname.onehand.core.model.MacroSpec
@@ -94,6 +96,22 @@ class ActionResolver @Inject constructor(
                 val label = ref.label ?: apps.label(ref.id) ?: ref.id
                 val icon = apps.icon(ref.id)?.let { PieIcon.Bitmap(it) } ?: PieIcon.Vector(Icons.Rounded.Apps)
                 ResolvedAction(ref, label, s(R.string.kind_app_sub), s(R.string.cat_app), icon, emptyList())
+            }
+
+            ActionKind.APP_WINDOW -> {
+                val spec = com.appname.onehand.core.model.AppWindowSpec.fromJson(ref.extra)
+                val name = spec?.app?.label.orEmpty()
+                val icon = spec?.let { apps.icon(it.app.packageName) }?.let { PieIcon.Bitmap(it) }
+                    ?: PieIcon.Vector(Icons.Rounded.PictureInPicture)
+                ResolvedAction(ref, ref.label ?: name, s(R.string.kind_window_sub), s(R.string.cat_app), icon, emptyList())
+            }
+
+            ActionKind.APP_PAIR -> {
+                val spec = com.appname.onehand.core.model.AppPairSpec.fromJson(ref.extra)
+                val name = spec?.let { "${it.first.label} + ${it.second.label}" }.orEmpty()
+                val icon = spec?.let { apps.pairIcon(it.first.packageName, it.second.packageName) }?.let { PieIcon.Bitmap(it) }
+                    ?: PieIcon.Vector(Icons.Rounded.VerticalSplit)
+                ResolvedAction(ref, ref.label ?: name, s(R.string.kind_pair_sub), s(R.string.cat_app), icon, listOf(Requirement.ACCESSIBILITY))
             }
 
             ActionKind.SHORTCUT -> ResolvedAction(

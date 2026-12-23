@@ -215,6 +215,9 @@ object ActionCatalog {
         CustomAction(ActionIds.SNIP, R.string.a_snip, R.string.a_snip_sub, D, Icons.Rounded.CropFree, listOf(Requirement.ACCESSIBILITY)) { ctx ->
             ctx.requireHost()?.startSnip()?.let { true } ?: false
         },
+        CustomAction(ActionIds.LONG_SHOT, R.string.a_long_shot, R.string.a_long_shot_sub, D, Icons.Rounded.CropFree, listOf(Requirement.ACCESSIBILITY)) { ctx ->
+            ctx.requireHost()?.startLongShot()?.let { true } ?: false
+        },
         CustomAction(ActionIds.SHELF_SCREENSHOT, R.string.a_shelf_shot, R.string.a_shelf_shot_sub, D, Icons.Rounded.DocumentScanner, listOf(Requirement.ACCESSIBILITY)) { ctx ->
             ctx.requireHost()?.shelfScreenshot()?.let { true } ?: false
         },

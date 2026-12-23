@@ -426,6 +426,34 @@ class EdgeAccessibilityService : AccessibilityService(), ActionHost {
         overlay?.startSnip()
     }
 
+    override fun isSplitScreen(): Boolean = runCatching {
+        windows.any { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_SPLIT_SCREEN_DIVIDER }
+    }.getOrDefault(false)
+
+    override fun startLongShot() {
+        overlay?.startLongShot()
+    }
+
+    override suspend fun dragScroll(x: Float, fromY: Float, toY: Float): Boolean =
+        kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+            fun finish(ok: Boolean) { if (cont.isActive) cont.resume(ok) {} }
+            val move = GestureDescription.StrokeDescription(Path().apply { moveTo(x, fromY); lineTo(x, toY) }, 0, 450, true)
+            // Resting at the end before lifting keeps the page from flying on by itself.
+            val rest = move.continueStroke(Path().apply { moveTo(x, toY); lineTo(x, toY - 1f) }, 0, 160, false)
+            fun send(stroke: GestureDescription.StrokeDescription, then: () -> Unit) {
+                val sent = dispatchGesture(
+                    GestureDescription.Builder().addStroke(stroke).build(),
+                    object : GestureResultCallback() {
+                        override fun onCompleted(gestureDescription: GestureDescription?) = then()
+                        override fun onCancelled(gestureDescription: GestureDescription?) = finish(false)
+                    },
+                    null,
+                )
+                if (!sent) finish(false)
+            }
+            send(move) { send(rest) { finish(true) } }
+        }
+
     override suspend fun screenElements(): List<com.appname.onehand.core.model.SelBox> =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             val out = ArrayList<com.appname.onehand.core.model.SelBox>()

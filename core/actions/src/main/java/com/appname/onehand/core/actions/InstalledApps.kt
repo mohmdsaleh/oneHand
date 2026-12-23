@@ -53,6 +53,21 @@ class InstalledApps @Inject constructor(@ApplicationContext private val context:
         }.getOrNull()?.also { icons.put(packageName, it) }
     }
 
+    /** Both icons in one picture, one up and to the start, one down and to the end. */
+    fun pairIcon(first: String, second: String, sizePx: Int = 96): ImageBitmap? {
+        val key = "$first+$second"
+        icons.get(key)?.let { return it }
+        return runCatching {
+            val part = sizePx * 62 / 100
+            val out = android.graphics.Bitmap.createBitmap(sizePx, sizePx, android.graphics.Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(out)
+            canvas.drawBitmap(pm.getApplicationIcon(first).toBitmap(part, part), 0f, 0f, null)
+            val at = (sizePx - part).toFloat()
+            canvas.drawBitmap(pm.getApplicationIcon(second).toBitmap(part, part), at, at, null)
+            out.asImageBitmap()
+        }.getOrNull()?.also { icons.put(key, it) }
+    }
+
     /** True when the app declares itself a game (category or legacy flag). */
     @Suppress("DEPRECATION")
     fun isGame(packageName: String): Boolean = runCatching {

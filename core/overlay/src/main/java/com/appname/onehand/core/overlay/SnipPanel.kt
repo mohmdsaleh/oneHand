@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.Height
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.SaveAlt
@@ -65,7 +66,7 @@ import kotlin.math.hypot
 /** Why the picture of the screen was taken: it decides what the main buttons are. */
 enum class SnipMode { FULL, OCR, SHELF }
 
-enum class SnipAction { COPY, SHARE, SAVE, TEXT, PIN, SHELF, EDIT }
+enum class SnipAction { COPY, SHARE, SAVE, TEXT, PIN, SHELF, EDIT, LONG }
 
 /** The chosen picture and, for pinning, where on the screen it was. */
 data class SnipResult(val action: SnipAction, val bitmap: Bitmap, val left: Int, val top: Int)
@@ -210,6 +211,7 @@ internal fun SnipPanel(shot: Bitmap, mode: SnipMode, elements: List<SelBox>, sho
                                 IconAct(Icons.Rounded.Share, R.string.snip_share) { done(SnipAction.SHARE) }
                                 IconAct(Icons.Rounded.SaveAlt, R.string.snip_save) { done(SnipAction.SAVE) }
                                 IconAct(Icons.Rounded.PushPin, R.string.snip_pin) { done(SnipAction.PIN) }
+                                IconAct(Icons.Rounded.Height, R.string.a_long_title) { done(SnipAction.LONG) }
                                 IconAct(Icons.Rounded.Edit, R.string.snip_draw) { done(SnipAction.EDIT) }
                                 IconAct(Icons.Rounded.DocumentScanner, R.string.snip_text) { done(SnipAction.TEXT) }
                                 IconAct(Icons.Rounded.Inventory2, R.string.snip_to_shelf) { done(SnipAction.SHELF) }

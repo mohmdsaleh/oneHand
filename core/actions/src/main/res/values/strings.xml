@@ -286,4 +286,10 @@
     <string name="a_shelf_shot_sub">Keep the screen or part of it on the shelf</string>
     <string name="a_snip">Smart screenshot</string>
     <string name="a_snip_sub">Pick an element or draw a box, then copy, share, pin, draw or read it</string>
+    <string name="a_long_shot">Long screenshot</string>
+    <string name="a_long_shot_sub">Scrolls the page and joins it into one picture. Touch the screen to stop.</string>
+    <string name="kind_window_sub">In a small window</string>
+    <string name="kind_pair_sub">Split screen</string>
+    <string name="toast_no_freeform">This phone may not allow free windows</string>
+    <string name="toast_no_split">Split screen didn\'t open. One of the apps may not support it.</string>
 </resources>

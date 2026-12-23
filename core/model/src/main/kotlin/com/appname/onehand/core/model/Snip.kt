@@ -117,3 +117,14 @@ object VisualBlocks {
         return out
     }
 }
+
+/** The size of a pinned picture. One number, the width, decides both sides, so the picture can never be stretched. */
+object PinSize {
+    /** [wanted] brought inside what fits: at least [minSide] wide, never wider than [maxW] or taller than [maxH]. */
+    fun width(wanted: Float, bitmapW: Int, bitmapH: Int, minSide: Int, maxW: Int, maxH: Int): Float {
+        val widest = max(1f, min(maxW.toFloat(), maxH.toFloat() * bitmapW / bitmapH))
+        return wanted.coerceIn(min(minSide.toFloat(), widest), widest)
+    }
+
+    fun height(width: Float, bitmapW: Int, bitmapH: Int): Int = max(1, (width * bitmapH / bitmapW + 0.5f).toInt())
+}

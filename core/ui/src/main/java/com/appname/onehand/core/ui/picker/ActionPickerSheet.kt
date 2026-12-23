@@ -36,6 +36,8 @@ import androidx.compose.material.icons.rounded.DonutLarge
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.PictureInPicture
+import androidx.compose.material.icons.rounded.VerticalSplit
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
@@ -94,7 +96,7 @@ enum class PickerTab(val labelRes: Int, val icon: ImageVector) {
 
 private class CustomEntry(val dialog: DevDialog, val icon: ImageVector, val title: String, val desc: String, val words: String)
 
-private enum class DevDialog { NONE, INTENT, LINK, SHELL, KEYCODE, MACRO, CONDITIONAL, TEXT, PANEL }
+private enum class DevDialog { NONE, INTENT, LINK, SHELL, KEYCODE, MACRO, CONDITIONAL, TEXT, PANEL, APP_WINDOW, APP_PAIR }
 
 /**
  * "Replace <slice>" sheet: search, filter chips and every action, module, ring, app and shortcut.
@@ -124,6 +126,8 @@ fun ActionPickerSheet(
     var tab by rememberSaveable { mutableStateOf(PickerTab.ACTIONS) }
     var query by rememberSaveable { mutableStateOf("") }
     val customEntries = listOf(
+        CustomEntry(DevDialog.APP_WINDOW, Icons.Rounded.PictureInPicture, stringResource(R.string.window_title), stringResource(R.string.window_desc), "app window floating freeform popup تطبيق نافذة حرة عائمة صغير"),
+        CustomEntry(DevDialog.APP_PAIR, Icons.Rounded.VerticalSplit, stringResource(R.string.pair_title), stringResource(R.string.pair_desc), "app pair split screen two زوج تطبيقين تقسيم الشاشة"),
         CustomEntry(DevDialog.TEXT, Icons.Rounded.TextFields, stringResource(R.string.text_title), stringResource(R.string.text_desc), "text insert type write snippet نص كتابة إدخال"),
         CustomEntry(DevDialog.PANEL, Icons.Rounded.Dashboard, stringResource(R.string.panel_title), stringResource(R.string.panel_desc), "window floating buttons panel نافذة عائمة أزرار"),
         CustomEntry(DevDialog.INTENT, Icons.Rounded.Link, stringResource(R.string.dev_intent_title), stringResource(R.string.dev_intent_desc), "intent broadcast url link"),
@@ -233,6 +237,12 @@ fun ActionPickerSheet(
                             item(key = "dev_panel") {
                                 SimpleRow(Icons.Rounded.Dashboard, stringResource(R.string.panel_title), stringResource(R.string.panel_desc)) { devDialog = DevDialog.PANEL }
                             }
+                            item(key = "dev_window") {
+                                SimpleRow(Icons.Rounded.PictureInPicture, stringResource(R.string.window_title), stringResource(R.string.window_desc)) { devDialog = DevDialog.APP_WINDOW }
+                            }
+                            item(key = "dev_pair") {
+                                SimpleRow(Icons.Rounded.VerticalSplit, stringResource(R.string.pair_title), stringResource(R.string.pair_desc)) { devDialog = DevDialog.APP_PAIR }
+                            }
                             item(key = "h_dev") { PickerHeader(stringResource(R.string.cat_developer_header)) }
                             item(key = "dev_intent") {
                                 SimpleRow(Icons.Rounded.Link, stringResource(R.string.dev_intent_title), stringResource(R.string.dev_intent_desc)) { devDialog = DevDialog.INTENT }
@@ -295,6 +305,14 @@ fun ActionPickerSheet(
                     PickerTab.APPS -> {
                         val list = apps.filter { matches(it.label, it.packageName) }
                         if (apps.isEmpty()) item { EmptyHint(stringResource(R.string.loading_apps)) }
+                        if (q.isEmpty()) {
+                            item(key = "app_window") {
+                                SimpleRow(Icons.Rounded.PictureInPicture, stringResource(R.string.window_title), stringResource(R.string.window_desc)) { devDialog = DevDialog.APP_WINDOW }
+                            }
+                            item(key = "app_pair") {
+                                SimpleRow(Icons.Rounded.VerticalSplit, stringResource(R.string.pair_title), stringResource(R.string.pair_desc)) { devDialog = DevDialog.APP_PAIR }
+                            }
+                        }
                         items(list, key = { it.packageName + "/" + it.activity }) { app ->
                             AppRow(app, selected) { selected = ActionRef.app(app.packageName, app.activity, app.label) }
                         }
@@ -360,6 +378,18 @@ fun ActionPickerSheet(
             stringResource(R.string.dev_shell_title), stringResource(R.string.field_label), stringResource(R.string.field_command),
             onDismiss = { devDialog = DevDialog.NONE },
         ) { label, cmd -> selected = ActionRef.shell(cmd, label.ifBlank { null }); devDialog = DevDialog.NONE }
+
+        DevDialog.APP_WINDOW -> AppWindowDialog(
+            apps = apps,
+            onDismiss = { devDialog = DevDialog.NONE },
+            onSave = { ref -> selected = ref },
+        )
+
+        DevDialog.APP_PAIR -> AppPairDialog(
+            apps = apps,
+            onDismiss = { devDialog = DevDialog.NONE },
+            onSave = { ref -> selected = ref },
+        )
 
         DevDialog.TEXT -> TextActionDialog(
             initial = null,

@@ -123,6 +123,7 @@ class OverlayGroup(
     fun startOcr() = default.startOcr()
     fun shelfScreenshot() = default.shelfScreenshot()
     fun startSnip() = default.startSnip()
+    fun startLongShot() = default.startLongShot()
     fun closeSticky() = controllers.values.forEach { it.closeSticky() }
     fun closeFloatingWindows() = controllers.values.forEach { it.closeFloatingWindows() }
     fun rebuild() = controllers.values.forEach { it.rebuild() }

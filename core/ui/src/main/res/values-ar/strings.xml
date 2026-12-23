@@ -230,4 +230,26 @@
     <string name="btn_color_dialog_close">إغلاق</string>
     <string name="slider_color_temp">درجة حرارة اللون</string>
     <string name="slider_font">حجم الخط</string>
+    <string name="window_title">تطبيق في نافذة حرة</string>
+    <string name="window_desc">يفتح تطبيقًا صغيرًا فوق ما تعمل عليه</string>
+    <string name="pair_title">زوج تطبيقات</string>
+    <string name="pair_desc">تطبيقان في تقسيم الشاشة بسحبة واحدة</string>
+    <string name="window_size">الحجم</string>
+    <string name="window_small">صغير</string>
+    <string name="window_medium">متوسط</string>
+    <string name="window_large">كبير</string>
+    <string name="window_place">المكان</string>
+    <string name="window_top">أعلى</string>
+    <string name="window_center">وسط</string>
+    <string name="window_bottom">أسفل</string>
+    <string name="window_choose_app">اختر التطبيق</string>
+    <string name="window_ready">يفيد هذا الهاتف بأنه يدعم النوافذ الحرة.</string>
+    <string name="window_not_ready">لا يفيد هذا الهاتف بدعمه للنوافذ الحرة، فقد يفتح التطبيق ملء الشاشة. فعّل «تمكين النوافذ الحرة» من خيارات المطورين ثم أعد التشغيل. بعض الهواتف لا تسمح بذلك أبدًا.</string>
+    <string name="window_allow">فعّلها بواسطة Shizuku</string>
+    <string name="window_allowed">تم. أعد تشغيل الهاتف ليسري.</string>
+    <string name="window_allow_failed">تعذّر على Shizuku تغيير الإعداد</string>
+    <string name="pair_first">التطبيق الأول</string>
+    <string name="pair_second">التطبيق الثاني</string>
+    <string name="pair_note">يحتاج خدمة إمكانية الوصول، وأن يدعم التطبيقان تقسيم الشاشة.</string>
+    <string name="pair_swap">بدّل الترتيب</string>
 </resources>

@@ -281,4 +281,26 @@
     <string name="btn_color_dialog_close">Close</string>
     <string name="slider_color_temp">Color temperature</string>
     <string name="slider_font">Font size</string>
+    <string name="window_title">App in a small window</string>
+    <string name="window_desc">Opens an app small, over what you are doing</string>
+    <string name="pair_title">App pair</string>
+    <string name="pair_desc">Two apps in split screen with one swipe</string>
+    <string name="window_size">Size</string>
+    <string name="window_small">Small</string>
+    <string name="window_medium">Medium</string>
+    <string name="window_large">Large</string>
+    <string name="window_place">Place</string>
+    <string name="window_top">Top</string>
+    <string name="window_center">Middle</string>
+    <string name="window_bottom">Bottom</string>
+    <string name="window_choose_app">Choose the app</string>
+    <string name="window_ready">This phone reports that it supports free windows.</string>
+    <string name="window_not_ready">This phone does not report free windows, so the app may open full screen. Turn on “Enable freeform windows” in Developer options, then restart. Some phones do not allow it at all.</string>
+    <string name="window_allow">Turn it on with Shizuku</string>
+    <string name="window_allowed">Done. Restart the phone to apply it.</string>
+    <string name="window_allow_failed">Shizuku could not change the setting</string>
+    <string name="pair_first">First app</string>
+    <string name="pair_second">Second app</string>
+    <string name="pair_note">Needs the accessibility service. Both apps must support split screen.</string>
+    <string name="pair_swap">Swap</string>
 </resources>

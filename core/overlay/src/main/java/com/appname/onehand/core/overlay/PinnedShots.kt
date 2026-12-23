@@ -11,12 +11,10 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -59,6 +57,7 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.appname.onehand.core.data.AppLog
+import com.appname.onehand.core.model.PinSize
 import kotlin.math.hypot
 
 /**
@@ -80,8 +79,11 @@ internal class PinnedShots(
         val bitmap: Bitmap get() = shot.value
         lateinit var view: TrackingComposeView
         lateinit var lp: WindowManager.LayoutParams
-        var width = mutableStateOf(0)
-        var menu = mutableStateOf(false)
+        /** On screen, in pixels; the height always follows from it. */
+        var width = 0f
+        /** The buttons live in a window of their own, so they never change the picture's size. */
+        var menu: TrackingComposeView? = null
+        var menuLp: WindowManager.LayoutParams? = null
         var small = mutableStateOf(false)
         var alpha = mutableStateOf(1f)
         var linked = mutableStateOf(false)
@@ -105,11 +107,13 @@ internal class PinnedShots(
         val pin = Pin(nextId++, bitmap)
         // Its own size on screen, but never more than most of the screen.
         val fit = minOf(1f, sw * 0.8f / bitmap.width, sh * 0.5f / bitmap.height)
-        pin.width.value = minOf(widest(bitmap), maxOf(dp(MIN_DP), (bitmap.width * fit).toInt()))
+        pin.width = fitted(bitmap, bitmap.width * fit)
         val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
             WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
-        pin.lp = params(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, flags).apply {
+        // An exact size in pixels. Android caps the width of a "wrap content" window but not its height,
+        // which stretched large pictures.
+        pin.lp = params(pin.width.toInt(), PinSize.height(pin.width, bitmap.width, bitmap.height), flags).apply {
             gravity = Gravity.TOP or Gravity.LEFT
             this.x = x ?: (dp(24) + dp(28) * (pins.size % 5))
             this.y = y ?: (dp(96) + dp(28) * (pins.size % 5))
@@ -129,12 +133,21 @@ internal class PinnedShots(
     fun closeAll() = pins.toList().forEach(::close)
 
     /** Out of the way while a picture of the screen is taken. */
-    fun setHidden(hidden: Boolean) = pins.forEach { it.view.visibility = if (hidden) View.GONE else View.VISIBLE }
+    fun setHidden(hidden: Boolean) = pins.forEach {
+        val visibility = if (hidden) View.GONE else View.VISIBLE
+        it.view.visibility = visibility
+        it.menu?.visibility = visibility
+    }
 
-    fun reclamp() = pins.forEach { move(it, it.lp.x, it.lp.y) }
+    fun reclamp() = pins.forEach {
+        it.width = fitted(it.bitmap, it.width)
+        it.lp.x = it.lp.x.coerceAtMost((screen().first - dp(48)).coerceAtLeast(0))
+        apply(it)
+    }
 
     private fun close(pin: Pin) {
         if (!pins.remove(pin)) return
+        hideMenu(pin)
         count.value = pins.size
         runCatching { wm.removeViewImmediate(pin.view) }
     }
@@ -142,9 +155,22 @@ internal class PinnedShots(
     /** Keeps at least a corner of the window on the screen. */
     private fun move(pin: Pin, x: Int, y: Int) {
         val (sw, sh) = screen()
-        pin.lp.x = x.coerceIn(-(pin.width.value - dp(48)).coerceAtLeast(0), (sw - dp(48)).coerceAtLeast(0))
+        pin.lp.x = x.coerceIn(-(pin.lp.width - dp(48)).coerceAtLeast(0), (sw - dp(48)).coerceAtLeast(0))
         pin.lp.y = y.coerceIn(0, (sh - dp(48)).coerceAtLeast(0))
         runCatching { wm.updateViewLayout(pin.view, pin.lp) }
+        placeMenu(pin)
+    }
+
+    /** Gives the window exactly the size of what it shows. */
+    private fun apply(pin: Pin) {
+        if (pin.small.value) {
+            pin.lp.width = dp(MIN_DP)
+            pin.lp.height = dp(MIN_DP)
+        } else {
+            pin.lp.width = pin.width.toInt().coerceAtLeast(1)
+            pin.lp.height = PinSize.height(pin.width, pin.bitmap.width, pin.bitmap.height)
+        }
+        move(pin, pin.lp.x, pin.lp.y)
     }
 
     private fun group(pin: Pin): List<Pin> = if (pin.linked.value) pins.filter { it.linked.value } else listOf(pin)
@@ -153,30 +179,81 @@ internal class PinnedShots(
 
     private fun drag(pin: Pin, dx: Float, dy: Float) = group(pin).forEach { move(it, it.ox + dx.toInt(), it.oy + dy.toInt()) }
 
-    /**
-     * The largest width that still shows the whole picture. A window cannot be larger than the screen, so both
-     * sides limit it; limiting only one would stretch the other.
-     */
-    private fun widest(bitmap: Bitmap): Int {
+    /** The whole picture stays visible: both sides of the screen limit it, through the width. */
+    private fun fitted(bitmap: Bitmap, wanted: Float): Float {
         val (sw, sh) = screen()
-        return maxOf(1, minOf(sw.toLong(), sh * 9L / 10 * bitmap.width / bitmap.height).toInt())
+        return PinSize.width(wanted, bitmap.width, bitmap.height, dp(MIN_DP), sw, sh * 9 / 10)
     }
 
+    /** Grows or shrinks around the middle of the picture. */
     private fun scale(pin: Pin, factor: Float) {
-        val max = widest(pin.bitmap)
-        pin.width.value = (pin.width.value * factor).toInt().coerceIn(minOf(dp(MIN_DP), max), max)
+        if (pin.small.value) return
+        val oldW = pin.lp.width
+        val oldH = pin.lp.height
+        pin.width = fitted(pin.bitmap, pin.width * factor)
+        pin.lp.x += (oldW - pin.width.toInt()) / 2
+        pin.lp.y += (oldH - PinSize.height(pin.width, pin.bitmap.width, pin.bitmap.height)) / 2
+        apply(pin)
     }
 
     private fun edit(pin: Pin) {
-        pin.menu.value = false
-        val height = (pin.width.value.toLong() * pin.bitmap.height / pin.bitmap.width).toInt()
+        hideMenu(pin)
         val home = android.graphics.RectF(
-            pin.lp.x.toFloat(), pin.lp.y.toFloat(), (pin.lp.x + pin.width.value).toFloat(), (pin.lp.y + height).toFloat(),
+            pin.lp.x.toFloat(), pin.lp.y.toFloat(), (pin.lp.x + pin.lp.width).toFloat(), (pin.lp.y + pin.lp.height).toFloat(),
         )
         onEdit(pin.bitmap, home) { changed ->
             pin.shot.value = changed
-            pin.width.value = minOf(pin.width.value, widest(changed))
+            pin.width = fitted(changed, pin.width)
+            apply(pin)
         }
+    }
+
+    private fun toggleMenu(pin: Pin) {
+        if (pin.menu != null) { hideMenu(pin); return }
+        pins.forEach(::hideMenu)
+        val view = TrackingComposeView(ui).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+            setContent { MaterialTheme(colorScheme = scheme()) { PinMenu(pin) } }
+        }
+        val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
+        val p = params(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, flags).apply {
+            gravity = Gravity.TOP or Gravity.LEFT
+        }
+        pin.menu = view
+        pin.menuLp = p
+        position(pin, p, dp(200))
+        lifecycle.attach(view)
+        runCatching { wm.addView(view, p) }.onFailure { pin.menu = null; pin.menuLp = null }
+        // Once measured, it can sit exactly against the picture.
+        view.post { placeMenu(pin) }
+    }
+
+    private fun hideMenu(pin: Pin) {
+        val view = pin.menu ?: return
+        pin.menu = null
+        pin.menuLp = null
+        runCatching { wm.removeViewImmediate(view) }
+    }
+
+    /** Under the picture if there is room, else above it, else at the bottom of the screen. */
+    private fun position(pin: Pin, p: WindowManager.LayoutParams, height: Int) {
+        val (sw, sh) = screen()
+        val gap = dp(6)
+        p.x = pin.lp.x.coerceIn(0, (sw - dp(270)).coerceAtLeast(0))
+        val under = pin.lp.y + pin.lp.height + gap
+        p.y = when {
+            under + height <= sh -> under
+            pin.lp.y - height - gap >= 0 -> pin.lp.y - height - gap
+            else -> (sh - height - dp(24)).coerceAtLeast(0)
+        }
+    }
+
+    private fun placeMenu(pin: Pin) {
+        val view = pin.menu ?: return
+        val p = pin.menuLp ?: return
+        position(pin, p, view.height.takeIf { it > 0 } ?: dp(200))
+        runCatching { wm.updateViewLayout(view, p) }
     }
 
     /** Adds the window again, which puts it above the others. Posted: the tap that asked for it is still being handled. */
@@ -186,6 +263,8 @@ internal class PinnedShots(
             runCatching { wm.removeViewImmediate(pin.view) }
             lifecycle.attach(pin.view)
             runCatching { wm.addView(pin.view, pin.lp) }
+            // The buttons stay above their picture.
+            if (pin.menu != null) { hideMenu(pin); toggleMenu(pin) }
         }
     }
 
@@ -209,11 +288,13 @@ internal class PinnedShots(
         val heights = intArrayOf(dp(72), dp(72))
         for (p in pins) {
             val column = if (heights[0] <= heights[1]) 0 else 1
-            p.menu.value = false
+            hideMenu(p)
             p.small.value = false
-            p.width.value = minOf(width, widest(p.bitmap))
-            val height = p.width.value * p.bitmap.height / p.bitmap.width
-            move(p, gap + column * (width + gap), minOf(heights[column], sh - dp(96)))
+            p.width = fitted(p.bitmap, width.toFloat())
+            val height = PinSize.height(p.width, p.bitmap.width, p.bitmap.height)
+            p.lp.x = gap + column * (width + gap)
+            p.lp.y = minOf(heights[column], sh - dp(96))
+            apply(p)
             heights[column] += height + gap
         }
     }
@@ -225,26 +306,17 @@ internal class PinnedShots(
         if (joined == null) Toast.makeText(ui, R.string.snip_failed, Toast.LENGTH_SHORT).show() else add(joined)
     }
 
-    @OptIn(ExperimentalLayoutApi::class)
     @Composable
     private fun PinContent(pin: Pin) {
-        var width by pin.width
-        var menu by pin.menu
-        var small by pin.small
         var alpha by pin.alpha
         var linked by pin.linked
-        var locked by pin.locked
-        val total by count
+        var small by pin.small
         val shot by pin.shot
         val image = remember(shot) { shot.asImageBitmap() }
-        val shownWidth = if (small) dp(MIN_DP) else width
-        val shownHeight = if (small) dp(MIN_DP) else (width.toLong() * shot.height / shot.width).toInt().coerceAtLeast(1)
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Surface(
-                shape = RoundedCornerShape(if (small) 28.dp else 10.dp),
-                border = BorderStroke(if (linked) 3.dp else 1.dp, if (linked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
-                shadowElevation = 6.dp,
-                modifier = Modifier.alpha(alpha).pointerInput(pin) {
+        Surface(
+            shape = RoundedCornerShape(if (small) 28.dp else 10.dp),
+            border = BorderStroke(if (linked) 3.dp else 1.dp, if (linked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
+            modifier = Modifier.fillMaxSize().alpha(alpha).pointerInput(pin) {
                     awaitEachGesture {
                         awaitFirstDown()
                         val start = Offset(pin.view.rawX, pin.view.rawY)
@@ -272,42 +344,46 @@ internal class PinnedShots(
                             pressed.forEach { it.consume() }
                         }
                         if (!moved && !pinched) {
-                            if (pin.small.value) pin.small.value = false else pin.menu.value = !pin.menu.value
+                            if (pin.small.value) { pin.small.value = false; apply(pin) } else toggleMenu(pin)
                         }
                     }
                 },
-            ) {
-                Image(
-                    image, stringResource(R.string.shelf_image),
-                    Modifier.size((shownWidth / density).dp, (shownHeight / density).dp),
-                    contentScale = if (small) ContentScale.Crop else ContentScale.FillBounds,
-                )
-            }
-            if (menu && !small) {
-                Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 6.dp) {
-                    FlowRow(Modifier.widthIn(max = 260.dp).padding(4.dp)) {
-                        IconAct(Icons.Rounded.ContentCopy, R.string.shelf_copy, size = 36) { SnipImages.copy(ui, pin.bitmap); menu = false }
-                        IconAct(Icons.Rounded.Share, R.string.snip_share, size = 36) { menu = false; SnipImages.share(ui, listOf(pin.bitmap)) }
-                        IconAct(Icons.Rounded.SaveAlt, R.string.snip_save, size = 36) { SnipImages.save(ui, pin.bitmap); menu = false }
-                        IconAct(Icons.Rounded.Edit, R.string.snip_draw, size = 36) { edit(pin) }
-                        IconAct(Icons.Rounded.DocumentScanner, R.string.snip_text, size = 36) { menu = false; onReadText(pin.bitmap) }
-                        IconAct(Icons.Rounded.Inventory2, R.string.snip_to_shelf, size = 36) { keep(pin.bitmap); menu = false }
-                        IconAct(Icons.Rounded.ZoomIn, R.string.snip_bigger, size = 36) { scale(pin, 1.25f) }
-                        IconAct(Icons.Rounded.ZoomOut, R.string.snip_smaller, size = 36) { scale(pin, 0.8f) }
-                        IconAct(Icons.Rounded.Opacity, R.string.snip_opacity, size = 36) { alpha = if (alpha > 0.85f) 0.7f else if (alpha > 0.55f) 0.4f else 1f }
-                        IconAct(Icons.Rounded.FlipToFront, R.string.snip_front, size = 36) { toFront(pin) }
-                        IconAct(Icons.Rounded.FlipToBack, R.string.snip_back, size = 36) { toBack(pin) }
-                        IconAct(if (locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen, R.string.snip_lock, selected = locked, size = 36) { locked = !locked }
-                        if (total > 1) IconAct(if (linked) Icons.Rounded.LinkOff else Icons.Rounded.Link, if (linked) R.string.snip_unlink else R.string.snip_link, selected = linked, size = 36) { linked = !linked }
-                        IconAct(Icons.Rounded.Remove, R.string.snip_minimize, size = 36) { menu = false; small = true }
-                        IconAct(Icons.Rounded.Close, R.string.snip_close, size = 36) { close(pin) }
-                        if (total > 1) {
-                            IconAct(Icons.Rounded.GridView, R.string.snip_arrange, size = 36) { arrange() }
-                            IconAct(Icons.Rounded.Layers, R.string.snip_combine, size = 36) { menu = false; combine() }
-                            IconAct(Icons.Rounded.DynamicFeed, R.string.snip_share_all, size = 36) { menu = false; SnipImages.share(ui, chosenForAll().map { it.bitmap }) }
-                            IconAct(Icons.Rounded.DeleteSweep, R.string.snip_close_all, size = 36) { closeAll() }
-                        }
-                    }
+        ) {
+            // Fit, never stretch: the window already has the picture's shape.
+            Image(image, stringResource(R.string.shelf_image), Modifier.fillMaxSize(), contentScale = if (small) ContentScale.Crop else ContentScale.Fit)
+        }
+    }
+
+    @OptIn(ExperimentalLayoutApi::class)
+    @Composable
+    private fun PinMenu(pin: Pin) {
+        var alpha by pin.alpha
+        var linked by pin.linked
+        var locked by pin.locked
+        var small by pin.small
+        val total by count
+        Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 6.dp) {
+            FlowRow(Modifier.widthIn(max = 260.dp).padding(4.dp)) {
+                IconAct(Icons.Rounded.ContentCopy, R.string.shelf_copy, size = 36) { SnipImages.copy(ui, pin.bitmap); hideMenu(pin) }
+                IconAct(Icons.Rounded.Share, R.string.snip_share, size = 36) { hideMenu(pin); SnipImages.share(ui, listOf(pin.bitmap)) }
+                IconAct(Icons.Rounded.SaveAlt, R.string.snip_save, size = 36) { SnipImages.save(ui, pin.bitmap); hideMenu(pin) }
+                IconAct(Icons.Rounded.Edit, R.string.snip_draw, size = 36) { edit(pin) }
+                IconAct(Icons.Rounded.DocumentScanner, R.string.snip_text, size = 36) { hideMenu(pin); onReadText(pin.bitmap) }
+                IconAct(Icons.Rounded.Inventory2, R.string.snip_to_shelf, size = 36) { keep(pin.bitmap); hideMenu(pin) }
+                IconAct(Icons.Rounded.ZoomIn, R.string.snip_bigger, size = 36) { scale(pin, 1.25f) }
+                IconAct(Icons.Rounded.ZoomOut, R.string.snip_smaller, size = 36) { scale(pin, 0.8f) }
+                IconAct(Icons.Rounded.Opacity, R.string.snip_opacity, size = 36) { alpha = if (alpha > 0.85f) 0.7f else if (alpha > 0.55f) 0.4f else 1f }
+                IconAct(Icons.Rounded.FlipToFront, R.string.snip_front, size = 36) { toFront(pin) }
+                IconAct(Icons.Rounded.FlipToBack, R.string.snip_back, size = 36) { toBack(pin) }
+                IconAct(if (locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen, R.string.snip_lock, selected = locked, size = 36) { locked = !locked }
+                if (total > 1) IconAct(if (linked) Icons.Rounded.LinkOff else Icons.Rounded.Link, if (linked) R.string.snip_unlink else R.string.snip_link, selected = linked, size = 36) { linked = !linked }
+                IconAct(Icons.Rounded.Remove, R.string.snip_minimize, size = 36) { hideMenu(pin); small = true; apply(pin) }
+                IconAct(Icons.Rounded.Close, R.string.snip_close, size = 36) { close(pin) }
+                if (total > 1) {
+                    IconAct(Icons.Rounded.GridView, R.string.snip_arrange, size = 36) { arrange() }
+                    IconAct(Icons.Rounded.Layers, R.string.snip_combine, size = 36) { hideMenu(pin); combine() }
+                    IconAct(Icons.Rounded.DynamicFeed, R.string.snip_share_all, size = 36) { hideMenu(pin); SnipImages.share(ui, chosenForAll().map { it.bitmap }) }
+                    IconAct(Icons.Rounded.DeleteSweep, R.string.snip_close_all, size = 36) { closeAll() }
                 }
             }
         }

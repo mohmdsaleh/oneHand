@@ -306,4 +306,9 @@
     <string name="shelf_select">Select</string>
     <string name="shelf_delete_all">Delete all</string>
     <string name="shelf_delete_all_confirm">Tap again to delete everything, pinned items too</string>
+    <string name="a_long_title">Long screenshot</string>
+    <string name="long_stop">■ Stop · %1$d</string>
+    <string name="long_failed">Couldn\'t take the long screenshot</string>
+    <string name="long_lost">Couldn\'t line up the next part, so it stopped here</string>
+    <string name="long_limit">Stopped at the largest size</string>
 </resources>

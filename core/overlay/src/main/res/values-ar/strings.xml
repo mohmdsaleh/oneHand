@@ -307,4 +307,9 @@
     <string name="shelf_select">تحديد</string>
     <string name="shelf_delete_all">حذف الكل</string>
     <string name="shelf_delete_all_confirm">انقر مرة أخرى لحذف كل شيء، حتى المثبّت</string>
+    <string name="a_long_title">لقطة طويلة</string>
+    <string name="long_stop">■ إيقاف · %1$d</string>
+    <string name="long_failed">تعذّر التقاط اللقطة الطويلة</string>
+    <string name="long_lost">تعذّر وصل الجزء التالي فتوقفت هنا</string>
+    <string name="long_limit">توقفت عند أقصى حجم</string>
 </resources>
