@@ -79,6 +79,12 @@ interface ActionHost {
     /** Starts or stops sending everything that is copied to the shelf. */
     fun toggleCollect()
 
+    /** Starts or stops turning what is touched into the steps of a guide. */
+    fun toggleGuideRecording()
+
+    /** The words of what is at that place on screen. */
+    fun labelAt(x: Int, y: Int): String?
+
     /** Opens the text editor with its documents. */
     fun openTextEditor()
 

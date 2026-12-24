@@ -141,6 +141,25 @@ internal object MarkStore {
         return out
     }
 
+    private fun overlayDir(context: Context) = File(context.filesDir, "overlays").apply { mkdirs() }
+
+    /** Keeps a picture that is laid over another, so that saved drawings can show it again. */
+    fun addOverlay(context: Context, picture: Bitmap): String? = runCatching {
+        // Old ones that no saved drawing uses are cleared away.
+        val dayAgo = System.currentTimeMillis() - 24L * 60 * 60 * 1000
+        val used = drawings(context).flatMap { id ->
+            runCatching { MarkDoc.fromJson(File(drawingDir(context), "$id.json").readText())?.marks }.getOrNull().orEmpty()
+        }.map { it.text }.toSet()
+        overlayDir(context).listFiles()?.filter { it.lastModified() < dayAgo && "pic:${it.name}" !in used }?.forEach { it.delete() }
+        val k = minOf(1f, 1600f / maxOf(picture.width, picture.height))
+        val small = if (k < 1f) Bitmap.createScaledBitmap(picture, (picture.width * k).toInt().coerceAtLeast(1), (picture.height * k).toInt().coerceAtLeast(1), true) else picture
+        val name = "${System.currentTimeMillis()}.png"
+        File(overlayDir(context), name).outputStream().use { small.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        name
+    }.getOrNull()
+
+    fun overlay(context: Context, name: String): Bitmap? = BitmapFactory.decodeFile(File(overlayDir(context), File(name).name).path)
+
     private fun drawingDir(context: Context) = File(context.filesDir, "drawings").apply { mkdirs() }
 
     /** Ids of saved drawings, newest first. */

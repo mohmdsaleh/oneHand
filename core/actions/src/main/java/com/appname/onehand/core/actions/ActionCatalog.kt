@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.VolumeDown
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.FiberManualRecord
 import androidx.compose.material.icons.rounded.CropFree
 import androidx.compose.material.icons.rounded.AllInbox
 import androidx.compose.material.icons.rounded.EditNote
@@ -221,6 +222,9 @@ object ActionCatalog {
         },
         CustomAction(ActionIds.PHOTO_ANNOTATE, R.string.a_photo_annotate, R.string.a_photo_annotate_sub, D, Icons.Rounded.PhotoCamera, listOf(Requirement.ACCESSIBILITY)) { ctx ->
             ctx.requireHost()?.takePhoto()?.let { true } ?: false
+        },
+        CustomAction(ActionIds.GUIDE_RECORD, R.string.a_guide_record, R.string.a_guide_record_sub, D, Icons.Rounded.FiberManualRecord, listOf(Requirement.ACCESSIBILITY)) { ctx ->
+            ctx.requireHost()?.toggleGuideRecording()?.let { true } ?: false
         },
         CustomAction(ActionIds.SHELF_COLLECT, R.string.a_collect, R.string.a_collect_sub, D, Icons.Rounded.AllInbox, listOf(Requirement.ACCESSIBILITY)) { ctx ->
             ctx.requireHost()?.toggleCollect()?.let { true } ?: false

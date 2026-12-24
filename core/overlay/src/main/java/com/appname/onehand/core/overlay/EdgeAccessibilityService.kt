@@ -461,6 +461,33 @@ class EdgeAccessibilityService : AccessibilityService(), ActionHost {
         overlay?.toggleCollect()
     }
 
+    override fun toggleGuideRecording() {
+        overlay?.toggleGuideRecording()
+    }
+
+    /** The words of the smallest thing at that place, to describe a recorded step. */
+    override fun labelAt(x: Int, y: Int): String? = runCatching {
+        val bounds = android.graphics.Rect()
+        var best: String? = null
+        var smallest = Long.MAX_VALUE
+        var visited = 0
+        fun walk(node: AccessibilityNodeInfo, depth: Int) {
+            if (visited++ > 800 || depth > 40 || !node.isVisibleToUser) return
+            node.getBoundsInScreen(bounds)
+            if (bounds.contains(x, y) && !node.isPassword && !node.isEditable) {
+                val words = (node.text ?: node.contentDescription)?.toString()?.trim()
+                val area = bounds.width().toLong() * bounds.height()
+                if (!words.isNullOrEmpty() && area < smallest) {
+                    best = words
+                    smallest = area
+                }
+            }
+            for (i in 0 until node.childCount) walk(node.getChild(i) ?: continue, depth + 1)
+        }
+        rootInActiveWindow?.let { walk(it, 0) }
+        best
+    }.getOrNull()
+
     override fun openTextEditor() {
         overlay?.openEditor()
     }

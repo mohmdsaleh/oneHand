@@ -126,6 +126,7 @@ class OverlayGroup(
     fun startLongShot() = default.startLongShot()
     fun openDrawings() = default.openDrawings()
     fun toggleCollect() = default.toggleCollect()
+    fun toggleGuideRecording() = default.toggleGuideRecording()
     fun openEditor() = target().openEditor()
     val wantsCopies: Boolean get() = controllers.values.any { it.wantsCopies }
     fun copyDetected() = (controllers.values.firstOrNull { it.wantsCopies } ?: default).copyDetected()

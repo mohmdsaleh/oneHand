@@ -300,4 +300,6 @@
     <string name="a_collect_sub">Everything you copy goes to the shelf</string>
     <string name="a_editor">Text editor</string>
     <string name="a_editor_sub">Documents in tabs</string>
+    <string name="a_guide_record">Record a step guide</string>
+    <string name="a_guide_record_sub">Each touch becomes a numbered step</string>
 </resources>

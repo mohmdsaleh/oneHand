@@ -130,7 +130,7 @@ internal fun LayersPanel(view: MarkupView, version: Int, name: @Composable (Mark
                 ) {
                     Box(Modifier.padding(horizontal = 6.dp).size(12.dp).background(Color(mark.color or (0xFF shl 24)), CircleShape))
                     Text(
-                        name(mark) + if (mark.text.isNotEmpty() && !mark.text.startsWith("img:")) "  ${mark.text}" else "",
+                        name(mark) + if (mark.text.isNotEmpty() && !mark.text.startsWith("img:") && !mark.text.startsWith("pic:")) "  ${mark.text}" else "",
                         Modifier.weight(1f).clickable { view.selectOnly(i); onChanged() }.padding(vertical = 8.dp),
                         style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         color = if (mark.hidden) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface,

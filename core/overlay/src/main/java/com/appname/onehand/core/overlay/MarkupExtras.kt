@@ -213,10 +213,10 @@ internal fun JoinPanel(context: Context, onFromPhone: (Boolean) -> Unit, onPick:
 
 /** Choosing one more picture to draw on. */
 @Composable
-internal fun NewPagePanel(context: Context, onFromPhone: () -> Unit, onPick: (Bitmap) -> Unit) {
+internal fun NewPagePanel(context: Context, onFromPhone: () -> Unit, title: Int = R.string.pages_add, onPick: (Bitmap) -> Unit) {
     PanelSurface {
         Strip {
-            Text(stringResource(R.string.pages_add), style = MaterialTheme.typography.labelMedium)
+            Text(stringResource(title), style = MaterialTheme.typography.labelMedium)
             IconAct(Icons.Rounded.PhoneAndroid, R.string.markup_from_phone, size = 36, onClick = onFromPhone)
         }
         ShelfPictures(context, R.string.markup_join_empty, onPick)

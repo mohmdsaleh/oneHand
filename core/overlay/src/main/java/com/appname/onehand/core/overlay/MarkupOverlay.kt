@@ -29,6 +29,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ZoomIn
+import androidx.compose.material.icons.rounded.Timeline
+import androidx.compose.material.icons.rounded.GridOn
+import androidx.compose.material.icons.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.InsertPhoto
+import androidx.compose.material.icons.rounded.FormatListNumbered
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.SquareFoot
 import androidx.compose.material.icons.rounded.PostAdd
@@ -156,6 +161,7 @@ internal class MarkupOverlay(
     private val onPin: (Bitmap) -> Unit,
     private val onReadText: (Bitmap) -> Unit,
     private val onClosed: () -> Unit,
+    private val onRecord: () -> Unit,
 ) {
     private var frame: FrameLayout? = null
     private var lp: WindowManager.LayoutParams? = null
@@ -167,6 +173,9 @@ internal class MarkupOverlay(
     /** Words are being typed on the picture, with the keyboard open. */
     private var typing by mutableStateOf(false)
     private var confirmingClose by mutableStateOf(false)
+    private var guideOpen by mutableStateOf(false)
+    /** The step of the guide being drawn on; what is drawn goes back into it. */
+    private var stepFile by mutableStateOf<String?>(null)
     /** The saved drawing behind each picture, so saving again replaces it. */
     private val drawingIds = HashMap<MarkupView, String>()
     /** The pictures being worked on; [editor] is the one in front. */
@@ -181,6 +190,8 @@ internal class MarkupOverlay(
         this.replace = replace
         typing = false
         confirmingClose = false
+        guideOpen = false
+        stepFile = null
         toolStyles = MarkStore.toolStyles(service)
         val view = newView(picture)
         view.home = home
@@ -192,7 +203,11 @@ internal class MarkupOverlay(
         val container = object : FrameLayout(ui) {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
                 if (event.keyCode == KeyEvent.KEYCODE_BACK) {
-                    if (event.action == KeyEvent.ACTION_UP) if (typing) editor?.endText(true) else requestClose()
+                    if (event.action == KeyEvent.ACTION_UP) when {
+                        guideOpen -> closeGuide()
+                        typing -> editor?.endText(true)
+                        else -> requestClose()
+                    }
                     return true
                 }
                 return super.dispatchKeyEvent(event)
@@ -228,7 +243,68 @@ internal class MarkupOverlay(
             MarkStore.countUse(service, "color", color.toString())
         }
         view.stampLoader = { MarkStore.stamp(service, it) }
+        val loaded = HashMap<String, Bitmap?>()
+        view.pictureLoader = { loaded.getOrPut(it) { MarkStore.overlay(service, it) } }
         view.onTyping = { resizeForKeyboard(it) }
+    }
+
+    private fun insertPicture(view: MarkupView, picture: Bitmap) {
+        val name = MarkStore.addOverlay(service, picture)
+        if (name == null) Toast.makeText(service, R.string.snip_failed, Toast.LENGTH_SHORT).show()
+        else view.addPicture(name, picture.width, picture.height)
+    }
+
+    private fun addStep(picture: Bitmap) {
+        val number = GuideStore.add(service, picture)
+        val message = if (number == 0) ui.getString(R.string.guide_full) else ui.getString(R.string.guide_added, number)
+        Toast.makeText(service, message, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun keepStep() {
+        val file = stepFile ?: return
+        val view = editor ?: return
+        view.endText(true)
+        if (view.canUndo) GuideStore.setImage(service, file, view.export())
+    }
+
+    /** The list of steps over the editor. */
+    fun showGuide(showing: String? = null) {
+        keepStep()
+        if (showing != null) stepFile = showing
+        guideOpen = true
+    }
+
+    private fun closeGuide() {
+        guideOpen = false
+        resizeWindow(false)
+        // A removed step is no longer the one being drawn on.
+        if (stepFile != null && GuideStore.load(service).steps.none { it.file == stepFile }) stepFile = null
+    }
+
+    private fun drawStep(file: String) {
+        val picture = GuideStore.image(service, file) ?: return
+        // Unsaved work on other pictures is kept as drawings; a step keeps its own.
+        keepStep()
+        if (stepFile == null) pages.toList().forEach { if (it.canUndo) saveDrawing(it) }
+        val view = newView(picture)
+        pages.clear()
+        pages.add(view)
+        page = 0
+        editor = view
+        stepFile = file
+        closeGuide()
+    }
+
+    private fun exportGuide(format: GuideFormat, save: Boolean) {
+        val guide = GuideStore.load(service)
+        val title = guide.title.ifBlank { name() }
+        closeGuide()
+        // The guide is kept; only the editor steps aside.
+        when (format) {
+            GuideFormat.PDF -> produce("application/pdf", save) { Exporter.guidePdf(service, guide, title) }
+            GuideFormat.IMAGE -> produce("image/png", save) { Exporter.guideImage(service, guide, title) }
+            GuideFormat.GIF -> produce("image/gif", save) { Exporter.guideGif(service, guide, title) }
+        }
     }
 
     private fun show(index: Int) {
@@ -380,6 +456,9 @@ internal class MarkupOverlay(
 
     private fun remove(): Boolean {
         val f = frame ?: return false
+        keepStep()
+        stepFile = null
+        guideOpen = false
         editor?.rememberStyle()
         MarkStore.saveToolStyles(service, toolStyles)
         frame = null
@@ -392,15 +471,20 @@ internal class MarkupOverlay(
     }
 
     private fun requestClose() {
-        if (pages.any { it.canUndo }) confirmingClose = true else close()
+        // What is drawn on a step of the guide goes back into it, so there is nothing to lose.
+        if (stepFile == null && pages.any { it.canUndo }) confirmingClose = true else close()
     }
 
     /** The keyboard is drawn under overlay windows, so the editor takes only the top half while text is typed. */
     private fun resizeForKeyboard(on: Boolean) {
         typing = on
+        resizeWindow(on)
+    }
+
+    private fun resizeWindow(half: Boolean) {
         val f = frame ?: return
         val p = lp ?: return
-        p.height = if (on) (ui.resources.displayMetrics.heightPixels * 0.52f).toInt() else ViewGroup.LayoutParams.MATCH_PARENT
+        p.height = if (half) (ui.resources.displayMetrics.heightPixels * 0.52f).toInt() else ViewGroup.LayoutParams.MATCH_PARENT
         runCatching { wm.updateViewLayout(f, p) }
     }
 
@@ -434,7 +518,8 @@ internal class MarkupOverlay(
         var frames by remember { mutableStateOf(false) }
         var branding by remember { mutableStateOf(false) }
         var adding by remember { mutableStateOf(false) }
-        fun only(open: () -> Unit) { join = false; drawings = false; layers = false; frames = false; branding = false; adding = false; more = false; open() }
+        var inserting by remember { mutableStateOf(false) }
+        fun only(open: () -> Unit) { join = false; drawings = false; layers = false; frames = false; branding = false; adding = false; inserting = false; more = false; open() }
         val scope = rememberCoroutineScope()
         view.onNeedText = { scope.launch { readText(view) } }
         view.onChange = { version++ }
@@ -443,6 +528,11 @@ internal class MarkupOverlay(
         val bottom = systemBar("navigation_bar_height") / density
 
         fun refresh() { version++ }
+
+        if (guideOpen) {
+            GuidePanel(service, onTyping = { resizeWindow(it) }, onDraw = { drawStep(it) }, onExport = ::exportGuide, onRecord = { close(); onRecord() }, onClose = { closeGuide() })
+            return
+        }
 
         Box(Modifier.fillMaxSize()) {
             // Each picture has its own surface; it may still sit in the holder that showed it before.
@@ -461,6 +551,9 @@ internal class MarkupOverlay(
                         val back = replace
                         if (back != null) finishPlain(back) else finishWith { SnipImages.copy(service, it) }
                     }
+                }
+                if (stepFile != null) Bar {
+                    TextButton(onClick = { showGuide() }) { Text(stringResource(R.string.guide_back)) }
                 }
                 if (pages.size > 1) PageBar(
                     page, pages.size,
@@ -491,8 +584,19 @@ internal class MarkupOverlay(
                     IconAct(Icons.Rounded.AddPhotoAlternate, R.string.markup_join) { only { join = true } }
                     IconAct(Icons.Rounded.FolderOpen, R.string.markup_drawings) { only { drawings = true } }
                 }
+                if (more) Bar {
+                    IconAct(Icons.Rounded.InsertPhoto, R.string.markup_insert_picture) { only { inserting = true } }
+                    IconAct(Icons.Rounded.PlaylistAdd, R.string.guide_add) { more = false; addStep(output(view)) }
+                    IconAct(Icons.Rounded.FormatListNumbered, R.string.guide_open) { more = false; showGuide() }
+                }
+                if (inserting) NewPagePanel(
+                    service,
+                    onFromPhone = { inserting = false; pickFromPhone(view) { insertPicture(view, it) } },
+                    title = R.string.markup_insert_picture,
+                    onPick = { picture -> inserting = false; insertPicture(view, picture) },
+                )
                 if (layers) LayersPanel(view, version, name = { m ->
-                    stringResource(TOOLS.firstOrNull { it.first == m.tool }?.third ?: R.string.markup_highlight)
+                    stringResource(TOOLS.firstOrNull { it.first == m.tool }?.third ?: if (m.tool == MarkTool.PICTURE) R.string.markup_insert_picture else R.string.markup_highlight)
                 }) { refresh() }
                 if (frames) FramePanel { style -> frames = false; view.addFrame(style) }
                 if (branding) BrandPanel(service)
@@ -502,7 +606,7 @@ internal class MarkupOverlay(
                     onPick = { picture -> adding = false; addPage(picture) },
                 )
                 // Tapping the screen away from a panel is drawing; a small button closes what is open.
-                if (layers || frames || branding || adding || join || drawings) Bar {
+                if (layers || frames || branding || adding || inserting || join || drawings) Bar {
                     IconAct(Icons.Rounded.Close, R.string.snip_done, size = 30) { only {} }
                 }
                 if (view.tool == MarkTool.SELECT || view.selection.isNotEmpty()) Bar {
@@ -553,6 +657,15 @@ internal class MarkupOverlay(
                     check(version >= 0)
                     Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = (bottom + 4).dp)) {
                         // What can be done with the shape just drawn or the measure picked.
+                        if (view.canEditTable) Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            TextButton(onClick = { view.tableSize(1, 0); refresh() }) { Text(stringResource(R.string.table_row_add)) }
+                            TextButton(onClick = { view.tableSize(-1, 0); refresh() }) { Text(stringResource(R.string.table_row_remove)) }
+                            TextButton(onClick = { view.tableSize(0, 1); refresh() }) { Text(stringResource(R.string.table_column_add)) }
+                            TextButton(onClick = { view.tableSize(0, -1); refresh() }) { Text(stringResource(R.string.table_column_remove)) }
+                        }
                         if (view.canReshape || view.canTypeValue) Row(
                             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
@@ -773,6 +886,7 @@ internal class MarkupOverlay(
             Triple(MarkTool.ERASER, Icons.Rounded.AutoFixNormal, R.string.markup_eraser),
             Triple(MarkTool.ARROW, Icons.Rounded.NorthEast, R.string.snip_arrow),
             Triple(MarkTool.DOUBLE_ARROW, Icons.Rounded.OpenInFull, R.string.markup_double_arrow),
+            Triple(MarkTool.PATH_ARROW, Icons.Rounded.Timeline, R.string.markup_path_arrow),
             Triple(MarkTool.CURVE, Icons.Rounded.TurnRight, R.string.markup_curve),
             Triple(MarkTool.LINE, Icons.Rounded.HorizontalRule, R.string.markup_line),
             Triple(MarkTool.RECT, Icons.Rounded.CropSquare, R.string.snip_frame),
@@ -789,6 +903,7 @@ internal class MarkupOverlay(
             Triple(MarkTool.REPLACE, Icons.Rounded.FindReplace, R.string.markup_replace),
             Triple(MarkTool.HEAL, Icons.Rounded.Healing, R.string.markup_heal),
             Triple(MarkTool.MEASURE, Icons.Rounded.SquareFoot, R.string.markup_measure),
+            Triple(MarkTool.TABLE, Icons.Rounded.GridOn, R.string.markup_table),
             Triple(MarkTool.BLUR, Icons.Rounded.BlurOn, R.string.snip_hide),
             Triple(MarkTool.SPOTLIGHT, Icons.Rounded.Highlight, R.string.markup_spotlight),
             Triple(MarkTool.CROP, Icons.Rounded.Crop, R.string.markup_crop),

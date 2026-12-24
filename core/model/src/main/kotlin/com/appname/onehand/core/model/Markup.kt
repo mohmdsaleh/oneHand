@@ -30,6 +30,10 @@ enum class MarkTool {
     HEAL, REPLACE,
     /** A line that tells its length and angle. */
     MEASURE,
+    /** A small picture laid over the big one. */
+    PICTURE,
+    /** An arrow with bends, and a table. */
+    PATH_ARROW, TABLE,
 }
 
 /** One thing drawn on a picture. Shapes use their first and last point, the pens use all of them. */
@@ -91,7 +95,8 @@ object MarkGeometry {
             MarkTool.PEN, MarkTool.MARKER ->
                 if (m.points.size == 1) hypot(p.x - a.x, p.y - a.y) <= slop
                 else m.points.zipWithNext().any { (s, e) -> toSegment(p, s, e) <= slop + m.size }
-            MarkTool.HIGHLIGHT, MarkTool.HEAL, MarkTool.REPLACE -> inside
+            MarkTool.HIGHLIGHT, MarkTool.HEAL, MarkTool.REPLACE, MarkTool.PICTURE, MarkTool.TABLE -> inside
+            MarkTool.PATH_ARROW -> m.points.zipWithNext().any { (a, b) -> hits(m.copy(tool = MarkTool.LINE, points = listOf(a, b), angle = 0f), p, slop) }
             MarkTool.LINE, MarkTool.ARROW, MarkTool.DOUBLE_ARROW, MarkTool.MEASURE -> toSegment(p, a, b) <= slop + m.size
             MarkTool.CURVE -> {
                 val c = curveControl(a, b)

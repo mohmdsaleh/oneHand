@@ -305,4 +305,6 @@
     <string name="a_collect_sub">كل ما تنسخه يذهب إلى الرف</string>
     <string name="a_editor">محرّر النصوص</string>
     <string name="a_editor_sub">مستندات بتبويبات</string>
+    <string name="a_guide_record">تسجيل دليل خطوات</string>
+    <string name="a_guide_record_sub">كل لمسة تصبح خطوة مرقّمة</string>
 </resources>

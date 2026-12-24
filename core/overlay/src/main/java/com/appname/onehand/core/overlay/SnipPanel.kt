@@ -88,11 +88,18 @@ import com.appname.onehand.core.model.VisualBlocks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.hypot
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material.icons.rounded.FormatListNumbered
+import androidx.compose.material.icons.rounded.PlaylistAdd
+import com.appname.onehand.core.model.BarPlacement
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 
 /** Why the picture of the screen was taken: it decides what the main buttons are. */
 enum class SnipMode { FULL, OCR, SHELF }
 
-enum class SnipAction { COPY, SHARE, SAVE, TEXT, PIN, SHELF, EDIT, LONG }
+enum class SnipAction { COPY, SHARE, SAVE, TEXT, PIN, SHELF, EDIT, LONG, STEP, GUIDE }
 
 /** The chosen picture and, for pinning, where on the screen it was. */
 data class SnipResult(val action: SnipAction, val bitmap: Bitmap, val left: Int, val top: Int)
@@ -117,8 +124,13 @@ internal fun SnipPanel(shot: Bitmap, mode: SnipMode, elements: List<SelBox>, sho
     var nudges by remember { mutableStateOf(0) }
     /** Where the button bar stays while an arrow is held, so it does not creep from under the finger. */
     var heldBarY by remember { mutableStateOf<Int?>(null) }
+    /** Where the bar was dragged to by hand; forgotten when the selection changes. */
+    var placedBarY by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(box) { placedBarY = null }
     var showAll by remember { mutableStateOf(showElements) }
     var barHeight by remember { mutableStateOf(0) }
+    val context = LocalContext.current
+    val steps = remember { GuideStore.load(context).steps.size }
     val image = remember(shot) { shot.asImageBitmap() }
     // What the apps describe, plus what can be seen in the picture itself.
     val seen by produceState(emptyList<SelBox>(), shot) { value = withContext(Dispatchers.Default) { visualBlocks(shot) } }
@@ -278,23 +290,36 @@ internal fun SnipPanel(shot: Bitmap, mode: SnipMode, elements: List<SelBox>, sho
 
         if (!dragging) {
             val b = box
-            val gap = 40f
-            // Under the box when there is room, else above it, else at the bottom of the screen.
+            val reach = with(LocalDensity.current) { 16.dp.toPx() }
+            val margin = 80f
             val y = when {
-                b == null || size.height == 0 -> (size.height - barHeight - gap * 2).toInt()
-                b.b + gap + barHeight < size.height - gap -> (b.b + gap).toInt()
-                b.t - gap - barHeight > gap * 2 -> (b.t - gap - barHeight).toInt()
-                else -> (size.height - barHeight - gap * 2).toInt()
+                size.height == 0 -> 0
+                b == null -> (size.height - barHeight - margin).toInt()
+                else -> BarPlacement.place(b.t, b.b, barHeight.toFloat(), size.height.toFloat(), reach, margin).toInt()
             }
+            val barY = (heldBarY ?: placedBarY ?: y).coerceIn(0, maxOf(0, size.height - barHeight))
+            val barNow by rememberUpdatedState(barY)
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 shadowElevation = 8.dp,
-                modifier = Modifier.offset { IntOffset(0, heldBarY ?: y.coerceAtLeast(0)) }.padding(horizontal = 12.dp).fillMaxWidth()
+                modifier = Modifier.offset { IntOffset(0, barY) }.padding(horizontal = 12.dp).fillMaxWidth()
                     .onSizeChanged { barHeight = it.height }
                     .pointerInput(Unit) { detectTapGestures { } },
             ) {
                 Column(Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
+                    // A grip to move the bar out of the way by hand.
+                    Box(
+                        Modifier.fillMaxWidth().height(18.dp).pointerInput(Unit) {
+                            var at = 0f
+                            detectVerticalDragGestures(onDragStart = { at = barNow.toFloat() }) { change, dy ->
+                                change.consume()
+                                at = (at + dy).coerceIn(0f, maxOf(0, size.height - barHeight).toFloat())
+                                placedBarY = at.toInt()
+                            }
+                        },
+                        contentAlignment = Alignment.Center,
+                    ) { Box(Modifier.size(44.dp, 5.dp).background(MaterialTheme.colorScheme.outline, CircleShape)) }
                     val sized = box
                     Text(
                         if (sized == null || size.width == 0) stringResource(R.string.snip_hint)
@@ -314,6 +339,8 @@ internal fun SnipPanel(shot: Bitmap, mode: SnipMode, elements: List<SelBox>, sho
                                 IconAct(Icons.Rounded.Edit, R.string.snip_draw) { done(SnipAction.EDIT) }
                                 IconAct(Icons.Rounded.DocumentScanner, R.string.snip_text) { done(SnipAction.TEXT) }
                                 IconAct(Icons.Rounded.Inventory2, R.string.snip_to_shelf) { done(SnipAction.SHELF) }
+                                IconAct(Icons.Rounded.PlaylistAdd, R.string.guide_add) { done(SnipAction.STEP) }
+                                if (steps > 0) IconAct(Icons.Rounded.FormatListNumbered, R.string.guide_open) { done(SnipAction.GUIDE) }
                             }
                         }
                         IconAct(Icons.Rounded.Visibility, R.string.snip_show_elements, selected = showAll) { showAll = !showAll }
@@ -325,7 +352,7 @@ internal fun SnipPanel(shot: Bitmap, mode: SnipMode, elements: List<SelBox>, sho
                         val minSide = with(LocalDensity.current) { 14.dp.toPx() }
                         val press = { down: Boolean ->
                             nudging = down
-                            heldBarY = if (down) y.coerceAtLeast(0) else null
+                            heldBarY = if (down) barY else null
                         }
                         // Arrows point the same way in Arabic.
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {

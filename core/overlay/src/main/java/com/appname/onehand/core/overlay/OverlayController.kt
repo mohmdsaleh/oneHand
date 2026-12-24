@@ -605,6 +605,7 @@ class OverlayController(
     /** Closes the floating windows, the panel and the floating keyboard (when the phone locks). */
     fun closeFloatingWindows() {
         longShot.cancel()
+        recorder.cancel()
         markup.close()
         pins.closeAll()
         dock.close()
@@ -632,6 +633,7 @@ class OverlayController(
         mouse.hide()
         keyboard.hide()
         longShot.cancel()
+        recorder.cancel()
         markup.close()
         pins.closeAll()
         dock.close()
@@ -797,6 +799,12 @@ class OverlayController(
                 )
             }
             SnipAction.SHELF -> saveToShelf(bitmap)
+            SnipAction.STEP -> {
+                val number = GuideStore.add(service, bitmap)
+                val message = if (number == 0) ui.getString(R.string.guide_full) else ui.getString(R.string.guide_added, number)
+                android.widget.Toast.makeText(service, message, android.widget.Toast.LENGTH_SHORT).show()
+            }
+            SnipAction.GUIDE -> openGuide()
             SnipAction.EDIT -> editPicture(
                 bitmap,
                 android.graphics.RectF(result.left.toFloat(), result.top.toFloat(), (result.left + bitmap.width).toFloat(), (result.top + bitmap.height).toFloat()),
@@ -898,7 +906,40 @@ class OverlayController(
             ui, service, wm, scheme = { scheme() }, params = { w, h, f -> baseParams(w, h, f) }, lifecycle = lifecycle,
             onPin = { pins.add(it) }, onReadText = { startReading(it) },
             onClosed = { pins.setHidden(false); hideShelf(false) },
+            // The editor is gone before the first touch is recorded.
+            onRecord = { main.postDelayed({ recorder.start() }, 400) },
         )
+    }
+
+    private val recorder: GuideRecorder by lazy {
+        GuideRecorder(
+            ui, service, wm, scope, host, scheme = { scheme() }, params = { w, h, f -> baseParams(w, h, f) }, lifecycle = lifecycle,
+            screen = { screenSize() },
+            hideOwn = { hidden ->
+                handles.values.forEach { it.visibility = if (hidden) android.view.View.GONE else android.view.View.VISIBLE }
+                pins.setHidden(hidden)
+                hideShelf(hidden)
+            },
+            onFinished = { openGuide() },
+        )
+    }
+
+    fun toggleGuideRecording() {
+        scope.launch {
+            if (stickyOpen) closePie()
+            closePanel()
+            // The pie must be off the screen before the first picture.
+            kotlinx.coroutines.delay(300)
+            recorder.toggle()
+        }
+    }
+
+    /** The editor opens on the newest step with the list of steps showing. */
+    private fun openGuide() {
+        val last = GuideStore.load(service).steps.lastOrNull()?.file ?: return
+        val newest = GuideStore.image(service, last) ?: return
+        editPicture(newest)
+        if (markup.isOpen) markup.showGuide(last)
     }
 
     /** Draws on [bitmap] right where it is; with [replace] the changed picture goes back to its owner. */

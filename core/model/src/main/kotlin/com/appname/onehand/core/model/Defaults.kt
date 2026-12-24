@@ -71,6 +71,7 @@ object ActionIds {
     const val LONG_SHOT = "long_screenshot"
     const val DRAWINGS = "my_drawings"
     const val SHELF_COLLECT = "shelf_collect"
+    const val GUIDE_RECORD = "guide_record"
     const val TEXT_EDITOR = "text_editor"
     const val PHOTO_ANNOTATE = "photo_annotate"
     const val FLASHLIGHT = "flashlight"
