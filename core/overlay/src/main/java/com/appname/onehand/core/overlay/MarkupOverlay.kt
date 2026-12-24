@@ -100,6 +100,11 @@ import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material3.Button
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -134,6 +139,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.appname.onehand.core.data.AppLog
 import com.appname.onehand.core.model.MarkTool
+import androidx.compose.runtime.rememberUpdatedState
+import com.appname.onehand.core.model.MostUsed
 
 /**
  * The picture editor, drawn over the screen you are on: the picture stays where it was and the tools float
@@ -157,7 +164,8 @@ internal class MarkupOverlay(
     /** Set while the editor changes a picture that already lives somewhere (a pin): the check mark hands it back. */
     private var replace: ((Bitmap) -> Unit)? = null
 
-    private var prompt by mutableStateOf<Prompt?>(null)
+    /** Words are being typed on the picture, with the keyboard open. */
+    private var typing by mutableStateOf(false)
     private var confirmingClose by mutableStateOf(false)
     /** The saved drawing behind each picture, so saving again replaces it. */
     private val drawingIds = HashMap<MarkupView, String>()
@@ -165,16 +173,15 @@ internal class MarkupOverlay(
     private val pages = mutableStateListOf<MarkupView>()
     private var page by mutableStateOf(0)
 
-    private class Prompt(val initial: String, val done: (String) -> Unit)
-
     val isOpen: Boolean get() = frame != null
 
     /** [home] is where the picture is on the screen right now. */
     fun open(picture: Bitmap, home: RectF?, replace: ((Bitmap) -> Unit)? = null) {
         remove()
         this.replace = replace
-        prompt = null
+        typing = false
         confirmingClose = false
+        toolStyles = MarkStore.toolStyles(service)
         val view = newView(picture)
         view.home = home
         drawingIds.clear()
@@ -185,7 +192,7 @@ internal class MarkupOverlay(
         val container = object : FrameLayout(ui) {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
                 if (event.keyCode == KeyEvent.KEYCODE_BACK) {
-                    if (event.action == KeyEvent.ACTION_UP) if (prompt != null) ask(null) else requestClose()
+                    if (event.action == KeyEvent.ACTION_UP) if (typing) editor?.endText(true) else requestClose()
                     return true
                 }
                 return super.dispatchKeyEvent(event)
@@ -205,9 +212,23 @@ internal class MarkupOverlay(
             .onFailure { AppLog.log("Markup", "Editor failed: ${it.message}") }
     }
 
+    private var toolStyles: MutableMap<MarkTool, com.appname.onehand.core.model.MarkStyle> = HashMap()
+
     private fun newView(picture: Bitmap) = MarkupView(ui, picture).also { view ->
+        view.toolStyles = toolStyles
+        view.recallStyle()
+        view.ringTools = {
+            MostUsed.top(MarkStore.usage(service, "tool").mapNotNull { (name, n) -> MarkTool.entries.firstOrNull { it.name == name }?.let { it to n } }.toMap(), USUAL_TOOLS, 6)
+        }
+        view.ringColors = {
+            MostUsed.top(MarkStore.usage(service, "color").mapNotNull { (name, n) -> name.toIntOrNull()?.let { it to n } }.toMap(), USUAL_COLORS, 6)
+        }
+        view.onUsed = { tool, color ->
+            MarkStore.countUse(service, "tool", tool.name)
+            MarkStore.countUse(service, "color", color.toString())
+        }
         view.stampLoader = { MarkStore.stamp(service, it) }
-        view.onAskText = { initial, done -> ask(Prompt(initial, done)) }
+        view.onTyping = { resizeForKeyboard(it) }
     }
 
     private fun show(index: Int) {
@@ -224,9 +245,9 @@ internal class MarkupOverlay(
             return
         }
         val view = newView(picture)
+        view.tool = from.tool
         view.color = from.color
         view.weight = from.weight
-        view.tool = from.tool
         pages.add(view)
         show(pages.lastIndex)
     }
@@ -359,6 +380,8 @@ internal class MarkupOverlay(
 
     private fun remove(): Boolean {
         val f = frame ?: return false
+        editor?.rememberStyle()
+        MarkStore.saveToolStyles(service, toolStyles)
         frame = null
         lp = null
         editor = null
@@ -373,11 +396,11 @@ internal class MarkupOverlay(
     }
 
     /** The keyboard is drawn under overlay windows, so the editor takes only the top half while text is typed. */
-    private fun ask(next: Prompt?) {
-        prompt = next
+    private fun resizeForKeyboard(on: Boolean) {
+        typing = on
         val f = frame ?: return
         val p = lp ?: return
-        p.height = if (next == null) ViewGroup.LayoutParams.MATCH_PARENT else (ui.resources.displayMetrics.heightPixels * 0.5f).toInt()
+        p.height = if (on) (ui.resources.displayMetrics.heightPixels * 0.52f).toInt() else ViewGroup.LayoutParams.MATCH_PARENT
         runCatching { wm.updateViewLayout(f, p) }
     }
 
@@ -426,7 +449,7 @@ internal class MarkupOverlay(
             key(view) { AndroidView(factory = { (view.parent as? ViewGroup)?.removeView(view); view }, modifier = Modifier.fillMaxSize()) }
 
             // Everything done to the drawing and with the result, under the status bar.
-            Column(Modifier.align(Alignment.TopCenter).padding(top = (top + 6).dp, start = 6.dp, end = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (!typing) Column(Modifier.align(Alignment.TopCenter).padding(top = (top + 6).dp, start = 6.dp, end = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Bar {
                     check(version >= 0)
                     IconAct(Icons.Rounded.Close, R.string.snip_close) { requestClose() }
@@ -482,7 +505,7 @@ internal class MarkupOverlay(
                 if (layers || frames || branding || adding || join || drawings) Bar {
                     IconAct(Icons.Rounded.Close, R.string.snip_done, size = 30) { only {} }
                 }
-                if (view.tool == MarkTool.SELECT) Bar {
+                if (view.tool == MarkTool.SELECT || view.selection.isNotEmpty()) Bar {
                     check(version >= 0)
                     IconAct(Icons.Rounded.SelectAll, R.string.markup_multi, selected = view.multi) { view.multi = !view.multi; refresh() }
                     val count = view.selection.size
@@ -519,9 +542,8 @@ internal class MarkupOverlay(
                 }
             }
 
-            val asking = prompt
-            if (asking != null) {
-                TextPrompt(asking, Modifier.align(Alignment.Center))
+            if (typing) {
+                TypingPanel(view, version, Modifier.align(Alignment.BottomCenter), ::refresh)
             } else {
                 Surface(
                     shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
@@ -530,39 +552,40 @@ internal class MarkupOverlay(
                 ) {
                     check(version >= 0)
                     Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = (bottom + 4).dp)) {
+                        // What can be done with the shape just drawn or the measure picked.
+                        if (view.canReshape || view.canTypeValue) Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (view.canReshape) RESHAPE.forEach { (t, icon, label) -> IconAct(icon, label, size = 36) { view.reshape(t); refresh() } }
+                            if (view.canTypeValue) TextButton(onClick = { view.typeValue() }) { Text(stringResource(R.string.markup_type_value)) }
+                        }
                         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             IconAct(if (folded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown, R.string.shelf_collapse, size = 34) { folded = !folded }
-                            // Four ready sizes, one tap each.
-                            listOf(3f, 8f, 16f, 28f).forEachIndexed { i, w ->
-                                val on = view.weight == w
-                                Box(
-                                    Modifier.size(36.dp).clickable { view.weight = w; refresh() }
-                                        .background(if (on) MaterialTheme.colorScheme.primaryContainer else Color.Transparent, CircleShape),
-                                    contentAlignment = Alignment.Center,
-                                ) { Box(Modifier.size((6 + i * 6).dp).background(Color(view.color), CircleShape).border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)) }
-                            }
-                            Box(Modifier.weight(1f))
-                            IconAct(Icons.Rounded.Straighten, R.string.markup_ruler, selected = view.snap, size = 36) {
-                                view.snap = !view.snap
-                                refresh()
-                                if (view.snap) Toast.makeText(service, R.string.markup_ruler_hint, Toast.LENGTH_LONG).show()
-                            }
-                            IconAct(Icons.Rounded.AutoAwesome, R.string.markup_smart, selected = view.smartShapes, size = 36) {
-                                view.smartShapes = !view.smartShapes
-                                refresh()
-                                if (view.smartShapes) Toast.makeText(service, R.string.markup_smart_hint, Toast.LENGTH_LONG).show()
-                            }
-                            IconAct(Icons.Rounded.Colorize, R.string.markup_pick_color, selected = view.picking, size = 36) { view.picking = !view.picking; refresh() }
-                            IconAct(Icons.Rounded.Palette, R.string.markup_more_colors, selected = palette, size = 36) { palette = !palette }
+                            SizeSlider(view, version, ::refresh, Modifier.weight(1f))
+                            Box(
+                                Modifier.padding(horizontal = 4.dp).size(34.dp)
+                                    .background(Color(view.shownColor), CircleShape)
+                                    .border(if (palette) 3.dp else 1.dp, if (palette) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, CircleShape)
+                                    .clickable { palette = !palette },
+                                contentAlignment = Alignment.Center,
+                            ) { Icon(Icons.Rounded.Palette, stringResource(R.string.markup_more_colors), Modifier.size(18.dp), tint = if (Color(view.shownColor).luminance() > 0.5f) Color.Black else Color.White) }
                         }
                         if (!folded) {
-                            if (palette) Column(Modifier.padding(horizontal = 14.dp)) {
-                                Labelled(R.string.markup_size, view.weight, 1f..40f) { view.weight = it; refresh() }
-                                Labelled(R.string.snip_opacity, view.opacity, 0.2f..1f) { view.opacity = it; refresh() }
-                                HueSlider { view.color = it; refresh() }
-                                Row {
-                                    IconAct(Icons.Rounded.FormatColorFill, R.string.markup_fill, selected = view.filled, size = 36) { view.filled = !view.filled; refresh() }
-                                    IconAct(Icons.Rounded.LineStyle, R.string.markup_dashed, selected = view.dashed, size = 36) { view.dashed = !view.dashed; refresh() }
+                            if (palette) ColorPicker(view, version, ::refresh) { MarkStore.addRecentColor(service, it); refresh() }
+                            ColorRow(view, version, ::refresh) {
+                                IconAct(Icons.Rounded.Colorize, R.string.markup_pick_color, selected = view.picking, size = 36) { view.picking = !view.picking; refresh() }
+                                IconAct(Icons.Rounded.FormatColorFill, R.string.markup_fill, selected = view.filled, size = 36) { view.filled = !view.filled; refresh() }
+                                IconAct(Icons.Rounded.LineStyle, R.string.markup_dashed, selected = view.dashed, size = 36) { view.dashed = !view.dashed; refresh() }
+                                IconAct(Icons.Rounded.Straighten, R.string.markup_ruler, selected = view.snap, size = 36) {
+                                    view.snap = !view.snap
+                                    refresh()
+                                    if (view.snap) Toast.makeText(service, R.string.markup_ruler_hint, Toast.LENGTH_LONG).show()
+                                }
+                                IconAct(Icons.Rounded.AutoAwesome, R.string.markup_smart, selected = view.smartShapes, size = 36) {
+                                    view.smartShapes = !view.smartShapes
+                                    refresh()
+                                    if (view.smartShapes) Toast.makeText(service, R.string.markup_smart_hint, Toast.LENGTH_LONG).show()
                                 }
                             }
                             StyleStrip(service, view, icons = { s -> TOOLS.firstOrNull { it.first == s.tool }?.second ?: Icons.Rounded.Edit }) { refresh() }
@@ -574,18 +597,6 @@ internal class MarkupOverlay(
                                 Text(stringResource(R.string.spotlight_hint), style = MaterialTheme.typography.labelSmall)
                             }
                             if (view.tool == MarkTool.STAMP) StampStrip(service, view, stampsChanged) { refresh() }
-                            Row(
-                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                COLORS.forEach { c ->
-                                    Box(
-                                        Modifier.size(34.dp).background(Color(c), CircleShape)
-                                            .border(if (c == view.color) 3.dp else 1.dp, if (c == view.color) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, CircleShape)
-                                            .clickable { view.color = c; refresh() },
-                                    )
-                                }
-                            }
                         }
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp)) {
                             TOOLS.forEach { (t, icon, label) ->
@@ -602,29 +613,106 @@ internal class MarkupOverlay(
         }
     }
 
+    /** The controls while words are typed on the picture itself; the field that takes the keys cannot be seen. */
     @Composable
-    private fun TextPrompt(asking: Prompt, modifier: Modifier) {
-        var words by remember(asking) { mutableStateOf(asking.initial) }
+    private fun TypingPanel(view: MarkupView, version: Int, modifier: Modifier, onChanged: () -> Unit) {
+        var words by remember(view, view.typingSerial) {
+            val now = view.typedText.orEmpty()
+            mutableStateOf(TextFieldValue(now, TextRange(now.length)))
+        }
         val focus = remember { FocusRequester() }
-        val view = LocalView.current
-        LaunchedEffect(asking) {
-            kotlinx.coroutines.delay(120)
+        val host = LocalView.current
+        val scope = rememberCoroutineScope()
+        fun keyboard() {
+            runCatching { focus.requestFocus() }
+            service.getSystemService(InputMethodManager::class.java)?.showSoftInput(host, 0)
+        }
+        LaunchedEffect(view.typingSerial) {
+            kotlinx.coroutines.delay(150)
             runCatching { focus.requestFocus() }
             kotlinx.coroutines.delay(200)
-            service.getSystemService(InputMethodManager::class.java)?.showSoftInput(view, 0)
+            keyboard()
         }
-        Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = modifier.fillMaxWidth().padding(16.dp)) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Surface(shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = modifier.fillMaxWidth().pointerInput(Unit) { detectTapGestures { } }) {
+            Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                 BasicTextField(
-                    value = words, onValueChange = { words = it },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp, max = 120.dp).focusRequester(focus),
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    value = words,
+                    onValueChange = { words = it; view.typeText(it.text, it.selection.end) },
+                    modifier = Modifier.size(1.dp).focusRequester(focus),
+                    textStyle = MaterialTheme.typography.bodySmall.copy(color = Color.Transparent),
+                    cursorBrush = SolidColor(Color.Transparent),
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { asking.done(words); ask(null) }) { Text(stringResource(R.string.snip_done)) }
-                    TextButton(onClick = { ask(null) }) { Text(stringResource(R.string.ocr_cancel)) }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconAct(Icons.Rounded.Close, R.string.ocr_cancel, size = 36) { view.endText(false) }
+                    IconAct(Icons.Rounded.Keyboard, R.string.markup_keyboard, size = 36) { scope.launch { keyboard() } }
+                    SizeSlider(view, version, onChanged, Modifier.weight(1f))
+                    IconAct(Icons.Rounded.Check, R.string.snip_done, selected = true, size = 40) { view.endText(true) }
                 }
+                PhraseRow(words.text) { phrase ->
+                    val from = words.selection.min
+                    val next = words.text.replaceRange(from, words.selection.max, phrase)
+                    words = TextFieldValue(next, TextRange(from + phrase.length))
+                    view.typeText(next, from + phrase.length)
+                }
+                ColorRow(view, version, onChanged)
+                TextStyleStrip(view, onChanged)
+            }
+        }
+    }
+
+    /** Ready words: a tap puts one in, a long press removes it, and the plus keeps what was typed. */
+    @Composable
+    private fun PhraseRow(typed: String, onPick: (String) -> Unit) {
+        val usual = listOf(stringResource(R.string.phrase_here), stringResource(R.string.phrase_important), stringResource(R.string.phrase_wrong), stringResource(R.string.phrase_correct))
+        var phrases by remember { mutableStateOf(MarkStore.phrases(service, usual)) }
+        fun keep(next: List<String>) {
+            phrases = next
+            MarkStore.savePhrases(service, next)
+        }
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val fresh = typed.trim().replace('\n', ' ')
+            if (fresh.isNotEmpty() && fresh.length <= 40 && fresh !in phrases) {
+                Chip("＋", highlighted = true, onClick = { keep(listOf(fresh) + phrases.take(19)) })
+            }
+            phrases.forEach { phrase ->
+                Chip(phrase, onClick = { onPick(phrase) }, onLongClick = {
+                    keep(phrases - phrase)
+                    Toast.makeText(service, R.string.phrase_removed, Toast.LENGTH_SHORT).show()
+                })
+            }
+        }
+    }
+
+    @Composable
+    private fun Chip(label: String, highlighted: Boolean = false, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
+        val click by rememberUpdatedState(onClick)
+        val hold by rememberUpdatedState(onLongClick)
+        Surface(
+            shape = CircleShape,
+            color = if (highlighted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+            modifier = Modifier.pointerInput(label) { detectTapGestures(onTap = { click() }, onLongPress = { hold?.invoke() }) },
+        ) { Text(label, Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge) }
+    }
+
+    /** Colours picked lately first, then the ready ones. */
+    @Composable
+    private fun ColorRow(view: MarkupView, version: Int, onChanged: () -> Unit, leading: @Composable () -> Unit = {}) {
+        val recent = if (version >= 0) MarkStore.recentColors(service) else emptyList()
+        val current = view.shownColor or (0xFF shl 24)
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            leading()
+            (recent + COLORS.filter { it !in recent }).forEach { c ->
+                Box(
+                    Modifier.size(34.dp).background(Color(c), CircleShape)
+                        .border(if (c == current) 3.dp else 1.dp, if (c == current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, CircleShape)
+                        .clickable { view.color = c; onChanged() },
+                )
             }
         }
     }
@@ -634,23 +722,6 @@ internal class MarkupOverlay(
         Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 4.dp, modifier = Modifier.padding(top = 4.dp)) {
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp)) { content() }
         }
-    }
-
-    @Composable
-    private fun Labelled(label: Int, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(label), style = MaterialTheme.typography.labelMedium)
-            Slider(value = value, onValueChange = onChange, valueRange = range, modifier = Modifier.weight(1f))
-        }
-    }
-
-    @Composable
-    private fun HueSlider(onPick: (Int) -> Unit) {
-        var hue by remember { mutableStateOf(0f) }
-        var light by remember { mutableStateOf(1f) }
-        fun pick() = onPick(android.graphics.Color.HSVToColor(floatArrayOf(hue, 0.85f, light)))
-        Labelled(R.string.markup_hue, hue, 0f..359f) { hue = it; pick() }
-        Labelled(R.string.markup_light, light, 0.2f..1f) { light = it; pick() }
     }
 
     private fun keep(bitmap: Bitmap) {
@@ -667,6 +738,19 @@ internal class MarkupOverlay(
         const val MAX_PAGES = 8
 
         val WORDY = setOf(MarkTool.TEXT, MarkTool.CALLOUT, MarkTool.BUBBLE)
+
+        val RESHAPE = listOf(
+            Triple(MarkTool.PEN, Icons.Rounded.Edit, R.string.snip_pen),
+            Triple(MarkTool.RECT, Icons.Rounded.CropSquare, R.string.snip_frame),
+            Triple(MarkTool.OVAL, Icons.Rounded.RadioButtonUnchecked, R.string.markup_oval),
+            Triple(MarkTool.TRIANGLE, Icons.Rounded.ChangeHistory, R.string.markup_triangle),
+            Triple(MarkTool.LINE, Icons.Rounded.HorizontalRule, R.string.markup_line),
+            Triple(MarkTool.ARROW, Icons.Rounded.NorthEast, R.string.snip_arrow),
+        )
+
+        val USUAL_TOOLS = listOf(MarkTool.ARROW, MarkTool.RECT, MarkTool.PEN, MarkTool.TEXT, MarkTool.MARKER, MarkTool.NUMBER)
+
+        val USUAL_COLORS = listOf(0xFFE53935, 0xFFFDD835, 0xFF43A047, 0xFF1E88E5, 0xFF000000, 0xFFFFFFFF).map { it.toInt() }
 
         val ALIGN = listOf(
             Triple(MarkAlign.LEFT, Icons.Rounded.AlignHorizontalLeft, R.string.markup_align_left),

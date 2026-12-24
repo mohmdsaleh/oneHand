@@ -15,11 +15,13 @@ import android.graphics.Typeface
 import android.view.MotionEvent
 import android.view.View
 import com.appname.onehand.core.model.Mark
+import com.appname.onehand.core.model.MarkStyle
 import com.appname.onehand.core.model.TextSnap
 import com.appname.onehand.core.model.Placement
 import com.appname.onehand.core.model.Inpaint
 import com.appname.onehand.core.model.FrameStyle
 import com.appname.onehand.core.model.ColorSample
+import com.appname.onehand.core.model.Calibration
 import com.appname.onehand.core.model.SelBox
 import com.appname.onehand.core.model.PictureJoin
 import com.appname.onehand.core.model.MarkLayers
@@ -48,7 +50,48 @@ internal class MarkupView(context: Context, picture: Bitmap) : View(context) {
     private val redoStack = ArrayList<State>()
 
     var tool = MarkTool.PEN
-        set(value) { field = value; if (value != MarkTool.SELECT) selection = emptySet(); picking = false; invalidate(); onChange?.invoke() }
+        set(value) {
+            flushTap()
+            endText(true)
+            val old = field
+            if (old != value) rememberStyle()
+            field = value
+            if (value != MarkTool.SELECT) selection = emptySet()
+            fresh = -1
+            auto = null
+            picking = false
+            if (old != value) recallStyle()
+            invalidate()
+            onChange?.invoke()
+        }
+    /** Each tool keeps its own colour and size; shared by all the pictures of one editing. */
+    var toolStyles: MutableMap<MarkTool, MarkStyle> = HashMap()
+    private var loadingStyle = false
+
+    private fun keepsStyle(t: MarkTool) = t != MarkTool.SELECT && t != MarkTool.ERASER && t != MarkTool.CROP && t != MarkTool.HEAL
+
+    fun rememberStyle() {
+        if (keepsStyle(tool)) toolStyles[tool] = MarkStyle(tool, color, weight, filled, dashed, opacity)
+    }
+
+    fun recallStyle() {
+        val style = toolStyles[tool] ?: return
+        // Only the pen changes, not what happens to be selected.
+        loadingStyle = true
+        opacity = style.opacity
+        color = style.color
+        weight = style.weight
+        filled = style.filled
+        dashed = style.dashed
+        loadingStyle = false
+    }
+
+    /** What the circle under a long press offers. */
+    var ringTools: () -> List<MarkTool> = { emptyList() }
+    var ringColors: () -> List<Int> = { emptyList() }
+    /** A mark was drawn with this tool and colour. */
+    var onUsed: ((MarkTool, Int) -> Unit)? = null
+
     var font = 0
         set(value) { field = value; restyle { it.copy(font = value) } }
     var outline = false
@@ -102,8 +145,31 @@ internal class MarkupView(context: Context, picture: Bitmap) : View(context) {
     private fun withAlpha(c: Int): Int = (c and 0x00FFFFFF) or ((opacity * 255).toInt().coerceIn(0, 255) shl 24)
 
     var onChange: (() -> Unit)? = null
-    /** Asks for words; the answer comes back through [putText]. */
-    var onAskText: ((String, (String) -> Unit) -> Unit)? = null
+    /** Words are being typed on the picture, or no longer are. */
+    var onTyping: ((Boolean) -> Unit)? = null
+
+    /** A mark whose words are being typed; [index] is -1 while it is new. */
+    private data class Typing(val index: Int, val mark: Mark, val caret: Int)
+
+    private var typing: Typing? = null
+    var typingSerial = 0
+        private set
+    val typedText: String? get() = typing?.mark?.text
+    private var panBefore: Pair<Float, Float>? = null
+
+    /** The shape made in the last stroke, which can be resized at once. */
+    private var fresh = -1
+    /** The mark the pen was turned into a shape, and the stroke it came from. */
+    private var auto: Pair<Int, Mark>? = null
+    val canReshape: Boolean get() = auto?.let { it.first < state.marks.size } == true
+
+    /** The mark that shows handles. */
+    private val handled: Int get() = if (selection.size > 1) -1 else selected.takeIf { it >= 0 } ?: fresh
+    /** Set while a slider moves, so that the whole movement is one step to undo. */
+    private var adjusting: State? = null
+    private var released = false
+    /** This touch began beside the picture. */
+    private var ignoring = false
 
     var selection: Set<Int> = emptySet()
         private set
@@ -142,8 +208,13 @@ internal class MarkupView(context: Context, picture: Bitmap) : View(context) {
         if (c.tool != MarkTool.PEN || c.points.size < 4) return@Runnable
         // The finger rested at the end of a stroke: tidy it now and keep adjusting its end.
         val shape = ShapeRecognizer.recognize(c.points, 30 * resources.displayMetrics.density / scale)
-        current = if (shape != null) c.copy(tool = shape.tool, points = listOf(shape.from, shape.to), angle = shape.angle)
-        else c.copy(tool = MarkTool.LINE, points = listOf(c.points.first(), c.points.last()))
+        val travelled = c.points.zipWithNext().sumOf { (a, b) -> hypot(b.x - a.x, b.y - a.y).toDouble() }.toFloat()
+        val straight = hypot(c.points.last().x - c.points.first().x, c.points.last().y - c.points.first().y) > travelled * 0.85f
+        current = when {
+            shape != null -> c.copy(tool = shape.tool, points = listOf(shape.from, shape.to), angle = shape.angle)
+            straight -> c.copy(tool = MarkTool.LINE, points = listOf(c.points.first(), c.points.last()))
+            else -> return@Runnable
+        }
         straightened = true
         performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
         invalidate()
@@ -160,12 +231,19 @@ internal class MarkupView(context: Context, picture: Bitmap) : View(context) {
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        if (oldw == 0) reset()
+        if (oldw == 0 || oldh == 0) reset() else {
+            val bw = state.base.width.toFloat()
+            val bh = state.base.height.toFloat()
+            // Less room (the keyboard) must not make the picture smaller.
+            zoom *= min(oldw / bw, oldh / bh) / min(w / bw, h / bh)
+            if (typing != null) post { showTyping() }
+        }
     }
 
     /** Puts the picture back where it came from, made larger when it is too small to draw on comfortably. */
     fun reset() {
         if (width == 0) return
+        tapZoom = null
         val bw = state.base.width.toFloat()
         val bh = state.base.height.toFloat()
         val fit = min(width / bw, height * 0.62f / bh)
@@ -190,15 +268,20 @@ internal class MarkupView(context: Context, picture: Bitmap) : View(context) {
     private fun toPicture(x: Float, y: Float) = Pt((x - originX) / scale, (y - originY) / scale)
 
     private fun commit(next: State, from: State = state) {
+        if (next.marks.size == from.marks.size + 1 && next.base === from.base) next.marks.lastOrNull()?.let { onUsed?.invoke(tool, it.color or (0xFF shl 24)) }
         undoStack.add(from)
         if (undoStack.size > 40) undoStack.removeAt(0)
         redoStack.clear()
         state = next
+        fresh = -1
+        auto = null
         invalidate()
         onChange?.invoke()
     }
 
     fun undo() {
+        fresh = -1
+        auto = null
         val previous = undoStack.removeLastOrNull() ?: return
         redoStack.add(state)
         state = previous
@@ -208,6 +291,8 @@ internal class MarkupView(context: Context, picture: Bitmap) : View(context) {
     }
 
     fun redo() {
+        fresh = -1
+        auto = null
         val next = redoStack.removeLastOrNull() ?: return
         undoStack.add(state)
         state = next
@@ -218,9 +303,136 @@ internal class MarkupView(context: Context, picture: Bitmap) : View(context) {
 
     /** Changes the selected marks that are not locked, as one step. */
     private fun edit(change: (Mark) -> Mark) {
+        if (loadingStyle) return
+        typing?.let {
+            typing = it.copy(mark = change(it.mark))
+            invalidate()
+            onChange?.invoke()
+            return
+        }
         val marks = state.marks.mapIndexed { i, m -> if (i in selection && !m.locked) change(m) else m }
-        if (marks != state.marks) commit(state.copy(marks = marks))
+        if (marks == state.marks) return
+        if (adjusting != null) {
+            state = state.copy(marks = marks)
+            invalidate()
+            onChange?.invoke()
+        } else commit(state.copy(marks = marks))
     }
+
+    fun beginAdjust() {
+        if (adjusting == null) adjusting = state
+    }
+
+    fun endAdjust() {
+        val from = adjusting ?: return
+        adjusting = null
+        if (from.marks != state.marks) commit(state, from)
+    }
+
+    /** The size the slider shows: that of what is being changed, or of the pen. */
+    val shownWeight: Float get() = (typing?.mark ?: state.marks.getOrNull(selected))?.let { it.size / unit } ?: weight
+    val shownColor: Int get() = (typing?.mark ?: state.marks.getOrNull(selected))?.color ?: color
+
+    /** Turns the last recognised shape into another one, or back into what was drawn. */
+    fun reshape(to: MarkTool) {
+        val (index, stroke) = auto ?: return
+        if (index >= state.marks.size) return
+        val l = stroke.points.minOf { it.x }
+        val t = stroke.points.minOf { it.y }
+        val r = stroke.points.maxOf { it.x }
+        val b = stroke.points.maxOf { it.y }
+        val next = when (to) {
+            MarkTool.PEN -> stroke
+            MarkTool.LINE, MarkTool.ARROW -> stroke.copy(tool = to, points = listOf(stroke.points.first(), stroke.points.last()))
+            else -> stroke.copy(tool = to, points = listOf(Pt(l, t), Pt(r, b)))
+        }
+        commit(state.copy(marks = state.marks.toMutableList().also { it[index] = next }))
+        auto = index to stroke
+        fresh = index
+        invalidate()
+        onChange?.invoke()
+    }
+
+    private fun startTyping(mark: Mark, index: Int = -1) {
+        endText(true)
+        selection = emptySet()
+        fresh = -1
+        auto = null
+        typing = Typing(index, mark, mark.text.length)
+        typingSerial++
+        panBefore = panX to panY
+        onTyping?.invoke(true)
+        post { showTyping() }
+        invalidate()
+        onChange?.invoke()
+    }
+
+    /** Writes the value of a measuring line. */
+    fun typeValue() {
+        val i = handled
+        val m = state.marks.getOrNull(i) ?: return
+        if (m.tool == MarkTool.MEASURE && !m.locked) startTyping(m, i)
+    }
+
+    val canTypeValue: Boolean get() = typing == null && state.marks.getOrNull(handled)?.tool == MarkTool.MEASURE
+
+    fun typeText(text: String, caret: Int) {
+        val now = typing ?: return
+        typing = now.copy(mark = now.mark.copy(text = text), caret = caret.coerceIn(0, text.length))
+        invalidate()
+    }
+
+    fun endText(keep: Boolean) {
+        val done = typing ?: return
+        typing = null
+        panBefore?.let { panX = it.first; panY = it.second }
+        panBefore = null
+        onTyping?.invoke(false)
+        if (keep) {
+            val mark = inside(done.mark)
+            val needsWords = mark.tool == MarkTool.TEXT || mark.tool == MarkTool.CALLOUT || mark.tool == MarkTool.BUBBLE
+            val empty = needsWords && mark.text.isBlank()
+            val marks = state.marks.toMutableList()
+            if (done.index in marks.indices) {
+                if (empty) marks.removeAt(done.index) else marks[done.index] = mark
+            } else if (!empty) marks.add(mark)
+            if (marks != state.marks) commit(state.copy(marks = marks))
+        }
+        invalidate()
+        onChange?.invoke()
+    }
+
+    /** Words are moved back when they would run past an edge of the picture. */
+    private fun inside(m: Mark): Mark {
+        if (m.tool != MarkTool.TEXT && m.tool != MarkTool.CALLOUT && m.tool != MarkTool.BUBBLE) return m
+        val box = areaOf(m)
+        val dx = shift(box.left, box.right, state.base.width.toFloat())
+        val dy = shift(box.top, box.bottom, state.base.height.toFloat())
+        if (dx == 0f && dy == 0f) return m
+        // A callout moves only its box; what it points at stays.
+        return if (m.tool == MarkTool.TEXT) m.moved(dx, dy)
+        else m.copy(points = listOf(m.points.first(), Pt(m.points.last().x + dx, m.points.last().y + dy)))
+    }
+
+    private fun shift(from: Float, to: Float, size: Float): Float = when {
+        from < 0f -> -from
+        to > size -> max(-from, size - to)
+        else -> 0f
+    }
+
+    /** Keeps what is being typed in the part of the screen the keyboard leaves free. */
+    private fun showTyping() {
+        val m = typing?.mark ?: return
+        val d = resources.displayMetrics.density
+        val at = if (m.tool == MarkTool.TEXT) m.points.first() else m.points.last()
+        val x = originX + at.x * scale
+        val y = originY + at.y * scale
+        val low = height - 210 * d
+        if (y < 40 * d || y > low) panY += max(40 * d, low * 0.6f) - y
+        if (x < 0f || x > width - 60 * d) panX += width * 0.25f - x
+        invalidate()
+    }
+
 
     private fun restyle(change: (Mark) -> Mark) = edit(change)
 
@@ -475,9 +687,187 @@ internal class MarkupView(context: Context, picture: Bitmap) : View(context) {
     private fun wordsMark(tool: MarkTool, points: List<Pt>, words: String) =
         Mark(tool, points, withAlpha(color), pixels(weight), filled, text = words, font = font, outline = outline, shadow = shadow)
 
-    fun putText(at: Pt, words: String) {
-        if (words.isBlank()) return
-        commit(state.copy(marks = state.marks + wordsMark(MarkTool.TEXT, listOf(at), words)))
+    private var downX = 0f
+    private var downY = 0f
+    private var travelled = false
+    private var lastTapAt = 0L
+    private var lastTapX = 0f
+    private var lastTapY = 0f
+    private var tapZoom: Triple<Float, Float, Float>? = null
+    private var pendingTap: Runnable? = null
+    /** What there was before a long press made a copy. */
+    private var copiedFrom: State? = null
+    private var ringCentre: Pt? = null
+    private var ringTool = -1
+    private var ringColor = -1
+    private var ringLeft = false
+
+    /** Placing waits a moment, so that a double tap can zoom without leaving anything behind. */
+    private fun later(action: () -> Unit) {
+        flushTap()
+        val run = Runnable { pendingTap = null; action() }
+        pendingTap = run
+        postDelayed(run, DOUBLE_TAP)
+    }
+
+    private fun flushTap() {
+        val run = pendingTap ?: return
+        removeCallbacks(run)
+        run.run()
+    }
+
+    private fun toggleZoom(x: Float, y: Float) {
+        val before = tapZoom
+        if (before != null) {
+            zoom = before.first
+            panX = before.second
+            panY = before.third
+            tapZoom = null
+        } else {
+            val at = toPicture(x, y)
+            tapZoom = Triple(zoom, panX, panY)
+            zoom = (zoom * 2.5f).coerceAtMost(10f)
+            panX = x - at.x * scale - (width - state.base.width * scale) / 2f
+            panY = y - at.y * scale - (height - state.base.height * scale) / 2f
+        }
+        invalidate()
+    }
+
+    private val longPress = Runnable {
+        if (travelled || gestureZoomed || !touching) return@Runnable
+        removeCallbacks(holdStill)
+        val index = hit(down)
+        val mark = state.marks.getOrNull(index)
+        current = null
+        band = null
+        moving = false
+        performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+        if (mark != null && !mark.locked) {
+            // A copy in the same place, which the finger now drags away.
+            copiedFrom = state
+            state = state.copy(marks = state.marks + mark)
+            erasedFrom = state
+            selection = setOf(state.marks.lastIndex)
+            fresh = -1
+            handle = 4
+        } else {
+            erasedFrom = null
+            handle = -1
+            val reach = RING_REACH * resources.displayMetrics.density
+            ringCentre = Pt(downX.coerceIn(min(reach, width / 2f), max(width - reach, width / 2f)), downY.coerceIn(min(reach, height / 2f), max(height - reach, height / 2f)))
+            ringTool = -1
+            ringColor = -1
+            ringLeft = false
+        }
+        invalidate()
+        onChange?.invoke()
+    }
+
+    private fun dropCopy() {
+        val before = copiedFrom ?: return
+        copiedFrom = null
+        erasedFrom = null
+        state = before
+        selection = emptySet()
+    }
+
+    private fun ringTouch(event: MotionEvent): Boolean {
+        val centre = ringCentre ?: return true
+        val d = resources.displayMetrics.density
+        val dx = event.x - centre.x
+        val dy = event.y - centre.y
+        val far = hypot(dx, dy) / d
+        // Parts of a turn, clockwise from straight up.
+        val turn = ((kotlin.math.atan2(dx, -dy) / (2 * Math.PI)).toFloat() + 1f) % 1f
+        fun slot(count: Int) = if (count == 0) -1 else (turn * count + 0.5f).toInt() % count
+        ringTool = if (far > 34 && far <= 100) slot(ringTools().size) else -1
+        ringColor = if (far > 100 && far <= RING_REACH + 30) slot(ringColors().size) else -1
+        if (far > 34) ringLeft = true
+        if (event.actionMasked == MotionEvent.ACTION_UP) {
+            val pickedTool = ringTools().getOrNull(ringTool)
+            val pickedColor = ringColors().getOrNull(ringColor)
+            when {
+                pickedTool != null -> { ringCentre = null; tool = pickedTool }
+                pickedColor != null -> { ringCentre = null; color = pickedColor }
+                // Lifted in the middle: the circle stays open for a tap.
+                ringLeft -> ringCentre = null
+                else -> ringLeft = true
+            }
+            onChange?.invoke()
+        }
+        if (event.actionMasked == MotionEvent.ACTION_CANCEL) ringCentre = null
+        invalidate()
+        return true
+    }
+
+    private fun drawRing(canvas: Canvas) {
+        val centre = ringCentre ?: return
+        val d = resources.displayMetrics.density
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.color = 0x99000000.toInt()
+        canvas.drawCircle(centre.x, centre.y, RING_REACH * d, p)
+        fun place(i: Int, count: Int, radius: Float): Pt {
+            val a = i * 2 * Math.PI / count
+            return Pt(centre.x + (kotlin.math.sin(a) * radius * d).toFloat(), centre.y - (kotlin.math.cos(a) * radius * d).toFloat())
+        }
+        val tools = ringTools()
+        tools.forEachIndexed { i, t ->
+            val at = place(i, tools.size, 66f)
+            val on = i == ringTool || (ringTool < 0 && t == tool)
+            p.style = Paint.Style.FILL
+            p.color = if (on) 0xFF2979FF.toInt() else 0xFF303036.toInt()
+            canvas.drawCircle(at.x, at.y, 23 * d, p)
+            sign(canvas, t, at, 11 * d)
+        }
+        val colors = ringColors()
+        colors.forEachIndexed { i, c ->
+            val at = place(i, colors.size, 122f)
+            p.style = Paint.Style.FILL
+            p.color = 0xFFFFFFFF.toInt()
+            canvas.drawCircle(at.x, at.y, (if (i == ringColor) 23 else 18) * d, p)
+            p.color = c
+            canvas.drawCircle(at.x, at.y, (if (i == ringColor) 19 else 15) * d, p)
+        }
+    }
+
+    /** A small picture of what a tool draws. */
+    private fun sign(canvas: Canvas, t: MarkTool, at: Pt, s: Float) {
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.color = 0xFFFFFFFF.toInt()
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = s * 0.22f
+        p.strokeCap = Paint.Cap.ROUND
+        val l = at.x - s
+        val r = at.x + s
+        val top = at.y - s
+        val bottom = at.y + s
+        fun text(words: String) {
+            p.style = Paint.Style.FILL
+            p.textAlign = Paint.Align.CENTER
+            p.textSize = s * 1.9f
+            p.typeface = Typeface.DEFAULT_BOLD
+            canvas.drawText(words, at.x, at.y - (p.ascent() + p.descent()) / 2f, p)
+        }
+        when (t) {
+            MarkTool.ARROW, MarkTool.DOUBLE_ARROW, MarkTool.CURVE -> {
+                canvas.drawLine(l, bottom, r, top, p)
+                canvas.drawLine(r, top, r - s, top, p)
+                canvas.drawLine(r, top, r, top + s, p)
+            }
+            MarkTool.LINE, MarkTool.MEASURE -> canvas.drawLine(l, bottom, r, top, p)
+            MarkTool.RECT, MarkTool.ROUND_RECT, MarkTool.BLUR, MarkTool.HEAL, MarkTool.SPOTLIGHT, MarkTool.CROP -> canvas.drawRect(l, top, r, bottom, p)
+            MarkTool.OVAL -> canvas.drawCircle(at.x, at.y, s, p)
+            MarkTool.TRIANGLE -> canvas.drawPath(Path().apply { moveTo(at.x, top); lineTo(r, bottom); lineTo(l, bottom); close() }, p)
+            MarkTool.PEN -> canvas.drawPath(Path().apply { moveTo(l, at.y + s * 0.4f); quadTo(at.x - s * 0.3f, top - s * 0.4f, at.x, at.y); quadTo(at.x + s * 0.3f, bottom + s * 0.4f, r, at.y - s * 0.4f) }, p)
+            MarkTool.MARKER, MarkTool.TEXT_MARK -> { p.strokeWidth = s * 0.7f; canvas.drawLine(l, at.y, r, at.y, p) }
+            MarkTool.TEXT, MarkTool.REPLACE -> text("T")
+            MarkTool.NUMBER -> text("①")
+            MarkTool.STAR -> text("★")
+            MarkTool.STAMP -> text("✓")
+            MarkTool.CALLOUT, MarkTool.BUBBLE -> text("❝")
+            MarkTool.MAGNIFY -> text("⌕")
+            else -> text("•")
+        }
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -492,6 +882,9 @@ internal class MarkupView(context: Context, picture: Bitmap) : View(context) {
                 invalidate()
             }
             // A second finger means zooming, not drawing: what the first one had moved goes back.
+            removeCallbacks(longPress)
+            ringCentre = null
+            dropCopy()
             erasedFrom?.let { state = it }
             erasedFrom = null
             current = null
@@ -507,8 +900,12 @@ internal class MarkupView(context: Context, picture: Bitmap) : View(context) {
             return true
         }
         lastSpan = 0f
-        val p = toPicture(event.x, event.y)
+        val raw = toPicture(event.x, event.y)
+        // Nothing is drawn past the edges of the picture.
+        val p = Pt(raw.x.coerceIn(0f, state.base.width.toFloat()), raw.y.coerceIn(0f, state.base.height.toFloat()))
+        if (typing != null && !picking) return typingTouch(event, p)
         fingerX = event.x
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) ignoring = false else if (ignoring) return true
         fingerY = event.y
         if (picking) {
             touching = true
@@ -528,29 +925,78 @@ internal class MarkupView(context: Context, picture: Bitmap) : View(context) {
             invalidate()
             return true
         }
+        if (ringCentre != null) return ringTouch(event)
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            downX = event.x
+            downY = event.y
+            travelled = false
+            val again = event.eventTime - lastTapAt < DOUBLE_TAP && hypot(event.x - lastTapX, event.y - lastTapY) < 32 * resources.displayMetrics.density
+            if (again && handleAt(event.x, event.y) < 0) {
+                pendingTap?.let { removeCallbacks(it) }
+                pendingTap = null
+                lastTapAt = 0
+                ignoring = true
+                touching = false
+                toggleZoom(event.x, event.y)
+                return true
+            }
+            flushTap()
+        } else {
+            if (hypot(event.x - downX, event.y - downY) > 8 * resources.displayMetrics.density) {
+                travelled = true
+                removeCallbacks(longPress)
+            }
+            if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                removeCallbacks(longPress)
+                if (!travelled && !gestureZoomed && event.actionMasked == MotionEvent.ACTION_UP && event.eventTime - event.downTime < 250) {
+                    lastTapAt = event.eventTime
+                    lastTapX = event.x
+                    lastTapY = event.y
+                }
+            }
+        }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 gestureZoomed = false
                 straightened = false
                 touching = true
                 down = p
+                handle = handleAt(event.x, event.y)
+                released = false
+                if (handle < 0 && tool != MarkTool.SELECT && tool != MarkTool.ERASER && selection.size == 1 &&
+                    state.marks.getOrNull(selected)?.locked == false && hit(p) == selected
+                ) handle = 4
+                if (handle >= 0) {
+                    erasedFrom = state
+                    if (handle == 4) postDelayed(longPress, LONG_PRESS)
+                    invalidate()
+                    return true
+                }
+                val slop = 12 * resources.displayMetrics.density / scale
+                val off = raw.x < -slop || raw.y < -slop || raw.x > state.base.width + slop || raw.y > state.base.height + slop
+                if (tool != MarkTool.SELECT) {
+                    released = selection.isNotEmpty()
+                    selection = emptySet()
+                    fresh = -1
+                    auto = null
+                    onChange?.invoke()
+                    if (off) { touching = false; ignoring = true; return true }
+                }
                 when (tool) {
                     MarkTool.SELECT -> {
-                        handle = handleAt(event.x, event.y)
-                        if (handle < 0) {
-                            val i = hit(p)
-                            wasSelected = if (i in selection) i else -1
-                            if (i < 0) {
-                                if (!multi) selection = emptySet()
-                                band = RectF(p.x, p.y, p.x, p.y)
-                            } else {
-                                selection = when {
-                                    multi -> selection + i
-                                    i in selection -> selection
-                                    else -> setOf(i)
-                                }
-                                moving = true
+                        fresh = -1
+                        val i = hit(p)
+                        wasSelected = if (i in selection) i else -1
+                        if (i < 0) {
+                            if (!multi) selection = emptySet()
+                            band = RectF(p.x, p.y, p.x, p.y)
+                        } else {
+                            selection = when {
+                                multi -> selection + i
+                                i in selection -> selection
+                                else -> setOf(i)
                             }
+                            moving = true
                         }
                         erasedFrom = state
                         onChange?.invoke()
@@ -560,17 +1006,29 @@ internal class MarkupView(context: Context, picture: Bitmap) : View(context) {
                     MarkTool.TEXT_MARK -> current = newMark(p).copy(points = listOf(p))
                     else -> current = newMark(p)
                 }
+                if (tool != MarkTool.ERASER && tool != MarkTool.CROP && !off) postDelayed(longPress, LONG_PRESS)
             }
             MotionEvent.ACTION_MOVE -> if (!gestureZoomed) {
                 val start = erasedFrom
                 val area = band
                 val c = current
-                val m = state.marks.getOrNull(selected)
+                val grabbed = handled
+                val m = state.marks.getOrNull(grabbed)
                 if (tool == MarkTool.SELECT && area != null) {
                     area.set(min(down.x, p.x), min(down.y, p.y), max(down.x, p.x), max(down.y, p.y))
-                } else if (tool == MarkTool.SELECT && handle >= 0 && m != null && start != null) {
-                    val from = start.marks[selected]
+                } else if (handle >= 0) {
+                    if (m == null || start == null || grabbed !in start.marks.indices) return true
+                    val from = start.marks[grabbed]
                     val next = when (handle) {
+                        3 -> scaled(from, p)
+                        4 -> {
+                            val box = areaOf(from)
+                            val wobble = hypot(p.x - down.x, p.y - down.y) * scale < 8 * resources.displayMetrics.density
+                            if (wobble) from else from.moved(
+                                (p.x - down.x).coerceIn(min(0f, -box.left), max(0f, state.base.width - box.right)),
+                                (p.y - down.y).coerceIn(min(0f, -box.top), max(0f, state.base.height - box.bottom)),
+                            )
+                        }
                         0, 1 -> MarkGeometry.dragEnd(from, handle, if (snap) constrained(from.tool, from.points[1 - handle], p) else p)
                         else -> {
                             var turn = -MarkGeometry.heading(pivot(from), p) + 90f
@@ -580,12 +1038,22 @@ internal class MarkupView(context: Context, picture: Bitmap) : View(context) {
                             from.copy(angle = (turn + 360f) % 360f)
                         }
                     }
-                    state = state.copy(marks = state.marks.toMutableList().also { it[selected] = next })
+                    state = state.copy(marks = state.marks.toMutableList().also { it[grabbed] = next })
                 } else if (tool == MarkTool.SELECT && moving && start != null) {
                     // A few pixels of wobble while tapping must not move anything.
                     if (hypot(p.x - down.x, p.y - down.y) * scale >= 8 * resources.displayMetrics.density) {
+                        // What is moved stays on the picture.
+                        val boxes = start.marks.filterIndexed { i, it -> i in selection && !it.locked }.map { areaOf(it) }
+                        var dx = p.x - down.x
+                        var dy = p.y - down.y
+                        if (boxes.isNotEmpty()) {
+                            val l = boxes.minOf { it.left }
+                            val t = boxes.minOf { it.top }
+                            dx = dx.coerceIn(min(0f, -l), max(0f, state.base.width - boxes.maxOf { it.right }))
+                            dy = dy.coerceIn(min(0f, -t), max(0f, state.base.height - boxes.maxOf { it.bottom }))
+                        }
                         state = state.copy(marks = start.marks.mapIndexed { i, it ->
-                            if (i in selection && !it.locked) it.moved(p.x - down.x, p.y - down.y) else it
+                            if (i in selection && !it.locked) it.moved(dx, dy) else it
                         })
                     }
                 } else if (tool == MarkTool.ERASER) {
@@ -604,8 +1072,36 @@ internal class MarkupView(context: Context, picture: Bitmap) : View(context) {
                     }
                 }
             }
-            MotionEvent.ACTION_UP -> { removeCallbacks(holdStill); touching = false; finishStroke(p); handle = -1 }
-            MotionEvent.ACTION_CANCEL -> { removeCallbacks(holdStill); touching = false; current = null; moving = false; band = null; handle = -1 }
+            MotionEvent.ACTION_UP -> {
+                removeCallbacks(holdStill)
+                touching = false
+                if (copiedFrom != null) {
+                    // Let go without dragging: no copy is made.
+                    val from = copiedFrom
+                    if (!travelled) dropCopy() else if (from != null) {
+                        copiedFrom = null
+                        erasedFrom = null
+                        commit(state, from)
+                    }
+                    onChange?.invoke()
+                } else if (handle >= 0) {
+                    val before = erasedFrom
+                    val kept = handled
+                    erasedFrom = null
+                    if (before != null && before.marks != state.marks) {
+                        val explicit = selected >= 0
+                        commit(state, before)
+                        if (!explicit) fresh = kept
+                    } else if (handle == 4) {
+                        val m = state.marks.getOrNull(kept)
+                        // A second tap on words changes them.
+                        if (m != null && (m.tool == MarkTool.TEXT || m.tool == MarkTool.CALLOUT || m.tool == MarkTool.BUBBLE || m.tool == MarkTool.REPLACE || m.tool == MarkTool.MEASURE)) startTyping(m, kept)
+                    }
+                    onChange?.invoke()
+                } else finishStroke(p)
+                handle = -1
+            }
+            MotionEvent.ACTION_CANCEL -> { dropCopy(); removeCallbacks(holdStill); touching = false; current = null; moving = false; band = null; handle = -1 }
         }
         invalidate()
         return true
@@ -652,15 +1148,17 @@ internal class MarkupView(context: Context, picture: Bitmap) : View(context) {
         fun turned(p: Pt) = MarkGeometry.rotate(p, middle, m.angle)
         val area = areaOf(m)
         val knob = if (turnable(m)) turned(Pt(area.centerX(), area.top - 36 * resources.displayMetrics.density / scale)) else null
+        val grows = m.tool == MarkTool.TEXT || m.tool == MarkTool.STAMP || m.tool == MarkTool.NUMBER || m.tool == MarkTool.PEN || m.tool == MarkTool.MARKER
         return listOf(
             if (ended(m)) turned(m.points[0]) else null,
             if (ended(m)) turned(m.points[1]) else null,
             knob,
+            if (grows) turned(Pt(area.right, area.bottom)) else null,
         )
     }
 
     private fun handleAt(x: Float, y: Float): Int {
-        val m = state.marks.getOrNull(selected) ?: return -1
+        val m = state.marks.getOrNull(handled) ?: return -1
         if (m.locked) return -1
         val reach = 24 * resources.displayMetrics.density
         return handles(m).indexOfFirst { h -> h != null && hypot(originX + h.x * scale - x, originY + h.y * scale - y) <= reach }
@@ -676,8 +1174,27 @@ internal class MarkupView(context: Context, picture: Bitmap) : View(context) {
         erasedFrom = null
         val c = current
         current = null
-        val tapped = hypot(p.x - down.x, p.y - down.y) * scale < 12 * resources.displayMetrics.density
+        val near = 12 * resources.displayMetrics.density
+        // A loop ends where it began, so a freehand stroke is a tap only when no part of it went anywhere.
+        val tapped = if (c != null && (c.tool == MarkTool.PEN || c.tool == MarkTool.MARKER || c.tool == MarkTool.TEXT_MARK))
+            c.points.all { hypot(it.x - down.x, it.y - down.y) * scale < near }
+        else hypot(p.x - down.x, p.y - down.y) * scale < near
         if (gestureZoomed) { moving = false; band = null; return }
+        if (tapped && tool != MarkTool.SELECT && tool != MarkTool.ERASER && tool != MarkTool.CROP && tool != MarkTool.REPLACE) {
+            // A tap on something already there picks it, whatever the tool; NUMBER and STAMP only pick their own kind.
+            val i = hit(down)
+            val mark = state.marks.getOrNull(i)
+            val same = tool != MarkTool.NUMBER && tool != MarkTool.STAMP || mark?.tool == tool
+            if (mark != null && same) {
+                if (tool == MarkTool.TEXT && mark.tool == MarkTool.TEXT && !mark.locked) startTyping(mark, i)
+                else selection = setOf(i)
+                invalidate()
+                onChange?.invoke()
+                return
+            }
+            // The first tap away from a picked mark only lets it go.
+            if (released) return
+        }
         when (tool) {
             MarkTool.SELECT -> {
                 val area = band
@@ -695,37 +1212,35 @@ internal class MarkupView(context: Context, picture: Bitmap) : View(context) {
                     val was = state.marks.getOrNull(index)
                     if (multi) {
                         selection = selection - index
-                    } else if (was != null && !was.locked && (was.tool == MarkTool.TEXT || was.tool == MarkTool.CALLOUT || was.tool == MarkTool.BUBBLE || was.tool == MarkTool.REPLACE)) {
+                    } else if (was != null && !was.locked && (was.tool == MarkTool.TEXT || was.tool == MarkTool.CALLOUT || was.tool == MarkTool.BUBBLE || was.tool == MarkTool.REPLACE || was.tool == MarkTool.MEASURE)) {
                         // A second tap on words changes them.
-                        onAskText?.invoke(was.text) { words ->
-                            if (words.isNotBlank() && index in state.marks.indices) {
-                                commit(state.copy(marks = state.marks.toMutableList().also { it[index] = it[index].copy(text = words) }))
-                            }
-                        }
+                        startTyping(was, index)
                     }
                 }
                 onChange?.invoke()
             }
             MarkTool.ERASER -> if (before != null && before.marks != state.marks) commit(state, before)
-            MarkTool.TEXT -> onAskText?.invoke("") { putText(down, it) }
-            MarkTool.NUMBER -> {
+            MarkTool.TEXT -> {
+                val at = down
+                later { startTyping(wordsMark(MarkTool.TEXT, listOf(at), "")) }
+            }
+            MarkTool.NUMBER -> later {
                 val next = (state.marks.filter { it.tool == MarkTool.NUMBER }.maxOfOrNull { it.number } ?: 0) + 1
                 commit(state.copy(marks = state.marks + Mark(MarkTool.NUMBER, listOf(p), withAlpha(color), pixels(weight), number = next)))
             }
             MarkTool.CROP -> if (c != null && !tapped) crop(c.points.first(), c.points.last())
             MarkTool.TEXT_MARK -> if (c != null) highlight(c)
-            MarkTool.REPLACE -> replaceWords(down, p, tapped)
-            MarkTool.STAMP -> commit(
-                state.copy(marks = state.marks + Mark(MarkTool.STAMP, listOf(p), withAlpha(color), pixels(weight), text = stamp)),
-            )
+            MarkTool.REPLACE -> if (tapped) down.let { at -> later { replaceWords(at, at, true) } } else replaceWords(down, p, false)
+            MarkTool.STAMP -> {
+                val mark = Mark(MarkTool.STAMP, listOf(p), withAlpha(color), pixels(weight), text = stamp)
+                later { commit(state.copy(marks = state.marks + mark)) }
+            }
             MarkTool.CALLOUT, MarkTool.BUBBLE -> {
                 // The drag goes from what is being explained to where the words belong.
                 val at = if (tapped) Pt(down.x + 180 * unit, down.y - 180 * unit) else p
                 val points = listOf(down, at)
-                val kind = tool
-                onAskText?.invoke("") { words ->
-                    if (words.isNotBlank()) commit(state.copy(marks = state.marks + wordsMark(kind, points, words)))
-                }
+                val words = wordsMark(tool, points, "")
+                if (tapped) later { startTyping(words) } else startTyping(words)
             }
             MarkTool.MAGNIFY -> if (c != null) {
                 val lens = Lens.of(c, unit)
@@ -739,14 +1254,69 @@ internal class MarkupView(context: Context, picture: Bitmap) : View(context) {
             }
             else -> if (c != null && !tapped) {
                 var done: Mark = c
+                var stroke: Mark? = null
                 if (c.tool == MarkTool.PEN && smartShapes && !straightened) {
                     if (addHead(c)) return
                     ShapeRecognizer.recognize(c.points, 30 * resources.displayMetrics.density / scale)?.let {
                         done = c.copy(tool = it.tool, points = listOf(it.from, it.to), angle = it.angle)
+                        stroke = c
                     }
                 }
-                commit(state.copy(marks = state.marks + done))
+                val index = state.marks.size
+                val drawn = stroke
+                if (drawn != null) {
+                    // Two steps, so that one undo gives back the hand drawing.
+                    commit(state.copy(marks = state.marks + drawn))
+                    commit(state.copy(marks = state.marks.dropLast(1) + done))
+                    auto = index to drawn
+                } else commit(state.copy(marks = state.marks + done))
+                if (tool != MarkTool.PEN && tool != MarkTool.MARKER && tool != MarkTool.TEXT_MARK) fresh = index
+                onChange?.invoke()
             }
+        }
+    }
+
+    private fun typingTouch(event: MotionEvent, p: Pt): Boolean {
+        val now = typing ?: return true
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { down = p; gestureZoomed = false; moving = false }
+            MotionEvent.ACTION_MOVE -> if (!gestureZoomed && (now.mark.tool == MarkTool.TEXT || now.mark.tool == MarkTool.CALLOUT || now.mark.tool == MarkTool.BUBBLE)) {
+                // Dragging while typing places the words.
+                if (moving || hypot(p.x - down.x, p.y - down.y) * scale > 8 * resources.displayMetrics.density) {
+                    moving = true
+                    val dx = p.x - down.x
+                    val dy = p.y - down.y
+                    val m = now.mark
+                    typing = now.copy(
+                        mark = if (m.tool == MarkTool.TEXT) m.moved(dx, dy)
+                        else m.copy(points = listOf(m.points.first(), Pt(m.points.last().x + dx, m.points.last().y + dy))),
+                    )
+                    down = p
+                    invalidate()
+                }
+            }
+            MotionEvent.ACTION_UP -> {
+                if (!gestureZoomed && !moving) {
+                    val box = areaOf(now.mark).apply { inset(-24 * unit, -24 * unit) }
+                    if (!box.contains(p.x, p.y)) endText(true)
+                }
+                moving = false
+            }
+        }
+        return true
+    }
+
+    private fun scaled(m: Mark, to: Pt): Mark {
+        val middle = pivot(m)
+        val box = areaOf(m)
+        val was = max(1f, hypot(box.width(), box.height()) / 2f)
+        val ratio = (hypot(to.x - middle.x, to.y - middle.y) / was).coerceIn(0.2f, 8f)
+        fun size(shown: Float, base: Float, per: Float) = ((shown * ratio - base) / per).coerceIn(unit, 80 * unit)
+        return when (m.tool) {
+            MarkTool.TEXT -> m.copy(size = size(m.size * 3f + 14f * unit, 14f * unit, 3f))
+            MarkTool.STAMP -> m.copy(size = size(m.size * 8f + 50f * unit, 50f * unit, 8f))
+            MarkTool.NUMBER -> m.copy(size = size(m.size * 2f + 14f * unit, 14f * unit, 2f))
+            else -> m.copy(points = m.points.map { Pt(middle.x + (it.x - middle.x) * ratio, middle.y + (it.y - middle.y) * ratio) })
         }
     }
 
@@ -806,9 +1376,7 @@ internal class MarkupView(context: Context, picture: Bitmap) : View(context) {
         val back = ColorSample.usual(edge.copyOf(n))
         val ink = ColorSample.ink(inner.first, back)
         val points = listOf(Pt(area.left, area.top), Pt(area.right, area.bottom))
-        onAskText?.invoke(found.joinToString(" ") { it.second }) { words ->
-            commit(state.copy(marks = state.marks + Mark(MarkTool.REPLACE, points, ink, pixels(weight), text = words, font = font, back = back)))
-        }
+        startTyping(Mark(MarkTool.REPLACE, points, ink, pixels(weight), text = found.joinToString(" ") { it.second }, font = font, back = back))
     }
 
     /** The pixels of the plain picture inside [area], with the size of what was read. */
@@ -842,12 +1410,13 @@ internal class MarkupView(context: Context, picture: Bitmap) : View(context) {
     }
 
     override fun onDraw(canvas: Canvas) {
-        canvas.drawColor(0xC4101014.toInt())
+        canvas.drawColor(0xE6101014.toInt())
         canvas.save()
         canvas.translate(originX, originY)
         canvas.scale(scale, scale)
         val c = current
         drawAll(canvas, withCurrent(), selected)
+        drawCaret(canvas)
         for (i in selection) if (selection.size > 1) state.marks.getOrNull(i)?.let { ring(canvas, it) }
         band?.let { outline(canvas, it) }
         if (c != null && c.tool == MarkTool.CROP) {
@@ -859,13 +1428,70 @@ internal class MarkupView(context: Context, picture: Bitmap) : View(context) {
             outline(canvas, area)
         }
         canvas.restore()
+        drawBorder(canvas)
         drawHandles(canvas)
         drawReadout(canvas)
         drawLoupe(canvas)
+        drawRing(canvas)
+    }
+
+    /** A frame that shows where the picture ends; it is not part of the picture. */
+    private fun drawBorder(canvas: Canvas) {
+        val d = resources.displayMetrics.density
+        val area = RectF(originX, originY, originX + state.base.width * scale, originY + state.base.height * scale)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.style = Paint.Style.STROKE
+        area.inset(-1.5f * d, -1.5f * d)
+        p.strokeWidth = 3 * d
+        p.color = 0xFFFFFFFF.toInt()
+        canvas.drawRect(area, p)
+        area.inset(-2.5f * d, -2.5f * d)
+        p.strokeWidth = 2 * d
+        p.color = 0xFF2979FF.toInt()
+        canvas.drawRect(area, p)
+    }
+
+    private fun drawCaret(canvas: Canvas) {
+        val now = typing ?: return
+        val m = now.mark
+        val before = m.text.take(now.caret)
+        val line = before.count { it == '\n' }
+        val start = before.substringAfterLast('\n')
+        val c = Paint(Paint.ANTI_ALIAS_FLAG)
+        c.color = 0xFF2979FF.toInt()
+        c.strokeWidth = max(3f, 2.5f * resources.displayMetrics.density / scale)
+        val x: Float
+        val top: Float
+        val tall: Float
+        when (m.tool) {
+            MarkTool.TEXT, MarkTool.CALLOUT, MarkTool.BUBBLE -> {
+                val p = textPaint(m)
+                val box = areaOf(m)
+                tall = p.textSize
+                val whole = m.text.split('\n').getOrElse(line) { "" }
+                val rtl = whole.any { it in '\u0590'..'\u08FF' }
+                val left = if (m.tool == MarkTool.TEXT) m.points.first().x else box.centerX() - p.measureText(whole) / 2f
+                x = if (rtl) left + p.measureText(whole) - p.measureText(start) else left + p.measureText(start)
+                top = if (m.tool == MarkTool.TEXT) box.top + p.textSize * 1.25f * line + p.textSize * 0.1f
+                else box.top + p.textSize * (0.3f + 1.25f * line)
+            }
+            else -> {
+                val box = areaOf(m)
+                canvas.save()
+                outline(canvas, box)
+                canvas.restore()
+                return
+            }
+        }
+        canvas.drawLine(x, top, x, top + tall, c)
     }
 
     /** What is stored plus what the finger is making. */
     private fun withCurrent(): List<Mark> {
+        typing?.let { now ->
+            return if (now.index in state.marks.indices) state.marks.toMutableList().also { it[now.index] = now.mark }
+            else state.marks + now.mark
+        }
         val c = current
         return if (c != null && c.tool != MarkTool.CROP) state.marks + c else state.marks
     }
@@ -883,8 +1509,7 @@ internal class MarkupView(context: Context, picture: Bitmap) : View(context) {
         val focus = when {
             picking -> down
             c != null && c.tool != MarkTool.PEN && c.tool != MarkTool.MARKER && c.tool != MarkTool.MAGNIFY && c.tool != MarkTool.TEXT_MARK -> c.points.last()
-            tool == MarkTool.SELECT && (handle == 0 || handle == 1) ->
-                state.marks.getOrNull(selected)?.let { handles(it)[handle] }
+            handle == 0 || handle == 1 -> state.marks.getOrNull(handled)?.let { handles(it)[handle] }
             else -> null
         } ?: return
         val d = resources.displayMetrics.density
@@ -914,8 +1539,8 @@ internal class MarkupView(context: Context, picture: Bitmap) : View(context) {
     }
 
     private fun drawHandles(canvas: Canvas) {
-        if (tool != MarkTool.SELECT) return
-        val m = state.marks.getOrNull(selected) ?: return
+        if (typing != null) return
+        val m = state.marks.getOrNull(handled) ?: return
         if (m.locked) return
         val d = resources.displayMetrics.density
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -925,7 +1550,7 @@ internal class MarkupView(context: Context, picture: Bitmap) : View(context) {
             val y = originY + h.y * scale
             p.color = 0xFFFFFFFF.toInt()
             canvas.drawCircle(x, y, 11 * d, p)
-            p.color = if (i == 2) 0xFFFF9100.toInt() else 0xFF2979FF.toInt()
+            p.color = when (i) { 2 -> 0xFFFF9100.toInt(); 3 -> 0xFF00C853.toInt(); else -> 0xFF2979FF.toInt() }
             canvas.drawCircle(x, y, 7.5f * d, p)
         }
     }
@@ -933,7 +1558,7 @@ internal class MarkupView(context: Context, picture: Bitmap) : View(context) {
     /** While dragging: the angle of a line, the size of a box, the turn of a mark. */
     private fun drawReadout(canvas: Canvas) {
         val c = current
-        val turned = if (handle == 2) state.marks.getOrNull(selected) else null
+        val turned = if (handle == 2) state.marks.getOrNull(handled) else null
         if (c != null && (c.tool == MarkTool.CALLOUT || c.tool == MarkTool.BUBBLE || c.tool == MarkTool.MAGNIFY)) return
         val words = when {
             turned != null -> "${turned.angle.toInt()}°"
@@ -1132,6 +1757,12 @@ internal class MarkupView(context: Context, picture: Bitmap) : View(context) {
         paint.isAntiAlias = true
         paint.isFilterBitmap = true
         canvas.drawBitmap(base, 0f, 0f, paint)
+        canvas.save()
+        canvas.clipRect(0f, 0f, base.width.toFloat(), base.height.toFloat())
+        reference = marks.firstNotNullOfOrNull { m ->
+            val known = if (m.tool == MarkTool.MEASURE) Calibration.parse(m.text) else null
+            known?.let { hypot(m.points.last().x - m.points.first().x, m.points.last().y - m.points.first().y) to it }
+        }
         // Hidden parts first, so lines drawn over them stay sharp.
         marks.forEach { if (it.tool == MarkTool.BLUR) drawBlur(canvas, base, rectOf(it)) else if (it.tool == MarkTool.HEAL) drawHeal(canvas, rectOf(it)) }
         val lights = marks.filter { it.tool == MarkTool.SPOTLIGHT }
@@ -1153,7 +1784,11 @@ internal class MarkupView(context: Context, picture: Bitmap) : View(context) {
                 drawLens(canvas, m, marks)
             } else turned(canvas, m) { draw(canvas, m) }
         }
+        canvas.restore()
     }
+
+    /** The measuring line that was given a value; the others are told in its unit. */
+    private var reference: Pair<Float, Pair<Float, String>>? = null
 
     private fun drawAll(canvas: Canvas, marks: List<Mark>, chosen: Int) {
         drawContent(canvas, marks)
@@ -1324,7 +1959,8 @@ internal class MarkupView(context: Context, picture: Bitmap) : View(context) {
         canvas.drawLine(b.x - nx, b.y - ny, b.x + nx, b.y + ny, paint)
         // Upright or level lines read their angle as 90 or 0, whichever way they were drawn.
         val heading = kotlin.math.round(MarkGeometry.heading(a, b)).toInt() % 180
-        val words = "${kotlin.math.round(length).toInt()} px · ${if (heading > 90) 180 - heading else heading}°"
+        val value = m.text.ifBlank { Calibration.label(length, reference) }
+        val words = "$value · ${if (heading > 90) 180 - heading else heading}°"
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         p.textSize = 22 * unit + m.size
         p.typeface = Typeface.DEFAULT_BOLD
@@ -1353,5 +1989,11 @@ internal class MarkupView(context: Context, picture: Bitmap) : View(context) {
     private fun contrast(c: Int): Int {
         val light = ((c shr 16 and 0xFF) * 77 + (c shr 8 and 0xFF) * 150 + (c and 0xFF) * 29) shr 8
         return if (light > 150) 0xFF000000.toInt() else 0xFFFFFFFF.toInt()
+    }
+
+    private companion object {
+        const val DOUBLE_TAP = 280L
+        const val LONG_PRESS = 450L
+        const val RING_REACH = 148f
     }
 }

@@ -39,6 +39,12 @@ data class MarkStyle(
     }
 }
 
+/** The ones used most, in front; equal counts keep the order of [usual]. */
+object MostUsed {
+    fun <T> top(counts: Map<T, Int>, usual: List<T>, size: Int): List<T> =
+        (usual + counts.keys).distinct().sortedByDescending { counts[it] ?: 0 }.take(size)
+}
+
 enum class MarkAlign { LEFT, CENTER, RIGHT, TOP, MIDDLE, BOTTOM }
 
 /** Order and arrangement of several marks. */

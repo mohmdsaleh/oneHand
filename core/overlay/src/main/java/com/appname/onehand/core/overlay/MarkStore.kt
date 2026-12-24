@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import com.appname.onehand.core.model.Corner
+import com.appname.onehand.core.model.MarkTool
 import com.appname.onehand.core.model.Placement
 import android.util.LruCache
 import com.appname.onehand.core.model.Mark
@@ -22,6 +23,46 @@ internal object MarkStore {
     private val cache = LruCache<String, Bitmap>(8)
 
     private fun prefs(context: Context) = context.getSharedPreferences("markup", Context.MODE_PRIVATE)
+
+    /** Colours picked lately, newest first. */
+    fun recentColors(context: Context): List<Int> =
+        prefs(context).getString("recent_colors", "").orEmpty().split(',').mapNotNull { it.toIntOrNull() }
+
+    fun addRecentColor(context: Context, color: Int): List<Int> {
+        val solid = color or (0xFF shl 24)
+        val next = (listOf(solid) + recentColors(context).filter { it != solid }).take(8)
+        prefs(context).edit().putString("recent_colors", next.joinToString(",")).apply()
+        return next
+    }
+
+    /** The colour and size each tool was last used with. */
+    fun toolStyles(context: Context): MutableMap<MarkTool, MarkStyle> =
+        MarkStyle.decode(prefs(context).getString("per_tool", null)).associateBy { it.tool }.toMutableMap()
+
+    fun saveToolStyles(context: Context, styles: Map<MarkTool, MarkStyle>) {
+        prefs(context).edit().putString("per_tool", MarkStyle.encode(styles.values.toList())).apply()
+    }
+
+    /** How often each tool and colour was drawn with, as "name" to times. */
+    fun usage(context: Context, kind: String): Map<String, Int> =
+        prefs(context).getString("usage_$kind", "").orEmpty().split(';').mapNotNull {
+            val (name, times) = it.split('=').takeIf { parts -> parts.size == 2 } ?: return@mapNotNull null
+            name to (times.toIntOrNull() ?: return@mapNotNull null)
+        }.toMap()
+
+    fun countUse(context: Context, kind: String, name: String) {
+        val all = usage(context, kind).toMutableMap()
+        all[name] = (all[name] ?: 0) + 1
+        prefs(context).edit().putString("usage_$kind", all.entries.joinToString(";") { "${it.key}=${it.value}" }).apply()
+    }
+
+    /** Words typed often, offered as buttons while typing; [usual] until the list is changed. */
+    fun phrases(context: Context, usual: List<String>): List<String> =
+        prefs(context).getString("phrases", null)?.split('\n')?.filter { it.isNotBlank() } ?: usual
+
+    fun savePhrases(context: Context, phrases: List<String>) {
+        prefs(context).edit().putString("phrases", phrases.joinToString("\n")).apply()
+    }
 
     fun styles(context: Context): List<MarkStyle> = MarkStyle.decode(prefs(context).getString("styles", null))
 

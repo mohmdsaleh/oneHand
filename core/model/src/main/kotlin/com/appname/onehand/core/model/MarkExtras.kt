@@ -93,6 +93,36 @@ object Inpaint {
     }
 }
 
+/** What a measuring line says: the value typed on it, or its length in the unit of a line that has one. */
+object Calibration {
+    private val number = Regex("^\\s*([0-9]+(?:[.,٫][0-9]+)?)\\s*(.*)$")
+
+    private fun latin(text: String) = text.map { c ->
+        when (c) {
+            in '٠'..'٩' -> '0' + (c - '٠')
+            in '۰'..'۹' -> '0' + (c - '۰')
+            else -> c
+        }
+    }.joinToString("")
+
+    /** "20 cm" is 20 and "cm"; null when the text does not start with a number above zero. */
+    fun parse(text: String): Pair<Float, String>? {
+        val found = number.find(latin(text)) ?: return null
+        val value = found.groupValues[1].replace(',', '.').replace('٫', '.').toFloatOrNull() ?: return null
+        return if (value > 0f) value to found.groupValues[2].trim() else null
+    }
+
+    /** [reference] is the length in pixels of the line that was given a value, and that value. */
+    fun label(length: Float, reference: Pair<Float, Pair<Float, String>>?): String {
+        if (reference == null || reference.first <= 0f) return "${length.roundToInt()} px"
+        val (pixels, known) = reference
+        val value = length * known.first / pixels
+        val tenths = (value * 10).roundToInt()
+        val shown = if (tenths % 10 == 0 || value >= 100f) value.roundToInt().toString() else "${tenths / 10}.${tenths % 10}"
+        return if (known.second.isEmpty()) shown else "$shown ${known.second}"
+    }
+}
+
 /** The look around a picture that is about to be shared. */
 data class FrameStyle(val background: Int = 0, val padding: Int = 1, val round: Boolean = true, val shadow: Boolean = true, val phone: Boolean = false) {
     companion object {

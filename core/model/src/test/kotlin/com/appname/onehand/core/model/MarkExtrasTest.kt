@@ -54,6 +54,40 @@ class MarkExtrasTest {
         assertEquals(300f, shape.to.x - shape.from.x, 12f)
     }
 
+    private fun loop(vararg corners: Pt): List<Pt> {
+        val all = corners.toList() + corners.first()
+        return all.zipWithNext().flatMap { (p, q) -> (0 until 25).map { Pt(p.x + (q.x - p.x) * it / 25f, p.y + (q.y - p.y) * it / 25f) } } + corners.first()
+    }
+
+    @Test
+    fun squaresStaySquares() {
+        // A shaky square with rounded corners, which used to be taken for a circle.
+        val square = loop(
+            Pt(20f, 0f), Pt(100f, 4f), Pt(180f, 0f), Pt(200f, 20f), Pt(196f, 100f), Pt(200f, 180f),
+            Pt(180f, 200f), Pt(100f, 196f), Pt(20f, 200f), Pt(0f, 180f), Pt(4f, 100f), Pt(0f, 20f),
+        )
+        assertEquals(MarkTool.RECT, ShapeRecognizer.recognize(square, 20f)!!.tool)
+        val circle = (0..80).map { Pt(100f + 100f * kotlin.math.cos(it * Math.PI / 40).toFloat(), 100f + 100f * kotlin.math.sin(it * Math.PI / 40).toFloat()) }
+        assertEquals(MarkTool.OVAL, ShapeRecognizer.recognize(circle, 20f)!!.tool)
+        assertEquals(MarkTool.TRIANGLE, ShapeRecognizer.recognize(loop(Pt(100f, 0f), Pt(200f, 180f), Pt(0f, 180f)), 20f)!!.tool)
+        // Upside down has no ready shape: it is left as drawn, not turned the other way up.
+        assertNull(ShapeRecognizer.recognize(loop(Pt(0f, 0f), Pt(200f, 0f), Pt(100f, 180f)), 20f))
+    }
+
+    @Test
+    fun mostUsedFirst() {
+        assertEquals(listOf("c", "d", "a"), MostUsed.top(mapOf("c" to 5, "d" to 2), listOf("a", "b", "c"), 3))
+    }
+
+    @Test
+    fun measuresInOwnUnit() {
+        assertEquals(20f to "cm", Calibration.parse("20 cm"))
+        assertEquals(2.5f to "سم", Calibration.parse("٢٫٥ سم"))
+        assertNull(Calibration.parse("abc"))
+        assertEquals("300 px", Calibration.label(300f, null))
+        assertEquals("7.5 cm", Calibration.label(150f, 200f to (10f to "cm")))
+    }
+
     @Test
     fun gifReadsBack() {
         val w = 120

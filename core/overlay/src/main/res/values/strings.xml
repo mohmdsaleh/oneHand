@@ -459,4 +459,13 @@
     <string name="pages_remove">Take this picture out</string>
     <string name="pages_share_all">Share all</string>
     <string name="pages_full">Eight pictures at most</string>
+    <string name="markup_size_down">Smaller</string>
+    <string name="markup_size_up">Larger</string>
+    <string name="markup_keyboard">Show keyboard</string>
+    <string name="markup_type_value">✎ Type the value (e.g. 20 cm)</string>
+    <string name="phrase_here">Here</string>
+    <string name="phrase_important">Important</string>
+    <string name="phrase_wrong">Wrong</string>
+    <string name="phrase_correct">Correct</string>
+    <string name="phrase_removed">Removed</string>
 </resources>

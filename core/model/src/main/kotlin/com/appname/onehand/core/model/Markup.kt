@@ -249,38 +249,70 @@ object ShapeRecognizer {
         return null
     }
 
-    /** Which closed shape a loop is. */
+    /**
+     * Which closed shape a loop is: the one whose outline the drawn points stay closest to. Null when none is close,
+     * so that the drawing is left as it was made.
+     */
     private fun closed(points: List<Pt>, diag: Float): Shape? {
-        val l = points.minOf { it.x }
-        val r = points.maxOf { it.x }
-        val t = points.minOf { it.y }
-        val b = points.maxOf { it.y }
-        val area = abs(points.indices.sumOf { i ->
-            val p = points[i]
-            val q = points[(i + 1) % points.size]
-            (p.x * q.y - q.x * p.y).toDouble()
-        }.toFloat()) / 2f
-        val boxArea = (r - l) * (b - t)
-        if (boxArea <= 0f) return null
-        val fill = area / boxArea
-        val corners = simplify(points, diag * 0.08f).let { if (hypot(it.first().x - it.last().x, it.first().y - it.last().y) < diag * 0.28f) it.size - 1 else it.size }
-        val box = Pt(l, t) to Pt(r, b)
-        return when {
-            fill > 0.86f -> Shape(MarkTool.RECT, box.first, box.second)
-            fill in 0.66f..0.86f -> {
-                // Nearly as wide as tall: a true circle.
-                val w = r - l
-                val h = b - t
-                if (min(w, h) / max(w, h) > 0.85f) {
-                    val d = (w + h) / 2f
-                    val cx = (l + r) / 2f
-                    val cy = (t + b) / 2f
-                    Shape(MarkTool.OVAL, Pt(cx - d / 2, cy - d / 2), Pt(cx + d / 2, cy + d / 2))
-                } else Shape(MarkTool.OVAL, box.first, box.second)
-            }
-            fill in 0.36f..0.66f && corners in 3..4 -> Shape(MarkTool.TRIANGLE, box.first, box.second)
-            else -> null
+        val even = resample(points, 120)
+        val l = even.minOf { it.x }
+        val r = even.maxOf { it.x }
+        val t = even.minOf { it.y }
+        val b = even.maxOf { it.y }
+        val w = r - l
+        val h = b - t
+        if (w <= 0f || h <= 0f) return null
+        val cx = (l + r) / 2f
+        val cy = (t + b) / 2f
+        fun off(distance: (Pt) -> Float) = even.sumOf { distance(it).toDouble() }.toFloat() / even.size / diag
+        val rect = off { minOf(it.x - l, r - it.x, it.y - t, b - it.y) }
+        val oval = off {
+            val k = hypot((it.x - cx) / (w / 2f), (it.y - cy) / (h / 2f))
+            val from = hypot(it.x - cx, it.y - cy)
+            if (k < 0.01f) min(w, h) / 2f else abs(from - from / k)
         }
+        val apex = Pt(cx, t)
+        val left = Pt(l, b)
+        val right = Pt(r, b)
+        val triangle = off { minOf(toSide(it, apex, left), toSide(it, left, right), toSide(it, right, apex)) }
+        val best = minOf(rect, oval, triangle)
+        if (best > 0.055f) return null
+        val tool = when (best) {
+            rect -> MarkTool.RECT
+            triangle -> MarkTool.TRIANGLE
+            else -> MarkTool.OVAL
+        }
+        // Nearly as wide as tall: a true square or circle.
+        if (tool != MarkTool.TRIANGLE && min(w, h) / max(w, h) > 0.85f) {
+            val d = (w + h) / 2f
+            return Shape(tool, Pt(cx - d / 2, cy - d / 2), Pt(cx + d / 2, cy + d / 2))
+        }
+        return Shape(tool, Pt(l, t), Pt(r, b))
+    }
+
+    private fun toSide(p: Pt, a: Pt, b: Pt): Float {
+        val dx = b.x - a.x
+        val dy = b.y - a.y
+        val len = dx * dx + dy * dy
+        val t = if (len == 0f) 0f else (((p.x - a.x) * dx + (p.y - a.y) * dy) / len).coerceIn(0f, 1f)
+        return hypot(p.x - a.x - dx * t, p.y - a.y - dy * t)
+    }
+
+    /** Points evenly spaced along the path, so that slow parts of a stroke do not count for more. */
+    private fun resample(points: List<Pt>, count: Int): List<Pt> {
+        val lengths = points.zipWithNext().map { (a, b) -> hypot(b.x - a.x, b.y - a.y) }
+        val total = lengths.sum()
+        if (total <= 0f) return points
+        val out = ArrayList<Pt>(count)
+        var i = 0
+        var passed = 0f
+        for (n in 0 until count) {
+            val at = total * n / count
+            while (i < lengths.lastIndex && passed + lengths[i] < at) passed += lengths[i++]
+            val f = if (lengths[i] == 0f) 0f else (at - passed) / lengths[i]
+            out.add(Pt(points[i].x + (points[i + 1].x - points[i].x) * f, points[i].y + (points[i + 1].y - points[i].y) * f))
+        }
+        return out
     }
 
     /** Lines within a few degrees of level or upright are made exactly so. */

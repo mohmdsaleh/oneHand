@@ -460,4 +460,13 @@
     <string name="pages_remove">إخراج هذه الصورة</string>
     <string name="pages_share_all">مشاركة الكل</string>
     <string name="pages_full">ثماني صور كحد أقصى</string>
+    <string name="markup_size_down">أصغر</string>
+    <string name="markup_size_up">أكبر</string>
+    <string name="markup_keyboard">إظهار لوحة المفاتيح</string>
+    <string name="markup_type_value">✎ اكتب القيمة (مثلًا 20 سم)</string>
+    <string name="phrase_here">هنا</string>
+    <string name="phrase_important">مهم</string>
+    <string name="phrase_wrong">خطأ</string>
+    <string name="phrase_correct">صحيح</string>
+    <string name="phrase_removed">حُذفت العبارة</string>
 </resources>

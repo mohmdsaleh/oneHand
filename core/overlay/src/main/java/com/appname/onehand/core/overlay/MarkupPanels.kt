@@ -2,6 +2,21 @@ package com.appname.onehand.core.overlay
 
 import android.content.Context
 import androidx.compose.foundation.Image
+import kotlin.math.roundToInt
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.material3.Slider
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -191,4 +206,99 @@ internal fun PageBar(page: Int, count: Int, onPage: (Int) -> Unit, onRemove: () 
             Text(stringResource(R.string.pages_share_all), Modifier.clickable(onClick = onShare).padding(8.dp), style = MaterialTheme.typography.labelLarge)
         }
     }
+}
+
+/** Size with a slider for big changes and two buttons for single steps. */
+@Composable
+internal fun SizeSlider(view: MarkupView, version: Int, onChanged: () -> Unit, modifier: Modifier = Modifier) {
+    val size = if (version >= 0) view.shownWeight else 0f
+    fun step(by: Float) {
+        view.weight = (view.shownWeight + by).coerceIn(1f, MAX_WEIGHT)
+        onChanged()
+    }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        IconAct(Icons.Rounded.Remove, R.string.markup_size_down, size = 30) { step(-1f) }
+        Slider(
+            value = size.coerceIn(1f, MAX_WEIGHT),
+            onValueChange = { view.beginAdjust(); view.weight = it; onChanged() },
+            onValueChangeFinished = { view.endAdjust() },
+            valueRange = 1f..MAX_WEIGHT,
+            modifier = Modifier.weight(1f),
+        )
+        IconAct(Icons.Rounded.Add, R.string.markup_size_up, size = 30) { step(1f) }
+        Box(Modifier.width(30.dp), contentAlignment = Alignment.Center) {
+            Text("${size.roundToInt()}", style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+private const val MAX_WEIGHT = 60f
+
+/** Any colour: a square for how strong and how light, a strip for the hue, a slider for how solid. */
+@Composable
+internal fun ColorPicker(view: MarkupView, version: Int, onChanged: () -> Unit, onPicked: (Int) -> Unit) {
+    val hsv = remember {
+        val out = FloatArray(3)
+        android.graphics.Color.colorToHSV(view.shownColor, out)
+        out
+    }
+    var hue by remember { mutableStateOf(hsv[0]) }
+    var sat by remember { mutableStateOf(hsv[1]) }
+    var light by remember { mutableStateOf(hsv[2]) }
+    fun apply() {
+        view.color = android.graphics.Color.HSVToColor(floatArrayOf(hue, sat, light))
+        onChanged()
+    }
+    fun finish() {
+        view.endAdjust()
+        onPicked(view.color)
+    }
+    Column(Modifier.padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Drag(Modifier.fillMaxWidth().height(110.dp), view, ::finish, { x, y -> sat = x; light = 1f - y; apply() }) {
+            drawRect(Brush.horizontalGradient(listOf(Color.White, Color.hsv(hue, 1f, 1f))))
+            drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black)))
+            val at = Offset(sat * size.width, (1f - light) * size.height)
+            drawCircle(Color.Black, 10.dp.toPx(), at, style = Stroke(3.dp.toPx()))
+            drawCircle(Color.White, 10.dp.toPx(), at, style = Stroke(1.5f.dp.toPx()))
+        }
+        Drag(Modifier.fillMaxWidth().height(24.dp), view, ::finish, { x, _ -> hue = x * 359f; apply() }) {
+            drawRect(Brush.horizontalGradient((0..6).map { Color.hsv(it * 60f % 360f, 1f, 1f) }))
+            val x = hue / 359f * size.width
+            drawLine(Color.Black, Offset(x, 0f), Offset(x, size.height), 6.dp.toPx())
+            drawLine(Color.White, Offset(x, 0f), Offset(x, size.height), 2.dp.toPx())
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            check(version >= 0)
+            Text(stringResource(R.string.snip_opacity), style = MaterialTheme.typography.labelMedium)
+            Slider(value = view.opacity, onValueChange = { view.beginAdjust(); view.opacity = it; onChanged() }, onValueChangeFinished = { view.endAdjust() }, valueRange = 0.2f..1f, modifier = Modifier.weight(1f))
+        }
+    }
+}
+
+/** A surface that reports where the finger is, as parts of its width and height. */
+@Composable
+private fun Drag(modifier: Modifier, view: MarkupView, onDone: () -> Unit, onAt: (Float, Float) -> Unit, draw: DrawScope.() -> Unit) {
+    val at by rememberUpdatedState(onAt)
+    val done by rememberUpdatedState(onDone)
+    Canvas(
+        modifier.clip(RoundedCornerShape(10.dp)).pointerInput(view) {
+            awaitEachGesture {
+                val first = awaitFirstDown()
+                view.beginAdjust()
+                fun report(x: Float, y: Float) = at((x / size.width).coerceIn(0f, 1f), (y / size.height).coerceIn(0f, 1f))
+                report(first.position.x, first.position.y)
+                try {
+                    while (true) {
+                        val change = awaitPointerEvent().changes.firstOrNull { it.id == first.id } ?: break
+                        if (!change.pressed) break
+                        change.consume()
+                        report(change.position.x, change.position.y)
+                    }
+                } finally {
+                    done()
+                }
+            }
+        },
+        onDraw = draw,
+    )
 }
