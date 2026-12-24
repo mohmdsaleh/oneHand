@@ -1,6 +1,25 @@
 package com.appname.onehand.core.overlay
 
 import android.graphics.Bitmap
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import com.appname.onehand.core.model.EdgeSnap
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.rounded.Straighten
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -91,6 +110,13 @@ internal fun SnipPanel(shot: Bitmap, mode: SnipMode, elements: List<SelBox>, sho
     /** What the magnifier looks at, and where the finger is; both null when no corner or edge is held. */
     var focus by remember { mutableStateOf<Offset?>(null) }
     var finger by remember { mutableStateOf(Offset.Zero) }
+    /** The corner or edge the arrows move. */
+    var picked by remember { mutableStateOf(BoxGrab.BR) }
+    var sticky by remember { mutableStateOf(SnipChoices.sticky) }
+    var nudging by remember { mutableStateOf(false) }
+    var nudges by remember { mutableStateOf(0) }
+    /** Where the button bar stays while an arrow is held, so it does not creep from under the finger. */
+    var heldBarY by remember { mutableStateOf<Int?>(null) }
     var showAll by remember { mutableStateOf(showElements) }
     var barHeight by remember { mutableStateOf(0) }
     val image = remember(shot) { shot.asImageBitmap() }
@@ -103,10 +129,11 @@ internal fun SnipPanel(shot: Bitmap, mode: SnipMode, elements: List<SelBox>, sho
         if (b == null || size.width == 0 || size.height == 0) return shot
         val sx = shot.width.toFloat() / size.width
         val sy = shot.height.toFloat() / size.height
-        val l = (b.l * sx).toInt().coerceIn(0, shot.width - 1)
-        val t = (b.t * sy).toInt().coerceIn(0, shot.height - 1)
-        val w = (b.w * sx).toInt().coerceIn(1, shot.width - l)
-        val h = (b.h * sy).toInt().coerceIn(1, shot.height - t)
+        // Rounded, so that one press of an arrow is exactly one pixel of the picture.
+        val l = (b.l * sx).roundToInt().coerceIn(0, shot.width - 1)
+        val t = (b.t * sy).roundToInt().coerceIn(0, shot.height - 1)
+        val w = ((b.r * sx).roundToInt() - l).coerceIn(1, shot.width - l)
+        val h = ((b.b * sy).roundToInt() - t).coerceIn(1, shot.height - t)
         return Bitmap.createBitmap(shot, l, t, w, h)
     }
 
@@ -114,6 +141,28 @@ internal fun SnipPanel(shot: Bitmap, mode: SnipMode, elements: List<SelBox>, sho
         val b = box
         val sx = if (size.width > 0) shot.width.toFloat() / size.width else 1f
         onDone(SnipResult(action, cut(), ((b?.l ?: 0f) * sx).toInt(), ((b?.t ?: 0f) * sx).toInt()))
+    }
+
+    fun nudge(dx: Int, dy: Int, minSide: Float) {
+        val b = box ?: return
+        if (size.width == 0) return
+        val next = SelectionBox.drag(
+            b, picked, dx * size.width.toFloat() / shot.width, dy * size.height.toFloat() / shot.height,
+            size.width.toFloat(), size.height.toFloat(), minSide,
+        )
+        box = next
+        val at = SelectionBox.held(next, picked, (next.l + next.r) / 2f, (next.t + next.b) / 2f) ?: return
+        focus = Offset(at.first, at.second)
+        finger = focus!!
+        nudges++
+    }
+
+    // The magnifier stays a moment after the last arrow press.
+    LaunchedEffect(nudges, nudging) {
+        if (nudges > 0 && !nudging && !dragging) {
+            delay(900)
+            focus = null
+        }
     }
 
     // Taps here are ours: they must not reach the panel root, which would close it.
@@ -131,6 +180,16 @@ internal fun SnipPanel(shot: Bitmap, mode: SnipMode, elements: List<SelBox>, sho
                     var moved = false
                     val w = size.width.toFloat()
                     val h = size.height.toFloat()
+                    if (grab != BoxGrab.NONE && grab != BoxGrab.MOVE) picked = grab
+                    val near = 9.dp.toPx()
+                    val targets = if (w > 0f && h > 0f) {
+                        val sx = w / shot.width
+                        val sy = h / shot.height
+                        candidates.map { SelBox(it.l * sx, it.t * sy, it.r * sx, it.b * sy) }
+                            .filter { it.w >= minSide && it.h >= minSide }
+                    } else {
+                        emptyList()
+                    }
                     fun look(at: Offset) {
                         finger = at
                         val now = box
@@ -154,18 +213,24 @@ internal fun SnipPanel(shot: Bitmap, mode: SnipMode, elements: List<SelBox>, sho
                             dragging = true
                         }
                         if (moved) {
-                            box = if (grab != BoxGrab.NONE && before != null) {
-                                SelectionBox.drag(before, grab, p.x - from.x, p.y - from.y, w, h, minSide)
+                            val held = if (before != null) grab else BoxGrab.NONE
+                            val free = if (before != null && held != BoxGrab.NONE) {
+                                SelectionBox.drag(before, held, p.x - from.x, p.y - from.y, w, h, minSide)
                             } else {
                                 SnipGeometry.fromCorners(from.x, from.y, p.x, p.y, w, h)
                             }
+                            box = if (sticky) EdgeSnap.snap(free, held, targets, near, w, h) else free
                             change.consume()
                             look(p)
                         }
                     }
                     focus = null
                     dragging = false
-                    if (!moved && w > 0f && h > 0f) {
+                    // A tap right on a handle only chooses it for the arrows.
+                    val onHandle = before != null && grab != BoxGrab.NONE && grab != BoxGrab.MOVE &&
+                        SelectionBox.held(before, grab, (before.l + before.r) / 2f, (before.t + before.b) / 2f)
+                            ?.let { hypot(it.first - from.x, it.second - from.y) <= 14.dp.toPx() } == true
+                    if (!moved && !onHandle && w > 0f && h > 0f) {
                         val sx = w / shot.width
                         val sy = h / shot.height
                         val inView = candidates.map { SelBox(it.l * sx, it.t * sy, it.r * sx, it.b * sy) }
@@ -198,6 +263,11 @@ internal fun SnipPanel(shot: Bitmap, mode: SnipMode, elements: List<SelBox>, sho
                     drawCircle(Color.White, 7.dp.toPx(), it)
                     drawCircle(Color(0xFF1E88E5), 4.5f.dp.toPx(), it)
                 }
+                // The one the arrows move.
+                SelectionBox.held(b, picked, cx, cy)?.let {
+                    drawCircle(Color.White, 10.dp.toPx(), Offset(it.first, it.second))
+                    drawCircle(Color(0xFFFFB300), 7.dp.toPx(), Offset(it.first, it.second))
+                }
             } else {
                 drawRect(veil.copy(alpha = 0.3f))
             }
@@ -220,7 +290,7 @@ internal fun SnipPanel(shot: Bitmap, mode: SnipMode, elements: List<SelBox>, sho
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 shadowElevation = 8.dp,
-                modifier = Modifier.offset { IntOffset(0, y.coerceAtLeast(0)) }.padding(horizontal = 12.dp).fillMaxWidth()
+                modifier = Modifier.offset { IntOffset(0, heldBarY ?: y.coerceAtLeast(0)) }.padding(horizontal = 12.dp).fillMaxWidth()
                     .onSizeChanged { barHeight = it.height }
                     .pointerInput(Unit) { detectTapGestures { } },
             ) {
@@ -247,12 +317,73 @@ internal fun SnipPanel(shot: Bitmap, mode: SnipMode, elements: List<SelBox>, sho
                             }
                         }
                         IconAct(Icons.Rounded.Visibility, R.string.snip_show_elements, selected = showAll) { showAll = !showAll }
+                        IconAct(Icons.Rounded.Straighten, R.string.snip_sticky, selected = sticky) { sticky = !sticky; SnipChoices.sticky = sticky }
                         if (box != null) IconAct(Icons.Rounded.Fullscreen, R.string.snip_whole) { box = null }
                         IconAct(Icons.Rounded.Close, R.string.ocr_cancel, onClick = onCancel)
+                    }
+                    if (box != null) {
+                        val minSide = with(LocalDensity.current) { 14.dp.toPx() }
+                        val press = { down: Boolean ->
+                            nudging = down
+                            heldBarY = if (down) y.coerceAtLeast(0) else null
+                        }
+                        // Arrows point the same way in Arabic.
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    stringResource(R.string.snip_nudge), style = MaterialTheme.typography.labelMedium,
+                                    modifier = Modifier.padding(end = 6.dp),
+                                )
+                                Arrow(Icons.Rounded.KeyboardArrowLeft, press) { nudge(-1, 0, minSide) }
+                                Arrow(Icons.Rounded.KeyboardArrowUp, press) { nudge(0, -1, minSide) }
+                                Arrow(Icons.Rounded.KeyboardArrowDown, press) { nudge(0, 1, minSide) }
+                                Arrow(Icons.Rounded.KeyboardArrowRight, press) { nudge(1, 0, minSide) }
+                            }
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+/** Choices that stay while the app is running. */
+private object SnipChoices {
+    var sticky = true
+}
+
+/** One pixel on a press; holding it repeats. */
+@Composable
+private fun Arrow(icon: ImageVector, pressed: (Boolean) -> Unit, step: () -> Unit) {
+    val onStep by rememberUpdatedState(step)
+    val onPressed by rememberUpdatedState(pressed)
+    val scope = rememberCoroutineScope()
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        modifier = Modifier.padding(3.dp).size(42.dp).pointerInput(Unit) {
+            detectTapGestures(
+                onPress = {
+                    onPressed(true)
+                    onStep()
+                    val repeat = scope.launch {
+                        delay(350)
+                        while (true) {
+                            onStep()
+                            delay(45)
+                        }
+                    }
+                    try {
+                        tryAwaitRelease()
+                    } finally {
+                        repeat.cancel()
+                        onPressed(false)
+                    }
+                },
+            )
+        },
+    ) {
+        Box(contentAlignment = Alignment.Center) { Icon(icon, null) }
     }
 }
 

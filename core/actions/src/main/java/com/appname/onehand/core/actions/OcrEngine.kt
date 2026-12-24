@@ -64,6 +64,49 @@ class OcrEngine(private val context: Context) {
         }
     }
 
+    /** A word and where it is, in the pixels of the picture that was given. */
+    data class Word(val text: String, val box: android.graphics.Rect)
+
+    /** The words of the picture, grouped into their lines. */
+    suspend fun words(source: Bitmap): Result<List<List<Word>>> = withContext(Dispatchers.Default) {
+        runCatching {
+            val dir = prepareData()
+            val prepared = prepare(source)
+            // The picture may have been enlarged for reading; boxes go back to its real size.
+            val back = source.width.toFloat() / prepared.width
+            val api = TessBaseAPI()
+            try {
+                check(api.init(dir.absolutePath, com.appname.onehand.core.model.OcrLanguage.BOTH.tess)) { "The text reader could not start" }
+                api.setPageSegMode(TessBaseAPI.PageSegMode.PSM_AUTO)
+                api.setImage(prepared)
+                api.getUTF8Text()
+                val lines = ArrayList<ArrayList<Word>>()
+                val iterator = api.getResultIterator() ?: return@runCatching lines
+                val word = TessBaseAPI.PageIteratorLevel.RIL_WORD
+                var lineTop = -1
+                iterator.begin()
+                do {
+                    val text = iterator.getUTF8Text(word)
+                    if (!text.isNullOrBlank()) {
+                        val box = iterator.getBoundingRect(word)
+                        val line = iterator.getBoundingRect(TessBaseAPI.PageIteratorLevel.RIL_TEXTLINE)
+                        if (lines.isEmpty() || line.top != lineTop) lines.add(ArrayList())
+                        lineTop = line.top
+                        val real = android.graphics.Rect(
+                            (box.left * back).toInt(), (box.top * back).toInt(), (box.right * back).toInt(), (box.bottom * back).toInt(),
+                        )
+                        lines.last().add(Word(text.trim(), real))
+                    }
+                } while (iterator.next(word))
+                iterator.delete()
+                lines
+            } finally {
+                api.recycle()
+                if (prepared !== source) prepared.recycle()
+            }
+        }
+    }
+
     /** Copies the language files out of the app once; Tesseract needs them as real files in a "tessdata" folder. */
     private fun prepareData(): File {
         val root = File(context.filesDir, "ocr")

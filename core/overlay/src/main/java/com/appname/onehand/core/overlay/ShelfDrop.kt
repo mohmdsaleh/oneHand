@@ -29,7 +29,7 @@ internal object ShelfDrop {
     /** Copies the dropped entries off the main thread, then reports how many were kept. */
     fun take(context: Context, clip: ClipData, done: (added: Int, total: Int) -> Unit) {
         val app = context.applicationContext
-        val mime = clip.description.filterMimeTypes("image/*")?.firstOrNull()
+        val mime = clip.description.filterMimeTypes("*/*")?.firstOrNull { it != "text/plain" && it != "text/uri-list" }
         Thread {
             var added = 0
             val total = minOf(clip.itemCount, 20)
@@ -38,7 +38,7 @@ internal object ShelfDrop {
                 val uri = entry.uri
                 var ok = false
                 if (uri != null && uri.scheme == "content" && uri.authority != app.packageName + ".shelf") {
-                    ok = runCatching { ShelfStore.addImage(app, uri, mime) }.getOrDefault(false)
+                    ok = runCatching { ShelfStore.addUri(app, uri, mime) }.getOrDefault(false)
                 }
                 if (!ok) {
                     val text = entry.text?.toString() ?: entry.htmlText?.let { android.text.Html.fromHtml(it, 0).toString() } ?: uri?.takeIf { it.scheme == "http" || it.scheme == "https" }?.toString()

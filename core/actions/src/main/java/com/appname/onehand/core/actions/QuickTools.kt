@@ -32,6 +32,27 @@ object ClipboardHistory {
     private val _items = MutableStateFlow<List<String>>(emptyList())
     val items: StateFlow<List<String>> = _items.asStateFlow()
 
+    private const val PINS = "clip_pins"
+    private val _pinned = MutableStateFlow<List<String>?>(null)
+
+    /** Kept copies. Unlike the history these are saved, because the person asked for each one. */
+    fun pinned(context: Context): StateFlow<List<String>?> {
+        if (_pinned.value == null) {
+            _pinned.value = runCatching {
+                val array = org.json.JSONArray(context.getSharedPreferences(PINS, Context.MODE_PRIVATE).getString("list", "[]"))
+                (0 until array.length()).map { array.getString(it) }
+            }.getOrDefault(emptyList())
+        }
+        return _pinned.asStateFlow()
+    }
+
+    fun togglePin(context: Context, text: String) {
+        val now = pinned(context).value.orEmpty()
+        val next = if (text in now) now - text else (listOf(text) + now).take(30)
+        _pinned.value = next
+        context.getSharedPreferences(PINS, Context.MODE_PRIVATE).edit().putString("list", org.json.JSONArray(next).toString()).apply()
+    }
+
     /** Reads the current clip (if Android allows it right now) and adds it. */
     fun capture(context: Context) {
         val text = runCatching {

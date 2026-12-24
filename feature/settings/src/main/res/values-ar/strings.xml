@@ -450,4 +450,10 @@
     <string name="floating_lock_sub">تُغلق نوافذ الإشعارات والملاحظات وغيرها عند انطفاء الشاشة أو قفل الجوال، فلا تبقى فوق شاشة القفل.</string>
     <string name="snip_elements">اللقطة الذكية تُظهر العناصر</string>
     <string name="snip_elements_sub">تحديد الصور والنصوص المتعرَّف عليها فور فتحها</string>
+    <string name="kb_custom_row">صف أزرارك الخاص</string>
+    <string name="kb_custom_row_sub">انقر زرًا بالأسفل لإضافته. وانقر زرًا في صفك لنقله أو حذفه. ويمكنك الكتابة أيضًا: ^S تعني Ctrl+S.</string>
+    <string name="kb_custom_left">نقل يسارًا</string>
+    <string name="kb_custom_right">نقل يمينًا</string>
+    <string name="kb_custom_remove">حذف</string>
+    <string name="snippet_vars" formatted="false">مثال: الاختصار @@ يمكن أن يحمل بريدك. وداخل النص تُملأ {date} و{time} و{datetime} و{clip} عند الاستخدام.</string>
 </resources>

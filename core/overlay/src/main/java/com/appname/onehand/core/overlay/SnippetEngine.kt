@@ -3,6 +3,10 @@ package com.appname.onehand.core.overlay
 import android.os.Bundle
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import com.appname.onehand.core.actions.ClipboardHistory
+import com.appname.onehand.core.model.SnippetVars
+import java.text.DateFormat
+import java.util.Date
 import com.appname.onehand.core.model.AppSettings
 import com.appname.onehand.core.model.SnippetMatch
 import com.appname.onehand.core.model.SnippetMatcher
@@ -65,7 +69,14 @@ class SnippetEngine(
     }
 
     private fun replace(node: AccessibilityNodeInfo, text: CharSequence, m: SnippetMatch, replacement: String) {
-        val (updated, caret) = SnippetMatcher.apply(text, m, replacement)
+        val now = Date()
+        val filled = SnippetVars.expand(
+            replacement,
+            date = DateFormat.getDateInstance(DateFormat.MEDIUM).format(now),
+            time = DateFormat.getTimeInstance(DateFormat.SHORT).format(now),
+            clip = ClipboardHistory.items.value.firstOrNull().orEmpty(),
+        )
+        val (updated, caret) = SnippetMatcher.apply(text, m, filled)
         ignoreUntil = System.currentTimeMillis() + 500
         shownFor = null
         val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, updated) }

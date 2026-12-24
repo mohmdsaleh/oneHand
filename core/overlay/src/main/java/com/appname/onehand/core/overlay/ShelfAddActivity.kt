@@ -27,7 +27,7 @@ class ShelfAddActivity : Activity() {
     private fun save(incoming: Intent): Int {
         if (incoming.action == Intent.ACTION_PROCESS_TEXT) {
             val selected = incoming.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString().orEmpty()
-            return if (ShelfStore.addText(this, selected)) 1 else 0
+            return if (ShelfStore.addText(this, selected, from())) 1 else 0
         }
         val streams: List<Uri> = if (incoming.action == Intent.ACTION_SEND_MULTIPLE) {
             incoming.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
@@ -36,11 +36,18 @@ class ShelfAddActivity : Activity() {
         }
         // Only content of other apps; a file path could point back into this app's own data.
         var added = streams.filter { it.scheme == "content" && it.authority != "$packageName.shelf" }
-            .take(MAX_AT_ONCE).count { ShelfStore.addImage(this, it, incoming.type) }
+            .take(MAX_AT_ONCE).count { ShelfStore.addUri(this, it, incoming.type, from()) }
         val text = incoming.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()
-        if (ShelfStore.addText(this, text)) added++
+        // A file often comes with a caption; on its own it is not worth an item of its own.
+        if ((streams.isEmpty() || added == 0) && ShelfStore.addText(this, text, from())) added++
         return added
     }
+
+    /** Label of the app that shared, as far as Android tells. */
+    private fun from(): String = runCatching {
+        val pkg = referrer?.takeIf { it.scheme == "android-app" }?.host ?: return ""
+        packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+    }.getOrDefault("")
 
     private companion object {
         const val MAX_AT_ONCE = 20

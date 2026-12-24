@@ -67,6 +67,14 @@ fun SnippetsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMo
     ScreenList {
         item { ScreenHeader(stringResource(R.string.snip_title), stringResource(R.string.snip_sub), onBack) }
         item {
+            androidx.compose.material3.Text(
+                stringResource(R.string.snippet_vars),
+                androidx.compose.ui.Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        item {
             SwitchRow(
                 title = stringResource(R.string.snip_enable), subtitle = stringResource(R.string.snip_enable_sub),
                 checked = s.snippetsEnabled, onCheckedChange = { v -> viewModel.edit { it.copy(snippetsEnabled = v) } }, pos = GroupPos.SINGLE,

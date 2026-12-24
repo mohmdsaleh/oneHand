@@ -112,6 +112,12 @@ class EdgeAccessibilityService : AccessibilityService(), ActionHost {
             repository.edit { st -> st.copy(rings = st.rings.map { if (it.id == ringId) it.copy(items = refs) else it }) }
         }
         AppLog.init(this)
+        // What goes on the shelf remembers which app it came from.
+        ShelfStore.currentSource = {
+            currentPackage?.let { pkg ->
+                runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrNull()
+            }.orEmpty()
+        }
         AppLog.log("Service", "Connected")
         scope.cancel()
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -210,6 +216,13 @@ class EdgeAccessibilityService : AccessibilityService(), ActionHost {
                 updateWindows()
                 updateKeyguard()
                 reevaluate()
+            }
+
+            AccessibilityEvent.TYPE_VIEW_CLICKED, AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED -> {
+                val group = overlay ?: return
+                if (group.wantsCopies && event.packageName?.toString() != packageName &&
+                    com.appname.onehand.core.model.CopyWords.isCopy(event.text + event.contentDescription)
+                ) group.copyDetected()
             }
 
             AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> snippets.onTextChanged(event)
@@ -440,6 +453,18 @@ class EdgeAccessibilityService : AccessibilityService(), ActionHost {
         }
     }
 
+    override fun openDrawings() {
+        overlay?.openDrawings()
+    }
+
+    override fun toggleCollect() {
+        overlay?.toggleCollect()
+    }
+
+    override fun openTextEditor() {
+        overlay?.openEditor()
+    }
+
     override fun startLongShot() {
         overlay?.startLongShot()
     }
@@ -502,7 +527,8 @@ class EdgeAccessibilityService : AccessibilityService(), ActionHost {
 
     override fun insertText(text: String): Boolean {
         val node = focusedField()
-        if (node != null && node.isEditable) {
+        // A password field reports dots instead of its letters, so rewriting it would destroy the password.
+        if (node != null && node.isEditable && !node.isPassword) {
             val current = node.text?.toString().orEmpty()
             // A hint is reported as the text of an empty field; treat it as empty.
             val shown = if (node.isShowingHintText) "" else current
@@ -614,6 +640,41 @@ class EdgeAccessibilityService : AccessibilityService(), ActionHost {
             putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, caret)
         }
         return node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, args)
+    }
+
+    override fun transformField(change: (com.appname.onehand.core.model.EditState) -> com.appname.onehand.core.model.EditState?): Boolean {
+        val node = focusedField() ?: return false
+        // The cached copy may be a step behind after a quick series of moves.
+        node.refresh()
+        if (!node.isEditable) return false
+        val text = if (node.isShowingHintText) "" else node.text?.toString().orEmpty()
+        val start = node.textSelectionStart.takeIf { it in 0..text.length } ?: text.length
+        val end = node.textSelectionEnd.takeIf { it in 0..text.length } ?: start
+        val out = change(com.appname.onehand.core.model.EditState(text, start, end)) ?: return false
+        if (out.text != text) {
+            if (node.isPassword) return false
+            val args = android.os.Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, out.text) }
+            if (!node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return false
+        }
+        val selection = android.os.Bundle().apply {
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, out.start)
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, out.end)
+        }
+        return node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, selection)
+    }
+
+    override fun fieldCommand(letter: Char): Boolean {
+        if (letter == 'a') {
+            return transformField { com.appname.onehand.core.model.TextMoves.select(it, com.appname.onehand.core.model.SelectUnit.ALL) }
+        }
+        val node = focusedField() ?: return false
+        val action = when (letter) {
+            'c' -> AccessibilityNodeInfo.ACTION_COPY
+            'x' -> AccessibilityNodeInfo.ACTION_CUT
+            'v' -> AccessibilityNodeInfo.ACTION_PASTE
+            else -> return false
+        }
+        return node.performAction(action)
     }
 
     override fun pasteClipboard(): Boolean {

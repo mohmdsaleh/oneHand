@@ -124,6 +124,11 @@ class OverlayGroup(
     fun shelfScreenshot() = default.shelfScreenshot()
     fun startSnip() = default.startSnip()
     fun startLongShot() = default.startLongShot()
+    fun openDrawings() = default.openDrawings()
+    fun toggleCollect() = default.toggleCollect()
+    fun openEditor() = target().openEditor()
+    val wantsCopies: Boolean get() = controllers.values.any { it.wantsCopies }
+    fun copyDetected() = (controllers.values.firstOrNull { it.wantsCopies } ?: default).copyDetected()
     fun annotate(picture: android.graphics.Bitmap) = default.annotate(picture)
     fun hidePins(hidden: Boolean) = default.hidePins(hidden)
     fun closeSticky() = controllers.values.forEach { it.closeSticky() }

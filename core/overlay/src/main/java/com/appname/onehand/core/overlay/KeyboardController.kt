@@ -1,6 +1,23 @@
 package com.appname.onehand.core.overlay
 
 import android.content.Context
+import com.appname.onehand.core.model.TextMoves
+import com.appname.onehand.core.model.SelectUnit
+import com.appname.onehand.core.model.LayoutFix
+import com.appname.onehand.core.model.EditState
+import com.appname.onehand.core.model.CustomRow
+import com.appname.onehand.core.model.CaretUnit
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.key
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.gestures.detectDragGestures
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.ViewGroup
@@ -98,6 +115,13 @@ class KeyboardController(
     private val noShizukuNotice: () -> String = { "" },
     /** Shift became armed or was let go: the service uses it to select text between two taps. */
     private val onShiftArmed: (Boolean) -> Unit = {},
+    /** Rewrites or re-selects the text of the focused field. */
+    private val transform: ((EditState) -> EditState?) -> Boolean = { false },
+    /** Copy, cut, paste and select all without real key presses. */
+    private val fieldCommand: (Char) -> Boolean = { false },
+    /** Which side of the screen the keyboard is pushed to: -1 left, 0 free, 1 right. */
+    private val savedSide: () -> Int? = { null },
+    private val saveSide: (Int) -> Unit = {},
 ) {
     private val engine = KeyboardEngine()
     private var view: TrackingComposeView? = null
@@ -108,6 +132,7 @@ class KeyboardController(
     private val opacityState = mutableIntStateOf(100)
     private val compact = androidx.compose.runtime.mutableStateOf(true)
     private val docked = androidx.compose.runtime.mutableStateOf(false)
+    private val side = mutableIntStateOf(0)
     private var undockedX = 0
     private var undockedY = 0
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
@@ -154,15 +179,16 @@ class KeyboardController(
             com.appname.onehand.core.model.KbMode.AUTO -> sw / d < 600f
         }
         docked.value = false
-        val width = widthFor(scaleState.intValue)
+        side.intValue = (savedSide() ?: 0).coerceIn(-1, 1)
+        val width = widthNow(scaleState.intValue)
         val compose = TrackingComposeView(ui).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setContent {
                 MaterialTheme(colorScheme = scheme()) {
-                    KeyboardUi(
+                    CompositionLocalProvider(LocalWordSwipe provides ::swipeDelete) { KeyboardUi(
                         engine = engine, tick = tick.intValue, scale = scaleState.intValue / 100f,
                         style = KbStyle(
-                            keyHeightDp = s.keyboardKeyHeightDp, opacity = opacityState.intValue / 100f, cornerDp = s.keyboardCornerDp,
+                            custom = s.keyboardCustomRow, keyHeightDp = s.keyboardKeyHeightDp, opacity = opacityState.intValue / 100f, cornerDp = s.keyboardCornerDp,
                             haptics = s.keyboardHaptics, repeatDelayMs = s.keyboardRepeatDelayMs.toLong(),
                             showFn = s.keyboardShowFnRow, showNav = s.keyboardShowNavRow, extra = s.keyboardExtraKeys, swapCapsCtrl = s.keyboardSwapCapsCtrl,
                         ),
@@ -182,11 +208,12 @@ class KeyboardController(
                         onFocusable = ::setFocusable,
                         onSendText = { t -> main.postDelayed({ insertText(t) }, 250) },
                         onModDown = ::modifierDown, onModUp = ::modifierUp,
-                        onCombo = { c -> send(engine.combo(c)) },
+                        onCombo = ::runCombo,
+                        tools = KbTools(side.intValue, ::setSide, ::stepSize, { change -> transform(change) }, { fieldCommand(it) }),
                         onDragStart = ::beginDrag,
                         onMove = ::move,
                         onClose = ::hide,
-                    )
+                    ) }
                 }
             }
         }
@@ -199,7 +226,11 @@ class KeyboardController(
         ).apply {
             gravity = Gravity.TOP or Gravity.LEFT
             val saved = savedPos()
-            x = (saved?.first ?: ((sw - width) / 2)).coerceIn(0, (sw - width).coerceAtLeast(0))
+            x = when (side.intValue) {
+                -1 -> 0
+                1 -> (sw - width).coerceAtLeast(0)
+                else -> (saved?.first ?: ((sw - width) / 2)).coerceIn(0, (sw - width).coerceAtLeast(0))
+            }
             y = (saved?.second ?: (sh * 0.45f).toInt()).coerceIn(0, (sh - 120).coerceAtLeast(0))
         }
         runCatching { wm.addView(compose, p); view = compose; lp = p }
@@ -211,7 +242,32 @@ class KeyboardController(
      * text; with Ctrl, Alt or Win held they are shortcuts and go as key presses. When real key events are not available
      * (Shizuku is off) letters, Backspace, Enter and the arrows still work through accessibility.
      */
+    private var swipeCaret = -1
+    private var swipeBlocked = false
+
+    /** A swipe from the delete key: the words are selected while the finger moves and removed when it lifts. */
+    private fun swipeDelete(words: Int, done: Boolean) {
+        fun caret(state: EditState): Int {
+            if (swipeCaret < 0) swipeCaret = maxOf(state.start, state.end)
+            return swipeCaret
+        }
+        if (!swipeBlocked) {
+            val ok = transform { if (done) TextMoves.cutWords(it, caret(it), words) else TextMoves.backWords(it, caret(it), words) }
+            if (!ok) swipeBlocked = true
+        }
+        if (!done) return
+        // Where the field cannot be edited directly, real Ctrl+Backspace does the same.
+        if (swipeBlocked && injector.available) repeat(words) { send(engine.combo(KeyCombo("", Keys.DEL, setOf(com.appname.onehand.core.model.Mod.CTRL)))) }
+        swipeCaret = -1
+        swipeBlocked = false
+    }
+
     private fun onKey(def: KeyDef, down: Boolean, repeat: Int) {
+        val combo = def.combo
+        if (combo != null) {
+            if (down && repeat == 0) runCombo(combo)
+            return
+        }
         if (def.code == com.appname.onehand.core.model.Keys.CAPS_LOCK) {
             // Caps Lock works without Shizuku: it locks Shift for letters and symbols.
             if (down && repeat == 0) { engine.toggleLock(com.appname.onehand.core.model.Mod.SHIFT); injector.meta = engine.meta; tick.intValue++; notifyShift() }
@@ -237,6 +293,45 @@ class KeyboardController(
             // Nothing was pressed for real, so only the one-shot modifiers need using up.
             engine.textTyped(); injector.meta = engine.meta; tick.intValue++; notifyShift()
         }
+    }
+
+    /** A shortcut as real keys; without them the clipboard ones still work through accessibility. */
+    private fun runCombo(c: KeyCombo) {
+        val letter = if (c.code in Keys.A..(Keys.A + 25)) 'a' + (c.code - Keys.A) else null
+        if (!injector.available && letter != null && c.mods == setOf(com.appname.onehand.core.model.Mod.CTRL) && fieldCommand(letter)) return
+        send(engine.combo(c))
+    }
+
+    private fun widthNow(scalePercent: Int): Int {
+        val (sw, _) = screen()
+        val full = widthFor(scalePercent)
+        // Pushed to a side, the far keys stay within reach of one thumb.
+        return if (side.intValue == 0) full else minOf(full, (sw * 0.8f).toInt())
+    }
+
+    /** Re-applies size and side to the window. */
+    private fun place() {
+        val v = view ?: return
+        val p = lp ?: return
+        if (docked.value) return
+        val (sw, _) = screen()
+        p.width = widthNow(scaleState.intValue)
+        val max = (sw - p.width).coerceAtLeast(0)
+        p.x = when (side.intValue) { -1 -> 0; 1 -> max; else -> p.x.coerceIn(0, max) }
+        runCatching { wm.updateViewLayout(v, p) }
+    }
+
+    private fun setSide(to: Int) {
+        side.intValue = to
+        saveSide(to)
+        if (to == 0) lp?.let { it.x = (screen().first - widthNow(scaleState.intValue)) / 2 }
+        place()
+    }
+
+    private fun stepSize(by: Int) {
+        scaleState.intValue = (scaleState.intValue + by).coerceIn(50, 170)
+        resized = true
+        place()
     }
 
     private val holdTimers = HashMap<com.appname.onehand.core.model.Mod, Runnable>()
@@ -276,7 +371,7 @@ class KeyboardController(
             docked.value = true
         } else {
             p.gravity = Gravity.TOP or Gravity.LEFT
-            p.width = widthFor(scaleState.intValue)
+            p.width = widthNow(scaleState.intValue)
             p.x = undockedX; p.y = undockedY
             docked.value = false
         }
@@ -332,7 +427,7 @@ class KeyboardController(
         if (next == scaleState.intValue) return
         resized = true
         scaleState.intValue = next
-        p.width = widthFor(next)
+        p.width = widthNow(next)
         runCatching { wm.updateViewLayout(v, p) }
     }
 
@@ -354,6 +449,8 @@ class KeyboardController(
         val nx = (originX + dx).toInt().coerceIn(0, (sw - p.width).coerceAtLeast(0))
         val ny = (originY + dy).toInt().coerceIn(0, (sh - 120).coerceAtLeast(0))
         if (nx == p.x && ny == p.y) return
+        // Dragging it away from the edge frees it from that side.
+        if (side.intValue != 0 && nx != p.x) { side.intValue = 0; saveSide(0) }
         p.x = nx; p.y = ny
         runCatching { wm.updateViewLayout(v, p) }
     }
@@ -368,7 +465,7 @@ private fun KeyboardUi(
     onPasteLast: () -> Boolean, onPasteText: (String) -> Boolean, onSpecial: (com.appname.onehand.core.model.KeySpecial) -> Unit,
     onFocusable: (Boolean) -> Unit, onSendText: (String) -> Unit,
     onKey: (KeyDef, Boolean, Int) -> Unit, onOpacity: () -> Unit, onModDown: (com.appname.onehand.core.model.Mod) -> Unit, onModUp: (com.appname.onehand.core.model.Mod) -> Unit,
-    onCombo: (KeyCombo) -> Unit, onDragStart: () -> Unit, onMove: (Float, Float) -> Unit, onClose: () -> Unit,
+    onCombo: (KeyCombo) -> Unit, tools: KbTools, onDragStart: () -> Unit, onMove: (Float, Float) -> Unit, onClose: () -> Unit,
 ) {
     // The engine is plain Kotlin, so Compose cannot see its changes. Every change bumps [tick]; the states are copied
     // out keyed on it, and every key reads these copies (an unused parameter would not trigger recomposition).
@@ -379,6 +476,8 @@ private fun KeyboardUi(
     var showShortcuts by remember { mutableStateOf(false) }
     val opacity = style.opacity
     var showClips by remember { mutableStateOf(false) }
+    var showPad by remember { mutableStateOf(false) }
+    var showSelect by remember { mutableStateOf(false) }
     var showText by remember { mutableStateOf(false) }
     var typed by remember { mutableStateOf("") }
     val clips by com.appname.onehand.core.actions.ClipboardHistory.items.collectAsStateWithLifecycle()
@@ -399,6 +498,7 @@ private fun KeyboardUi(
                 Toggle(label, layout == id, fs) { onLayout(id) }
             }
             Toggle("⋯", showTools, fs) { showTools = !showTools }
+            Toggle("✥", showPad, fs) { showPad = !showPad }
             Toggle("◐ ${(opacity * 100).toInt()}%", false, fs) { onOpacity() }
             Box(
                 Modifier.weight(1f).height(28.dp)
@@ -432,14 +532,29 @@ private fun KeyboardUi(
             Toggle("Nav", showNav, fs) { showNav = !showNav }
             Toggle("Ctrl+…", showShortcuts, fs) { showShortcuts = !showShortcuts }
             Toggle("Aa", showText, fs) { showText = !showText; if (!showText) { focus.clearFocus(); onFocusable(false) } }
+            Toggle(stringResource(R.string.kb_select), showSelect, fs) { showSelect = !showSelect }
+            Toggle("ع⇄A", false, fs) { tools.transform(LayoutFix::fix) }
+            if (!docked) {
+                Toggle("◧", tools.side == -1, fs) { tools.onSide(if (tools.side == -1) 0 else -1) }
+                Toggle("◨", tools.side == 1, fs) { tools.onSide(if (tools.side == 1) 0 else 1) }
+                Toggle("−", false, fs) { tools.onSize(-10) }
+                Toggle("+", false, fs) { tools.onSize(10) }
+            }
+        }
+        if (showPad) CursorPad(tools, fs)
+        if (showSelect) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf(
+                SelectUnit.WORD to R.string.sel_word, SelectUnit.SENTENCE to R.string.sel_sentence,
+                SelectUnit.PARAGRAPH to R.string.sel_paragraph, SelectUnit.ALL to R.string.ocr_select_all,
+            ).forEach { (unit, label) -> Toggle(stringResource(label), false, fs) { tools.transform { TextMoves.select(it, unit) } } }
+            Toggle(stringResource(R.string.shelf_copy), true, fs) { tools.command('c') }
+            Toggle(stringResource(R.string.text_cut), true, fs) { tools.command('x') }
+            Toggle(stringResource(R.string.shelf_paste), true, fs) { tools.command('v') }
         }
         if (showShortcuts) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             KeyboardLayout.shortcuts.forEach { sc -> Toggle(sc.label, false, fs) { onCombo(sc) } }
         }
-        if (showClips) androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            item { Toggle("Paste", true, fs) { onPasteLast() } }
-            items(clips.take(12)) { clip -> Toggle(clip.replace('\n', ' ').take(18), false, fs) { onPasteText(clip) } }
-        }
+        if (showClips) ClipList(clips, fs, onPasteLast, onPasteText)
         if (showText) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             androidx.compose.material3.OutlinedTextField(
                 typed, { typed = it },
@@ -458,6 +573,7 @@ private fun KeyboardUi(
                 enabled = typed.isNotEmpty(),
             ) { Text("Send") }
         }
+        if (style.custom.isNotBlank()) KeyRow(remember(style.custom) { CustomRow.parse(style.custom) }, shift, mods, keyH, fs, style, onKey, onModDown, onModUp, onSpecial)
         if (style.extra.isNotEmpty() && layout != KbLayoutId.EMOJI) KeyRow(KeyboardLayout.extraRow(style.extra), shift, mods, keyH, fs, style, onKey, onModDown, onModUp, onSpecial)
         if (showFn) KeyRow(KeyboardLayout.functionRow, shift, mods, keyH, fs, style, onKey, onModDown, onModUp, onSpecial)
         KeyboardLayout.rowsFor(layout, compact).let { if (style.swapCapsCtrl) KeyboardLayout.swapCapsCtrl(it) else it }.forEach { row -> KeyRow(row, shift, mods, keyH, fs, style, onKey, onModDown, onModUp, onSpecial) }
@@ -489,9 +605,10 @@ private fun KeyboardUi(
 @Composable
 private fun Toggle(label: String, on: Boolean, fs: TextUnit, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
+    val click by rememberUpdatedState(onClick)
     Box(
         Modifier.height(30.dp).clip(RoundedCornerShape(15.dp)).background(if (on) c.primary else c.surfaceContainerHighest)
-            .pointerInput(Unit) { detectTapGestures { onClick() } }.padding(horizontal = 12.dp),
+            .pointerInput(Unit) { detectTapGestures { click() } }.padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
     ) { Text(label, color = if (on) c.onPrimary else c.onSurface, fontSize = fs, maxLines = 1) }
 }
@@ -510,6 +627,9 @@ private fun KeyRow(
     }
 }
 
+/** How the delete key hands over a swipe: the number of words, and whether the finger has lifted. */
+private val LocalWordSwipe = staticCompositionLocalOf<((Int, Boolean) -> Unit)?> { null }
+
 @Composable
 private fun Keycap(
     def: KeyDef, shift: Boolean, mod: ModState, h: Dp, fs: TextUnit, style: KbStyle, modifier: Modifier,
@@ -519,6 +639,8 @@ private fun Keycap(
     val c = MaterialTheme.colorScheme
     val view = LocalView.current
     var pressed by remember { mutableStateOf(false) }
+    val swipe = LocalWordSwipe.current
+    var swiped by remember { mutableStateOf(0) }
     val isLetter = def.mod == null && def.special == null && def.code in Keys.A..(Keys.A + 25)
     val (bg, fg) = when {
         def.mod != null && mod == ModState.LOCKED -> c.tertiary to c.onTertiary
@@ -530,7 +652,7 @@ private fun Keycap(
         else -> c.surfaceContainerHighest to c.onSurface
     }
     val shiftedLabel = def.shifted
-    val label: String = if (shift && shiftedLabel != null) shiftedLabel else def.label
+    val label: String = if (swiped > 0) "⌫ $swiped" else if (shift && shiftedLabel != null) shiftedLabel else def.label
     Box(
         modifier.height(h).graphicsLayer { val k = if (pressed) 0.94f else 1f; scaleX = k; scaleY = k }
             .clip(RoundedCornerShape(8.dp)).background(bg)
@@ -551,6 +673,49 @@ private fun Keycap(
                         } finally {
                             pressed = false
                             onModUp(m)
+                        }
+                    }
+                } else if (def.code == Keys.DEL && def.combo == null && swipe != null) {
+                    // Nothing is deleted until it is clear whether this is a tap, a hold or a swipe to the left.
+                    awaitEachGesture {
+                        val first = awaitFirstDown(requireUnconsumed = false)
+                        pressed = true
+                        if (style.haptics) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        val step = 22.dp.toPx()
+                        var repeats = 0
+                        var swiping = false
+                        var finished = false
+                        var next = android.os.SystemClock.uptimeMillis() + style.repeatDelayMs
+                        try {
+                            while (true) {
+                                val event = if (swiping) awaitPointerEvent()
+                                else withTimeoutOrNull((next - android.os.SystemClock.uptimeMillis()).coerceAtLeast(1L)) { awaitPointerEvent() }
+                                if (event == null) {
+                                    onKey(def, true, repeats++)
+                                    next = android.os.SystemClock.uptimeMillis() + 55
+                                    continue
+                                }
+                                val change = event.changes.firstOrNull { it.id == first.id } ?: break
+                                if (!change.pressed) { finished = true; break }
+                                val dragged = first.position.x - change.position.x
+                                if (repeats == 0 && (swiping || dragged > step)) {
+                                    swiping = true
+                                    change.consume()
+                                    val count = (dragged / step).toInt().coerceIn(0, 40)
+                                    if (count != swiped) {
+                                        swiped = count
+                                        if (style.haptics) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                        swipe(count, false)
+                                    }
+                                }
+                            }
+                            if (finished && !swiping && repeats == 0) onKey(def, true, repeats++)
+                        } finally {
+                            pressed = false
+                            // A cancelled swipe deletes nothing and puts the cursor back.
+                            if (swiping) swipe(if (finished) swiped else 0, true)
+                            if (repeats > 0) onKey(def, false, 0)
+                            swiped = 0
                         }
                     }
                 } else if (def.special != null) {
@@ -596,8 +761,86 @@ private fun Keycap(
 /** How the keyboard looks and feels, from the settings. */
 internal data class KbStyle(
     val keyHeightDp: Int, val opacity: Float, val cornerDp: Int, val haptics: Boolean, val repeatDelayMs: Long,
-    val showFn: Boolean, val showNav: Boolean, val extra: String = "", val swapCapsCtrl: Boolean = false,
+    val showFn: Boolean, val showNav: Boolean, val extra: String = "", val swapCapsCtrl: Boolean = false, val custom: String = "",
 )
+
+/** What the extra panels of the keyboard can do. */
+internal class KbTools(
+    val side: Int,
+    val onSide: (Int) -> Unit,
+    val onSize: (Int) -> Unit,
+    val transform: ((EditState) -> EditState?) -> Unit,
+    val command: (Char) -> Unit,
+)
+
+/** A strip to slide a finger on: the caret follows by letters, words or lines, selecting when asked to. */
+@Composable
+private fun CursorPad(tools: KbTools, fs: TextUnit) {
+    var unit by remember { mutableStateOf(CaretUnit.CHAR) }
+    var selecting by remember { mutableStateOf(false) }
+    val latest by rememberUpdatedState(tools)
+    fun step(by: CaretUnit, times: Int) = latest.transform { TextMoves.move(it, by, times, selecting) }
+    val c = MaterialTheme.colorScheme
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Toggle(stringResource(R.string.pad_char), unit == CaretUnit.CHAR, fs) { unit = CaretUnit.CHAR }
+        Toggle(stringResource(R.string.pad_word), unit == CaretUnit.WORD, fs) { unit = CaretUnit.WORD }
+        Toggle(stringResource(R.string.pad_line), unit == CaretUnit.LINE, fs) { unit = CaretUnit.LINE }
+        Toggle(stringResource(R.string.kb_select), selecting, fs) { selecting = !selecting }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Toggle("◀", false, fs) { step(unit, -1) }
+        Box(
+            Modifier.weight(1f).height(96.dp).clip(RoundedCornerShape(14.dp)).background(c.surfaceContainerHighest)
+                .pointerInput(unit) {
+                    val stepX = (if (unit == CaretUnit.CHAR) 14.dp else 30.dp).toPx()
+                    val stepY = 30.dp.toPx()
+                    var x = 0f
+                    var y = 0f
+                    detectDragGestures(onDragStart = { x = 0f; y = 0f }) { change, amount ->
+                        change.consume()
+                        x += amount.x
+                        y += amount.y
+                        val across = (x / stepX).toInt()
+                        val down = (y / stepY).toInt()
+                        // By lines, sliding sideways still goes letter by letter.
+                        if (across != 0) { x -= across * stepX; step(if (unit == CaretUnit.LINE) CaretUnit.CHAR else unit, across) }
+                        if (down != 0) { y -= down * stepY; step(CaretUnit.LINE, down) }
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) { Text("✥", color = c.outline, fontSize = (fs.value * 2).sp) }
+        Toggle("▶", false, fs) { step(unit, 1) }
+    }
+}
+
+/** The clipboard history inside the keyboard: tap to type it, keep the ones used often. */
+@Composable
+private fun ClipList(history: List<String>, fs: TextUnit, onPasteLast: () -> Boolean, onPasteText: (String) -> Boolean) {
+    val context = LocalContext.current
+    val kept by remember { com.appname.onehand.core.actions.ClipboardHistory.pinned(context) }.collectAsStateWithLifecycle()
+    val pins = kept.orEmpty()
+    val c = MaterialTheme.colorScheme
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Toggle(stringResource(R.string.shelf_paste), true, fs) { onPasteLast() }
+        Toggle(stringResource(R.string.clip_clear), false, fs) { com.appname.onehand.core.actions.ClipboardHistory.clear() }
+    }
+    val all = pins + history.filter { it !in pins }.take(20)
+    if (all.isEmpty()) Text(stringResource(R.string.clip_empty), color = c.outline, fontSize = fs)
+    else Column(Modifier.heightIn(max = 140.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        all.forEach { clip ->
+            key(clip) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(
+                        Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(c.surfaceContainerHighest)
+                            .pointerInput(Unit) { detectTapGestures { onPasteText(clip) } }.padding(horizontal = 10.dp, vertical = 7.dp),
+                    ) { Text(clip.replace('\n', ' '), color = c.onSurface, fontSize = fs, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    Toggle("📌", clip in pins, fs) { com.appname.onehand.core.actions.ClipboardHistory.togglePin(context, clip) }
+                    if (clip !in pins) Toggle("✕", false, fs) { com.appname.onehand.core.actions.ClipboardHistory.remove(clip) }
+                }
+            }
+        }
+    }
+}
 
 /** What Shift types on this key, shown small on the key; null when it adds nothing. */
 private fun altHint(def: KeyDef): String? {

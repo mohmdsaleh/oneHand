@@ -73,6 +73,21 @@ interface ActionHost {
     /** Takes a photo and opens it in the drawing editor. */
     fun takePhoto()
 
+    /** Opens the saved drawings, to keep editing one. */
+    fun openDrawings()
+
+    /** Starts or stops sending everything that is copied to the shelf. */
+    fun toggleCollect()
+
+    /** Opens the text editor with its documents. */
+    fun openTextEditor()
+
+    /** Rewrites the text or moves the selection of the field being typed in; false when there is none. */
+    fun transformField(change: (com.appname.onehand.core.model.EditState) -> com.appname.onehand.core.model.EditState?): Boolean
+
+    /** Copy (c), cut (x), paste (v) or select all (a) in the field being typed in, without real key presses. */
+    fun fieldCommand(letter: Char): Boolean
+
     /** Whether two apps are sharing the screen right now. */
     fun isSplitScreen(): Boolean
 

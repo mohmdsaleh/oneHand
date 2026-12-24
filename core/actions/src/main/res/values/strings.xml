@@ -294,4 +294,10 @@
     <string name="toast_no_split">Split screen didn\'t open. One of the apps may not support it.</string>
     <string name="a_photo_annotate">Photo and annotate</string>
     <string name="a_photo_annotate_sub">Takes a photo and opens it in the drawing editor</string>
+    <string name="a_drawings">My drawings</string>
+    <string name="a_drawings_sub">Opens a saved drawing to keep editing</string>
+    <string name="a_collect">Collect mode</string>
+    <string name="a_collect_sub">Everything you copy goes to the shelf</string>
+    <string name="a_editor">Text editor</string>
+    <string name="a_editor_sub">Documents in tabs</string>
 </resources>

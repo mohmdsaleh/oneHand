@@ -216,7 +216,49 @@ data class KeyDef(
     val text: String? = null, val shiftedText: String? = null,
     /** Keys that change the keyboard itself (switch page) or only add space between keys. */
     val special: KeySpecial? = null,
+    /** A whole shortcut on one key, e.g. Ctrl+C. */
+    val combo: KeyCombo? = null,
 )
+
+/** The row of keys the person arranges: names of keys, ^X for Ctrl+X, anything else is typed as it is. */
+object CustomRow {
+    const val MAX = 14
+
+    private fun ctrl(label: String, letter: Char) = KeyDef(label, Keys.letter(letter), combo = KeyCombo(label, Keys.letter(letter), setOf(Mod.CTRL)))
+
+    private val named: Map<String, KeyDef> = listOf(
+        KeyDef("Tab", Keys.TAB), KeyDef("Esc", Keys.ESCAPE), KeyDef("Enter", Keys.ENTER), KeyDef("Del", Keys.FORWARD_DEL, repeat = true),
+        KeyDef("⌫", Keys.DEL, repeat = true), KeyDef("Home", Keys.MOVE_HOME), KeyDef("End", Keys.MOVE_END),
+        KeyDef("PgUp", Keys.PAGE_UP, repeat = true), KeyDef("PgDn", Keys.PAGE_DOWN, repeat = true),
+        KeyDef("←", Keys.DPAD_LEFT, repeat = true), KeyDef("→", Keys.DPAD_RIGHT, repeat = true),
+        KeyDef("↑", Keys.DPAD_UP, repeat = true), KeyDef("↓", Keys.DPAD_DOWN, repeat = true),
+        KeyDef("Ctrl", Keys.CTRL_LEFT, mod = Mod.CTRL), KeyDef("Shift", Keys.SHIFT_LEFT, mod = Mod.SHIFT),
+        KeyDef("Alt", Keys.ALT_LEFT, mod = Mod.ALT), KeyDef("Win", Keys.META_LEFT, mod = Mod.META),
+        ctrl("Copy", 'c'), ctrl("Paste", 'v'), ctrl("Cut", 'x'), ctrl("Undo", 'z'), ctrl("Redo", 'y'), ctrl("All", 'a'),
+    ).associateBy { it.label }
+
+    /** Every name that can be added, plus some symbols worth having close. */
+    val choices: List<String> = named.keys.toList() + listOf("@", "#", "/", "\\", "|", "~", "_", "{", "}", "[", "]", "<", ">", "=")
+
+    fun tokens(spec: String): List<String> = spec.split(Regex("\\s+")).filter { it.isNotEmpty() }.take(MAX)
+
+    fun join(tokens: List<String>): String = tokens.take(MAX).joinToString(" ")
+
+    /** Moves the token at [from] by [by] places. */
+    fun shift(spec: String, from: Int, by: Int): String {
+        val list = tokens(spec).toMutableList()
+        val to = from + by
+        if (from !in list.indices || to !in list.indices) return join(list)
+        list.add(to, list.removeAt(from))
+        return join(list)
+    }
+
+    fun parse(spec: String): List<KeyDef> = tokens(spec).map { t ->
+        named[t] ?: named.entries.firstOrNull { it.key.equals(t, ignoreCase = true) }?.value
+            ?: if (t.length == 2 && t[0] == '^' && t[1].lowercaseChar() in 'a'..'z') ctrl(t.uppercase(), t[1].lowercaseChar())
+            else KeyDef(t.take(12), Keys.SPACE, text = t)
+    }
+}
 
 enum class KeySpecial { SPACER, PAGE_EN, PAGE_AR, PAGE_NUM, PAGE_EMOJI }
 

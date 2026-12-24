@@ -142,6 +142,8 @@ data class AppSettings(
     val keyboardShowNavRow: Boolean = false,
     /** Your own symbols, shown as one extra row of keys above the keyboard (for example the ones programmers need). */
     val keyboardExtraKeys: String = "",
+    /** The keys of the row the person arranged, separated by spaces; see [CustomRow]. */
+    val keyboardCustomRow: String = "",
     /** Caps Lock acts as Ctrl and the left Ctrl key as Caps Lock. */
     val keyboardSwapCapsCtrl: Boolean = false,
     /** How much the pointer speeds up when the finger moves fast, percent. */

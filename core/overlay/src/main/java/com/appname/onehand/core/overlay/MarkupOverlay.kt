@@ -28,6 +28,35 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ZoomIn
+import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.rounded.SquareFoot
+import androidx.compose.material.icons.rounded.PostAdd
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Healing
+import androidx.compose.material.icons.rounded.Gif
+import androidx.compose.material.icons.rounded.FormatColorText
+import androidx.compose.material.icons.rounded.FindReplace
+import androidx.compose.material.icons.rounded.ShortText
+import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.PrivacyTip
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.FlipToFront
+import androidx.compose.material.icons.rounded.FlipToBack
+import androidx.compose.material.icons.rounded.EmojiEmotions
+import androidx.compose.material.icons.rounded.Colorize
+import androidx.compose.material.icons.rounded.ChatBubble
+import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.AlignVerticalTop
+import androidx.compose.material.icons.rounded.AlignVerticalCenter
+import androidx.compose.material.icons.rounded.AlignVerticalBottom
+import androidx.compose.material.icons.rounded.AlignHorizontalRight
+import androidx.compose.material.icons.rounded.AlignHorizontalLeft
+import androidx.compose.material.icons.rounded.AlignHorizontalCenter
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoFixNormal
 import androidx.compose.material.icons.rounded.BlurOn
@@ -80,8 +109,15 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import com.appname.onehand.core.actions.OcrEngine
+import com.appname.onehand.core.model.MarkAlign
+import com.appname.onehand.core.model.Sensitive
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -123,6 +159,11 @@ internal class MarkupOverlay(
 
     private var prompt by mutableStateOf<Prompt?>(null)
     private var confirmingClose by mutableStateOf(false)
+    /** The saved drawing behind each picture, so saving again replaces it. */
+    private val drawingIds = HashMap<MarkupView, String>()
+    /** The pictures being worked on; [editor] is the one in front. */
+    private val pages = mutableStateListOf<MarkupView>()
+    private var page by mutableStateOf(0)
 
     private class Prompt(val initial: String, val done: (String) -> Unit)
 
@@ -130,13 +171,16 @@ internal class MarkupOverlay(
 
     /** [home] is where the picture is on the screen right now. */
     fun open(picture: Bitmap, home: RectF?, replace: ((Bitmap) -> Unit)? = null) {
-        close()
+        remove()
         this.replace = replace
         prompt = null
         confirmingClose = false
-        val view = MarkupView(ui, picture)
+        val view = newView(picture)
         view.home = home
-        view.onAskText = { initial, done -> ask(Prompt(initial, done)) }
+        drawingIds.clear()
+        pages.clear()
+        pages.add(view)
+        page = 0
         editor = view
         val container = object : FrameLayout(ui) {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -149,7 +193,7 @@ internal class MarkupOverlay(
         }
         val compose = ComposeView(ui).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
-            setContent { MaterialTheme(colorScheme = scheme()) { Editor(view) } }
+            setContent { MaterialTheme(colorScheme = scheme()) { pages.getOrNull(page)?.let { Editor(it) } } }
         }
         container.addView(compose, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         lifecycle.attach(container)
@@ -161,17 +205,171 @@ internal class MarkupOverlay(
             .onFailure { AppLog.log("Markup", "Editor failed: ${it.message}") }
     }
 
+    private fun newView(picture: Bitmap) = MarkupView(ui, picture).also { view ->
+        view.stampLoader = { MarkStore.stamp(service, it) }
+        view.onAskText = { initial, done -> ask(Prompt(initial, done)) }
+    }
+
+    private fun show(index: Int) {
+        val next = pages.getOrNull(index) ?: return
+        page = index
+        editor = next
+    }
+
+    /** Another picture to work on beside the ones already open, with the same pen. */
+    private fun addPage(picture: Bitmap) {
+        val from = editor ?: return
+        if (pages.size >= MAX_PAGES) {
+            Toast.makeText(service, R.string.pages_full, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val view = newView(picture)
+        view.color = from.color
+        view.weight = from.weight
+        view.tool = from.tool
+        pages.add(view)
+        show(pages.lastIndex)
+    }
+
+    private fun removePage() {
+        if (pages.size < 2) return
+        // Drawings on a page that is taken out are not lost.
+        editor?.let { if (it.canUndo) saveDrawing(it) }
+        pages.removeAt(page)
+        show(page.coerceAtMost(pages.lastIndex))
+    }
+
+    /** What leaves the editor: the drawing, with the watermark and signature when those are on. */
+    private fun output(view: MarkupView): Bitmap = MarkStore.branded(service, view.export())
+
+    private fun name() = "OneHand-" + java.text.SimpleDateFormat("MMdd-HHmm", java.util.Locale.US).format(java.util.Date())
+
+    /** Makes a file in the background, then shares it or lets the user choose where to save it. */
+    private fun produce(mime: String, save: Boolean, make: () -> java.io.File?) {
+        Toast.makeText(service, R.string.markup_working, Toast.LENGTH_SHORT).show()
+        val app = service.applicationContext
+        Thread {
+            val file = make()
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                when {
+                    file == null -> Toast.makeText(app, R.string.snip_failed, Toast.LENGTH_SHORT).show()
+                    save -> {
+                        // The file chooser is an ordinary screen under this window.
+                        EditorBridge.hide = { hidden -> frame?.visibility = if (hidden) android.view.View.GONE else android.view.View.VISIBLE }
+                        EditorBridge.save(app, file, mime)
+                    }
+                    else -> { close(); Exporter.share(app, file, mime) }
+                }
+            }
+        }.start()
+    }
+
+    private fun shareSteps(view: MarkupView) {
+        if (view.marks.none { !it.hidden }) {
+            Toast.makeText(service, R.string.gif_nothing, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val frames = view.steps()
+        val title = name()
+        produce("image/gif", save = false) { Exporter.gif(service, frames, title) }
+    }
+
+    private var reading = false
+
+    /** The highlighter and the text replacer need to know where the words are. */
+    private suspend fun readText(view: MarkupView) {
+        if (reading || view.textLines != null) return
+        reading = true
+        Toast.makeText(service, R.string.markup_reading, Toast.LENGTH_SHORT).show()
+        val base = view.base
+        val lines = OcrEngine(service).words(base).getOrNull()
+        reading = false
+        if (lines == null) {
+            Toast.makeText(service, R.string.snip_failed, Toast.LENGTH_SHORT).show()
+            return
+        }
+        view.setText(
+            base,
+            lines.map { line -> line.map { com.appname.onehand.core.model.SelBox(it.box.left.toFloat(), it.box.top.toFloat(), it.box.right.toFloat(), it.box.bottom.toFloat()) } },
+            lines.map { line -> line.map { it.text } },
+        )
+        Toast.makeText(service, R.string.markup_read_done, Toast.LENGTH_SHORT).show()
+    }
+
+    private var listDrawings = false
+
+    /** Opens the newest saved drawing with the list of the others showing. */
+    fun openSaved(): Boolean {
+        val id = MarkStore.drawings(service).firstOrNull() ?: return false
+        listDrawings = true
+        return load(id)
+    }
+
+    private fun load(id: String): Boolean {
+        val (base, marks) = MarkStore.drawing(service, id) ?: return false
+        // Unsaved work is kept as a drawing of its own before another one takes its place.
+        pages.toList().forEach { if (it.canUndo) saveDrawing(it) }
+        open(base, null)
+        val view = editor ?: return false
+        view.load(marks)
+        drawingIds[view] = id
+        return isOpen
+    }
+
+    private fun saveDrawing(view: MarkupView) {
+        val id = MarkStore.saveDrawing(service, drawingIds[view], view.base, view.marks)
+        if (id != null) drawingIds[view] = id
+        Toast.makeText(service, if (id != null) R.string.markup_saved_editable else R.string.snip_failed, Toast.LENGTH_SHORT).show()
+    }
+
+    /** The phone's picture chooser is an ordinary screen, so the editor steps aside while it is open. */
+    private fun pickFromPhone(view: MarkupView, use: (Bitmap) -> Unit) {
+        OverlayBridge.picked = { if (editor === view) use(it) }
+        OverlayBridge.pickClosed = {
+            frame?.visibility = android.view.View.VISIBLE
+            OverlayBridge.picked = null
+            OverlayBridge.pickClosed = null
+        }
+        frame?.visibility = android.view.View.GONE
+        val waiting = frame
+        waiting?.postDelayed({ if (frame === waiting) waiting?.visibility = android.view.View.VISIBLE }, 90_000)
+        val intent = android.content.Intent(service, PickPictureActivity::class.java)
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { service.startActivity(intent) }.isFailure) OverlayBridge.pickClosed?.invoke()
+    }
+
+    /** Reads the words on the picture and covers what looks like an address or a long number. */
+    private suspend fun redact(view: MarkupView) {
+        Toast.makeText(service, R.string.markup_redact_working, Toast.LENGTH_SHORT).show()
+        val lines = OcrEngine(service).words(view.base).getOrNull()
+        if (editor !== view) return
+        if (lines == null) {
+            Toast.makeText(service, R.string.snip_failed, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val areas = lines.flatMap { line -> Sensitive.words(line.map { it.text }).map { line[it].box } }
+        view.cover(areas)
+        val message = if (areas.isEmpty()) ui.getString(R.string.markup_redact_none) else ui.getString(R.string.markup_redact_done, areas.size)
+        Toast.makeText(service, message, Toast.LENGTH_LONG).show()
+    }
+
     fun close() {
-        val f = frame ?: return
+        if (remove()) onClosed()
+    }
+
+    private fun remove(): Boolean {
+        val f = frame ?: return false
         frame = null
         lp = null
         editor = null
+        pages.clear()
+        drawingIds.clear()
         runCatching { wm.removeViewImmediate(f) }
-        onClosed()
+        return true
     }
 
     private fun requestClose() {
-        if (editor?.canUndo == true) confirmingClose = true else close()
+        if (pages.any { it.canUndo }) confirmingClose = true else close()
     }
 
     /** The keyboard is drawn under overlay windows, so the editor takes only the top half while text is typed. */
@@ -188,8 +386,14 @@ internal class MarkupOverlay(
         return if (id > 0) ui.resources.getDimensionPixelSize(id) else 0
     }
 
-    private fun finishWith(use: (Bitmap) -> Unit) {
+    private fun finishPlain(use: (Bitmap) -> Unit) {
         val out = editor?.export() ?: return
+        close()
+        use(out)
+    }
+
+    private fun finishWith(use: (Bitmap) -> Unit) {
+        val out = editor?.let { output(it) } ?: return
         close()
         use(out)
     }
@@ -200,6 +404,16 @@ internal class MarkupOverlay(
         var palette by remember { mutableStateOf(false) }
         var more by remember { mutableStateOf(false) }
         var folded by remember { mutableStateOf(false) }
+        var join by remember { mutableStateOf(false) }
+        var drawings by remember { mutableStateOf(listDrawings.also { listDrawings = false }) }
+        var stampsChanged by remember { mutableStateOf(0) }
+        var layers by remember { mutableStateOf(false) }
+        var frames by remember { mutableStateOf(false) }
+        var branding by remember { mutableStateOf(false) }
+        var adding by remember { mutableStateOf(false) }
+        fun only(open: () -> Unit) { join = false; drawings = false; layers = false; frames = false; branding = false; adding = false; more = false; open() }
+        val scope = rememberCoroutineScope()
+        view.onNeedText = { scope.launch { readText(view) } }
         view.onChange = { version++ }
         val density = ui.resources.displayMetrics.density
         val top = systemBar("status_bar_height") / density
@@ -208,7 +422,8 @@ internal class MarkupOverlay(
         fun refresh() { version++ }
 
         Box(Modifier.fillMaxSize()) {
-            AndroidView(factory = { view }, modifier = Modifier.fillMaxSize())
+            // Each picture has its own surface; it may still sit in the holder that showed it before.
+            key(view) { AndroidView(factory = { (view.parent as? ViewGroup)?.removeView(view); view }, modifier = Modifier.fillMaxSize()) }
 
             // Everything done to the drawing and with the result, under the status bar.
             Column(Modifier.align(Alignment.TopCenter).padding(top = (top + 6).dp, start = 6.dp, end = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -218,27 +433,83 @@ internal class MarkupOverlay(
                     IconAct(Icons.Rounded.Undo, R.string.snip_undo, enabled = view.canUndo) { view.undo() }
                     IconAct(Icons.Rounded.Redo, R.string.markup_redo, enabled = view.canRedo) { view.redo() }
                     IconAct(Icons.Rounded.FitScreen, R.string.markup_fit) { view.reset() }
-                    if (view.selected >= 0) {
-                        IconAct(Icons.Rounded.FilterNone, R.string.markup_duplicate) { view.duplicateSelected() }
-                        IconAct(Icons.Rounded.Delete, R.string.shelf_delete) { view.deleteSelected() }
-                    }
                     IconAct(Icons.Rounded.MoreHoriz, R.string.shelf_more, selected = more) { more = !more }
                     IconAct(Icons.Rounded.Check, R.string.snip_done, selected = true) {
                         val back = replace
-                        if (back != null) finishWith(back) else finishWith { SnipImages.copy(service, it) }
+                        if (back != null) finishPlain(back) else finishWith { SnipImages.copy(service, it) }
                     }
                 }
+                if (pages.size > 1) PageBar(
+                    page, pages.size,
+                    onPage = { show(it) },
+                    onRemove = { removePage() },
+                    onPdfShare = { val all = pages.map { output(it) }; val title = name(); produce("application/pdf", false) { Exporter.picturesPdf(service, all, title) } },
+                    onPdfSave = { val all = pages.map { output(it) }; val title = name(); produce("application/pdf", true) { Exporter.picturesPdf(service, all, title) } },
+                    onShare = { val all = pages.map { output(it) }; close(); SnipImages.share(service, all) },
+                )
                 if (more) Bar {
-                    IconAct(Icons.Rounded.ContentCopy, R.string.shelf_copy) { SnipImages.copy(service, view.export()) }
+                    IconAct(Icons.Rounded.ContentCopy, R.string.shelf_copy) { SnipImages.copy(service, output(view)) }
                     IconAct(Icons.Rounded.Share, R.string.snip_share) { finishWith { SnipImages.share(service, listOf(it)) } }
-                    IconAct(Icons.Rounded.SaveAlt, R.string.snip_save) { SnipImages.save(service, view.export()) }
-                    IconAct(Icons.Rounded.Inventory2, R.string.snip_to_shelf) { keep(view.export()) }
-                    IconAct(Icons.Rounded.PushPin, R.string.snip_pin) { finishWith(onPin) }
-                    IconAct(Icons.Rounded.DocumentScanner, R.string.snip_text) { finishWith(onReadText) }
+                    IconAct(Icons.Rounded.SaveAlt, R.string.snip_save) { SnipImages.save(service, output(view)) }
+                    IconAct(Icons.Rounded.Inventory2, R.string.snip_to_shelf) { keep(output(view)) }
+                    IconAct(Icons.Rounded.PushPin, R.string.snip_pin) { finishPlain(onPin) }
+                    IconAct(Icons.Rounded.DocumentScanner, R.string.snip_text) { finishPlain(onReadText) }
                     IconAct(Icons.Rounded.RotateRight, R.string.markup_rotate) { view.rotate() }
-                    IconAct(Icons.Rounded.Wallpaper, R.string.markup_border) { view.addFrame() }
                     IconAct(Icons.Rounded.DeleteSweep, R.string.markup_clear) { view.clearAll() }
+                    IconAct(Icons.Rounded.PrivacyTip, R.string.markup_redact) { more = false; scope.launch { redact(view) } }
+                    IconAct(Icons.Rounded.Save, R.string.markup_save_editable) { saveDrawing(view) }
                 }
+                if (more) Bar {
+                    IconAct(Icons.Rounded.Layers, R.string.layers_title) { only { layers = true } }
+                    IconAct(Icons.Rounded.Wallpaper, R.string.markup_border) { only { frames = true } }
+                    IconAct(Icons.Rounded.Verified, R.string.brand_title) { only { branding = true } }
+                    IconAct(Icons.Rounded.Gif, R.string.gif_title) { more = false; shareSteps(view) }
+                    IconAct(Icons.Rounded.PostAdd, R.string.pages_add) { only { adding = true } }
+                    IconAct(Icons.Rounded.AddPhotoAlternate, R.string.markup_join) { only { join = true } }
+                    IconAct(Icons.Rounded.FolderOpen, R.string.markup_drawings) { only { drawings = true } }
+                }
+                if (layers) LayersPanel(view, version, name = { m ->
+                    stringResource(TOOLS.firstOrNull { it.first == m.tool }?.third ?: R.string.markup_highlight)
+                }) { refresh() }
+                if (frames) FramePanel { style -> frames = false; view.addFrame(style) }
+                if (branding) BrandPanel(service)
+                if (adding) NewPagePanel(
+                    service,
+                    onFromPhone = { adding = false; pickFromPhone(view) { addPage(it) } },
+                    onPick = { picture -> adding = false; addPage(picture) },
+                )
+                // Tapping the screen away from a panel is drawing; a small button closes what is open.
+                if (layers || frames || branding || adding || join || drawings) Bar {
+                    IconAct(Icons.Rounded.Close, R.string.snip_done, size = 30) { only {} }
+                }
+                if (view.tool == MarkTool.SELECT) Bar {
+                    check(version >= 0)
+                    IconAct(Icons.Rounded.SelectAll, R.string.markup_multi, selected = view.multi) { view.multi = !view.multi; refresh() }
+                    val count = view.selection.size
+                    if (count > 0) {
+                        IconAct(Icons.Rounded.FilterNone, R.string.markup_duplicate) { view.duplicateSelected() }
+                        IconAct(Icons.Rounded.Delete, R.string.shelf_delete) { view.deleteSelected() }
+                        IconAct(Icons.Rounded.FlipToFront, R.string.snip_front) { view.reorder(front = true) }
+                        IconAct(Icons.Rounded.FlipToBack, R.string.snip_back) { view.reorder(front = false) }
+                        IconAct(if (view.anyLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen, R.string.snip_lock, selected = view.anyLocked) { view.toggleLock() }
+                        IconAct(Icons.Rounded.BookmarkAdd, R.string.markup_save_stamp) {
+                            val picture = view.selectionPicture()
+                            if (picture != null && MarkStore.addStamp(service, picture) != null) {
+                                stampsChanged++
+                                Toast.makeText(service, R.string.markup_stamp_saved, Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                    if (count > 1) {
+                        ALIGN.forEach { (how, icon, label) -> IconAct(icon, label) { view.align(how) } }
+                    }
+                }
+                if (join) JoinPanel(
+                    service,
+                    onFromPhone = { beside -> join = false; pickFromPhone(view) { view.join(it, beside) } },
+                    onPick = { picture, beside -> join = false; view.join(picture, beside) },
+                )
+                if (drawings) DrawingsPanel(service) { id -> drawings = false; load(id) }
                 if (confirmingClose) Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.padding(top = 6.dp)) {
                     Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.markup_discard), style = MaterialTheme.typography.bodyMedium)
@@ -281,6 +552,7 @@ internal class MarkupOverlay(
                                 refresh()
                                 if (view.smartShapes) Toast.makeText(service, R.string.markup_smart_hint, Toast.LENGTH_LONG).show()
                             }
+                            IconAct(Icons.Rounded.Colorize, R.string.markup_pick_color, selected = view.picking, size = 36) { view.picking = !view.picking; refresh() }
                             IconAct(Icons.Rounded.Palette, R.string.markup_more_colors, selected = palette, size = 36) { palette = !palette }
                         }
                         if (!folded) {
@@ -293,6 +565,15 @@ internal class MarkupOverlay(
                                     IconAct(Icons.Rounded.LineStyle, R.string.markup_dashed, selected = view.dashed, size = 36) { view.dashed = !view.dashed; refresh() }
                                 }
                             }
+                            StyleStrip(service, view, icons = { s -> TOOLS.firstOrNull { it.first == s.tool }?.second ?: Icons.Rounded.Edit }) { refresh() }
+                            val words = view.tool in WORDY || view.marks.getOrNull(view.selected)?.tool in WORDY
+                            if (words) TextStyleStrip(view) { refresh() }
+                            if (view.tool == MarkTool.SPOTLIGHT) Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                IconAct(Icons.Rounded.CropSquare, R.string.snip_frame, selected = !view.filled, size = 34) { view.filled = false; refresh() }
+                                IconAct(Icons.Rounded.RadioButtonUnchecked, R.string.markup_oval, selected = view.filled, size = 34) { view.filled = true; refresh() }
+                                Text(stringResource(R.string.spotlight_hint), style = MaterialTheme.typography.labelSmall)
+                            }
+                            if (view.tool == MarkTool.STAMP) StampStrip(service, view, stampsChanged) { refresh() }
                             Row(
                                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
@@ -308,7 +589,11 @@ internal class MarkupOverlay(
                         }
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp)) {
                             TOOLS.forEach { (t, icon, label) ->
-                                IconAct(icon, label, selected = view.tool == t, size = 42) { view.tool = t; refresh() }
+                                IconAct(icon, label, selected = view.tool == t, size = 42) {
+                                    view.tool = t
+                                    refresh()
+                                    if (t == MarkTool.TEXT_MARK || t == MarkTool.REPLACE) scope.launch { readText(view) }
+                                }
                             }
                         }
                     }
@@ -379,6 +664,19 @@ internal class MarkupOverlay(
     }
 
     private companion object {
+        const val MAX_PAGES = 8
+
+        val WORDY = setOf(MarkTool.TEXT, MarkTool.CALLOUT, MarkTool.BUBBLE)
+
+        val ALIGN = listOf(
+            Triple(MarkAlign.LEFT, Icons.Rounded.AlignHorizontalLeft, R.string.markup_align_left),
+            Triple(MarkAlign.CENTER, Icons.Rounded.AlignHorizontalCenter, R.string.markup_align_center),
+            Triple(MarkAlign.RIGHT, Icons.Rounded.AlignHorizontalRight, R.string.markup_align_right),
+            Triple(MarkAlign.TOP, Icons.Rounded.AlignVerticalTop, R.string.markup_align_top),
+            Triple(MarkAlign.MIDDLE, Icons.Rounded.AlignVerticalCenter, R.string.markup_align_middle),
+            Triple(MarkAlign.BOTTOM, Icons.Rounded.AlignVerticalBottom, R.string.markup_align_bottom),
+        )
+
         val COLORS = listOf(
             0xFFE53935, 0xFFFB8C00, 0xFFFDD835, 0xFF43A047, 0xFF00ACC1, 0xFF1E88E5, 0xFF8E24AA, 0xFFEC407A, 0xFF000000, 0xFF9E9E9E, 0xFFFFFFFF,
         ).map { it.toInt() }
@@ -387,6 +685,7 @@ internal class MarkupOverlay(
             Triple(MarkTool.SELECT, Icons.Rounded.NearMe, R.string.markup_select),
             Triple(MarkTool.PEN, Icons.Rounded.Edit, R.string.snip_pen),
             Triple(MarkTool.MARKER, Icons.Rounded.BorderColor, R.string.snip_marker),
+            Triple(MarkTool.TEXT_MARK, Icons.Rounded.FormatColorText, R.string.markup_text_mark),
             Triple(MarkTool.ERASER, Icons.Rounded.AutoFixNormal, R.string.markup_eraser),
             Triple(MarkTool.ARROW, Icons.Rounded.NorthEast, R.string.snip_arrow),
             Triple(MarkTool.DOUBLE_ARROW, Icons.Rounded.OpenInFull, R.string.markup_double_arrow),
@@ -399,6 +698,13 @@ internal class MarkupOverlay(
             Triple(MarkTool.STAR, Icons.Rounded.Star, R.string.markup_star),
             Triple(MarkTool.TEXT, Icons.Rounded.TextFields, R.string.markup_text),
             Triple(MarkTool.NUMBER, Icons.Rounded.LooksOne, R.string.markup_number),
+            Triple(MarkTool.CALLOUT, Icons.Rounded.ShortText, R.string.markup_callout),
+            Triple(MarkTool.BUBBLE, Icons.Rounded.ChatBubble, R.string.markup_bubble),
+            Triple(MarkTool.STAMP, Icons.Rounded.EmojiEmotions, R.string.markup_stamp),
+            Triple(MarkTool.MAGNIFY, Icons.Rounded.ZoomIn, R.string.markup_magnify),
+            Triple(MarkTool.REPLACE, Icons.Rounded.FindReplace, R.string.markup_replace),
+            Triple(MarkTool.HEAL, Icons.Rounded.Healing, R.string.markup_heal),
+            Triple(MarkTool.MEASURE, Icons.Rounded.SquareFoot, R.string.markup_measure),
             Triple(MarkTool.BLUR, Icons.Rounded.BlurOn, R.string.snip_hide),
             Triple(MarkTool.SPOTLIGHT, Icons.Rounded.Highlight, R.string.markup_spotlight),
             Triple(MarkTool.CROP, Icons.Rounded.Crop, R.string.markup_crop),

@@ -299,4 +299,10 @@
     <string name="toast_no_split">لم يُفتح تقسيم الشاشة. ربما أحد التطبيقين لا يدعمه.</string>
     <string name="a_photo_annotate">صوّر وارسم</string>
     <string name="a_photo_annotate_sub">يلتقط صورة ويفتحها في محرر الرسم</string>
+    <string name="a_drawings">رسوماتي</string>
+    <string name="a_drawings_sub">يفتح رسمًا محفوظًا لمتابعة تعديله</string>
+    <string name="a_collect">وضع التجميع</string>
+    <string name="a_collect_sub">كل ما تنسخه يذهب إلى الرف</string>
+    <string name="a_editor">محرّر النصوص</string>
+    <string name="a_editor_sub">مستندات بتبويبات</string>
 </resources>

@@ -22,6 +22,8 @@ import java.util.UUID
 object OverlayBridge {
     var annotate: ((Bitmap) -> Unit)? = null
     var hidePins: ((Boolean) -> Unit)? = null
+    var picked: ((Bitmap) -> Unit)? = null
+    var pickClosed: (() -> Unit)? = null
 }
 
 /** Reads a picture the right way up, shrunk only when it is too large to draw on. */
@@ -142,5 +144,36 @@ class CameraAnnotateActivity : Activity() {
     private companion object {
         const val REQUEST = 7
         const val KEY = "photo"
+    }
+}
+
+/** The system's picture chooser, for a second picture to join to the one being edited. */
+class PickPictureActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (savedInstanceState != null) return
+        val pick = Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE)
+        if (runCatching { startActivityForResult(pick, 8) }.isFailure) finish()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) { finish(); return }
+        val app = applicationContext
+        Thread {
+            val picture = loadPicture(app, uri)
+            runOnUiThread {
+                if (picture == null) Toast.makeText(app, R.string.annotate_failed, Toast.LENGTH_LONG).show()
+                else OverlayBridge.picked?.invoke(picture)
+                finish()
+            }
+        }.start()
+    }
+
+    override fun onDestroy() {
+        // Whatever happened, the editor comes back.
+        if (isFinishing) OverlayBridge.pickClosed?.invoke()
+        super.onDestroy()
     }
 }

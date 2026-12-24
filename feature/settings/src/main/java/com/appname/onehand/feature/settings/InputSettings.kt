@@ -1,5 +1,13 @@
 package com.appname.onehand.feature.settings
 
+import com.appname.onehand.core.model.CustomRow
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.AssistChip
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -213,6 +221,7 @@ fun InputExtrasScreen(onBack: () -> Unit, onProfiles: () -> Unit, onShortcuts: (
                 label = { androidx.compose.material3.Text(stringResource(R.string.kb_extra_keys)) },
             )
         }
+        item { CustomRowEditor(s.keyboardCustomRow) { row -> viewModel.edit { it.copy(keyboardCustomRow = row) } } }
         item { SwitchRow(stringResource(R.string.haptics), null, s.keyboardHaptics, { v -> viewModel.edit { it.copy(keyboardHaptics = v) } }, pos = GroupPos.LAST) }
 
         item { SectionHeader(stringResource(R.string.input_more)) }
@@ -294,6 +303,46 @@ fun InputProfilesScreen(onBack: () -> Unit, onApps: (String) -> Unit, viewModel:
                     }
                 }
             }
+        }
+    }
+}
+
+/** Builds the person's own key row: add keys, then move them around or take them out. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CustomRowEditor(row: String, onChange: (String) -> Unit) {
+    val tokens = CustomRow.tokens(row)
+    var picked by remember { mutableStateOf(-1) }
+    var typed by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(stringResource(R.string.kb_custom_row), style = MaterialTheme.typography.titleSmall)
+        Text(stringResource(R.string.kb_custom_row_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // The row reads left to right on the keyboard, whatever the language of the screen.
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                tokens.forEachIndexed { i, t ->
+                    FilterChip(selected = picked == i, onClick = { picked = if (picked == i) -1 else i }, label = { Text(t) })
+                }
+            }
+        }
+        if (picked in tokens.indices) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(enabled = picked > 0, onClick = { onChange(CustomRow.shift(row, picked, -1)); picked-- }) { Text(stringResource(R.string.kb_custom_left)) }
+            OutlinedButton(enabled = picked < tokens.lastIndex, onClick = { onChange(CustomRow.shift(row, picked, 1)); picked++ }) { Text(stringResource(R.string.kb_custom_right)) }
+            OutlinedButton(onClick = { onChange(CustomRow.join(tokens.filterIndexed { i, _ -> i != picked })); picked = -1 }) { Text(stringResource(R.string.kb_custom_remove)) }
+        }
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                CustomRow.choices.forEach { name ->
+                    AssistChip(enabled = tokens.size < CustomRow.MAX, onClick = { onChange(CustomRow.join(tokens + name)) }, label = { Text(name) })
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(typed, { typed = it.take(12) }, Modifier.weight(1f), singleLine = true, placeholder = { Text("^S") })
+            IconButton(
+                enabled = typed.isNotBlank() && tokens.size < CustomRow.MAX,
+                onClick = { onChange(CustomRow.join(tokens + CustomRow.tokens(typed))); typed = "" },
+            ) { Icon(Icons.Rounded.Add, stringResource(R.string.kb_custom_row)) }
         }
     }
 }

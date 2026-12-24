@@ -1,5 +1,6 @@
 package com.appname.onehand.core.model
 
+import kotlinx.serialization.Serializable
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -9,15 +10,30 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /** A point of a drawing, in the picture's own pixels. */
+@Serializable
 data class Pt(val x: Float, val y: Float)
 
+@Serializable
 enum class MarkTool {
     SELECT, PEN, MARKER, ERASER,
     LINE, ARROW, DOUBLE_ARROW, CURVE, RECT, ROUND_RECT, OVAL, TRIANGLE, STAR,
     TEXT, NUMBER, BLUR, SPOTLIGHT, CROP,
+    /** A box of words with an arrow to what they are about, and a speech bubble. */
+    CALLOUT, BUBBLE,
+    /** A round lens that shows a detail enlarged. */
+    MAGNIFY,
+    /** A symbol, or a saved picture such as a signature. */
+    STAMP,
+    /** A highlighter that follows words: TEXT_MARK is the swipe, HIGHLIGHT the box it leaves. */
+    TEXT_MARK, HIGHLIGHT,
+    /** A box filled from its surroundings, and a box of new words over old ones. */
+    HEAL, REPLACE,
+    /** A line that tells its length and angle. */
+    MEASURE,
 }
 
 /** One thing drawn on a picture. Shapes use their first and last point, the pens use all of them. */
+@Serializable
 data class Mark(
     val tool: MarkTool,
     val points: List<Pt>,
@@ -29,6 +45,16 @@ data class Mark(
     val number: Int = 0,
     /** Turned by this many degrees around its own middle. */
     val angle: Float = 0f,
+    /** Words only: which typeface (see [MarkFonts]), a rim around the letters, a soft shadow. */
+    val font: Int = 0,
+    val outline: Boolean = false,
+    val shadow: Boolean = false,
+    /** A locked mark stays where it is and cannot be changed or removed until unlocked. */
+    val locked: Boolean = false,
+    /** Switched off in the list of layers. */
+    val hidden: Boolean = false,
+    /** The colour behind replaced words. */
+    val back: Int = 0,
 ) {
     val center: Pt
         get() = if (points.isEmpty()) Pt(0f, 0f)
@@ -65,7 +91,8 @@ object MarkGeometry {
             MarkTool.PEN, MarkTool.MARKER ->
                 if (m.points.size == 1) hypot(p.x - a.x, p.y - a.y) <= slop
                 else m.points.zipWithNext().any { (s, e) -> toSegment(p, s, e) <= slop + m.size }
-            MarkTool.LINE, MarkTool.ARROW, MarkTool.DOUBLE_ARROW -> toSegment(p, a, b) <= slop + m.size
+            MarkTool.HIGHLIGHT, MarkTool.HEAL, MarkTool.REPLACE -> inside
+            MarkTool.LINE, MarkTool.ARROW, MarkTool.DOUBLE_ARROW, MarkTool.MEASURE -> toSegment(p, a, b) <= slop + m.size
             MarkTool.CURVE -> {
                 val c = curveControl(a, b)
                 (0..16).map { i ->
@@ -75,6 +102,9 @@ object MarkGeometry {
                 }.zipWithNext().any { (s, e) -> toSegment(p, s, e) <= slop + m.size }
             }
             MarkTool.NUMBER -> hypot(p.x - a.x, p.y - a.y) <= slop + m.size * 3
+            MarkTool.MAGNIFY -> Lens.of(m, 1f).let { lens ->
+                hypot(p.x - b.x, p.y - b.y) <= lens.shown + slop || hypot(p.x - a.x, p.y - a.y) <= lens.source + slop
+            }
             MarkTool.BLUR, MarkTool.SPOTLIGHT -> inside
             else -> {
                 if (!inside) false
@@ -133,7 +163,47 @@ object MarkGeometry {
 
 /** Turns a shape drawn by hand into a clean one. */
 object ShapeRecognizer {
-    data class Shape(val tool: MarkTool, val from: Pt, val to: Pt)
+    data class Shape(val tool: MarkTool, val from: Pt, val to: Pt, val angle: Float = 0f)
+
+    /**
+     * Whether [points] are the two barbs drawn at an end of the line from [a] to [b]: a small "V" whose tip is
+     * there. Returns 1 when the head is at [b], 0 when at [a], null otherwise.
+     */
+    fun headAt(points: List<Pt>, a: Pt, b: Pt): Int? {
+        if (points.size < 3) return null
+        val length = hypot(b.x - a.x, b.y - a.y)
+        val s = simplify(points, length * 0.05f)
+        if (s.size != 3) return null
+        val (p, tip, q) = s
+        val reach = length * 0.2f
+        val end = when {
+            hypot(tip.x - b.x, tip.y - b.y) < reach -> 1
+            hypot(tip.x - a.x, tip.y - a.y) < reach -> 0
+            else -> return null
+        }
+        val from = if (end == 1) a else b
+        val to = if (end == 1) b else a
+        // Both barbs are short and point back along the line.
+        fun barb(x: Pt) = hypot(x.x - tip.x, x.y - tip.y) < length * 0.6f &&
+            (x.x - tip.x) * (from.x - to.x) + (x.y - tip.y) * (from.y - to.y) > 0
+        fun side(x: Pt) = (to.x - from.x) * (x.y - tip.y) - (to.y - from.y) * (x.x - tip.x)
+        return if (barb(p) && barb(q) && side(p) * side(q) < 0) end else null
+    }
+
+    /** The turn (degrees, -45..45) at which the smallest box fits around the points. */
+    private fun tilt(points: List<Pt>): Pair<Float, Float> {
+        fun area(degrees: Float): Float {
+            val turned = points.map { MarkGeometry.rotate(it, Pt(0f, 0f), -degrees) }
+            return (turned.maxOf { it.x } - turned.minOf { it.x }) * (turned.maxOf { it.y } - turned.minOf { it.y })
+        }
+        var best = 0f
+        var smallest = area(0f)
+        for (d in -44..45 step 2) {
+            val now = area(d.toFloat())
+            if (now < smallest) { smallest = now; best = d.toFloat() }
+        }
+        return best to smallest / max(1f, area(0f))
+    }
 
     fun recognize(points: List<Pt>, minSize: Float): Shape? {
         if (points.size < 4) return null
@@ -151,32 +221,21 @@ object ShapeRecognizer {
         if (gap / length > 0.94f) return Shape(MarkTool.LINE, first, straighten(first, last))
 
         if (gap < diag * 0.28f && length > diag * 2f) {
-            val area = abs(points.indices.sumOf { i ->
-                val p = points[i]
-                val q = points[(i + 1) % points.size]
-                (p.x * q.y - q.x * p.y).toDouble()
-            }.toFloat()) / 2f
-            val boxArea = (r - l) * (b - t)
-            if (boxArea <= 0f) return null
-            val fill = area / boxArea
-            val corners = simplify(points, diag * 0.08f).let { if (hypot(it.first().x - it.last().x, it.first().y - it.last().y) < diag * 0.28f) it.size - 1 else it.size }
-            val box = Pt(l, t) to Pt(r, b)
-            return when {
-                fill > 0.86f -> Shape(MarkTool.RECT, box.first, box.second)
-                fill in 0.66f..0.86f -> {
-                    // Nearly as wide as tall: a true circle.
-                    val w = r - l
-                    val h = b - t
-                    if (min(w, h) / max(w, h) > 0.85f) {
-                        val d = (w + h) / 2f
-                        val cx = (l + r) / 2f
-                        val cy = (t + b) / 2f
-                        Shape(MarkTool.OVAL, Pt(cx - d / 2, cy - d / 2), Pt(cx + d / 2, cy + d / 2))
-                    } else Shape(MarkTool.OVAL, box.first, box.second)
+            val (turn, shrink) = tilt(points)
+            // Clearly smaller when turned: it was drawn at a slant. Recognise it upright, then turn it back.
+            if (abs(turn) >= 8f && shrink < 0.82f) {
+                val middle = Pt((l + r) / 2f, (t + b) / 2f)
+                val upright = closed(points.map { MarkGeometry.rotate(it, middle, -turn) }, diag)
+                if (upright != null && (upright.tool == MarkTool.RECT || upright.tool == MarkTool.OVAL)) {
+                    val centre = MarkGeometry.rotate(
+                        Pt((upright.from.x + upright.to.x) / 2f, (upright.from.y + upright.to.y) / 2f), middle, turn,
+                    )
+                    val halfW = (upright.to.x - upright.from.x) / 2f
+                    val halfH = (upright.to.y - upright.from.y) / 2f
+                    return upright.copy(from = Pt(centre.x - halfW, centre.y - halfH), to = Pt(centre.x + halfW, centre.y + halfH), angle = (turn + 360f) % 360f)
                 }
-                fill in 0.36f..0.66f && corners in 3..4 -> Shape(MarkTool.TRIANGLE, box.first, box.second)
-                else -> null
             }
+            return closed(points, diag)
         }
 
         // One stroke arrow: a long shaft, then the head drawn back from the tip.
@@ -188,6 +247,40 @@ object ShapeRecognizer {
             if (headStays && shaft > diag * 0.6f) return Shape(MarkTool.ARROW, s[0], tip)
         }
         return null
+    }
+
+    /** Which closed shape a loop is. */
+    private fun closed(points: List<Pt>, diag: Float): Shape? {
+        val l = points.minOf { it.x }
+        val r = points.maxOf { it.x }
+        val t = points.minOf { it.y }
+        val b = points.maxOf { it.y }
+        val area = abs(points.indices.sumOf { i ->
+            val p = points[i]
+            val q = points[(i + 1) % points.size]
+            (p.x * q.y - q.x * p.y).toDouble()
+        }.toFloat()) / 2f
+        val boxArea = (r - l) * (b - t)
+        if (boxArea <= 0f) return null
+        val fill = area / boxArea
+        val corners = simplify(points, diag * 0.08f).let { if (hypot(it.first().x - it.last().x, it.first().y - it.last().y) < diag * 0.28f) it.size - 1 else it.size }
+        val box = Pt(l, t) to Pt(r, b)
+        return when {
+            fill > 0.86f -> Shape(MarkTool.RECT, box.first, box.second)
+            fill in 0.66f..0.86f -> {
+                // Nearly as wide as tall: a true circle.
+                val w = r - l
+                val h = b - t
+                if (min(w, h) / max(w, h) > 0.85f) {
+                    val d = (w + h) / 2f
+                    val cx = (l + r) / 2f
+                    val cy = (t + b) / 2f
+                    Shape(MarkTool.OVAL, Pt(cx - d / 2, cy - d / 2), Pt(cx + d / 2, cy + d / 2))
+                } else Shape(MarkTool.OVAL, box.first, box.second)
+            }
+            fill in 0.36f..0.66f && corners in 3..4 -> Shape(MarkTool.TRIANGLE, box.first, box.second)
+            else -> null
+        }
     }
 
     /** Lines within a few degrees of level or upright are made exactly so. */
@@ -218,4 +311,20 @@ object ShapeRecognizer {
         if (best <= epsilon) return listOf(a, b)
         return simplify(points.subList(0, far + 1), epsilon).dropLast(1) + simplify(points.subList(far, points.size), epsilon)
     }
+}
+
+/** How large the two circles of a magnifier are; [unit] is the picture's own measure. */
+data class Lens(val source: Float, val shown: Float) {
+    companion object {
+        const val ZOOM = 2.5f
+        fun of(m: Mark, unit: Float): Lens {
+            val source = m.size * 4f + 24f * unit
+            return Lens(source, source * ZOOM)
+        }
+    }
+}
+
+object MarkFonts {
+    /** Android family names; the first is the usual bold one. */
+    val families = listOf("sans-serif", "serif", "monospace", "cursive", "sans-serif-condensed")
 }

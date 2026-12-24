@@ -90,6 +90,9 @@ class OverlayDeps(
     val mouse: MouseInjector,
 )
 
+/** Window id of the text editor. */
+private const val EDITOR = "editor"
+
 /**
  * Owns every overlay window: the two edge handles, the (non-touchable) pie window and the
  * touchable panel window used by modules, sub-rings and the app drawer.
@@ -172,9 +175,28 @@ class OverlayController(
             edit = { host.editText(it) }, pasteLast = { host.pasteClipboard() },
             noShizukuNotice = { ui.getString(R.string.kb_no_shizuku) },
             onShiftArmed = { host.setShiftSelect(it) },
+            transform = { host.transformField(it) },
+            fieldCommand = { host.fieldCommand(it) },
+            savedSide = { positions.getPoint(displayKeyNow(), "keyboard_side")?.first },
+            saveSide = { positions.putPoint(displayKeyNow(), "keyboard_side", it, 0) },
         )
     }
 
+
+    private val grabber by lazy { ClipboardGrabber(service, wm) { w, h, f -> baseParams(w, h, f) } }
+    private val collector by lazy {
+        ShelfCollector(ui, service, wm, scheme = { scheme() }, params = { w, h, f -> baseParams(w, h, f) }, lifecycle = lifecycle, grabber = grabber)
+    }
+
+    fun toggleCollect() = collector.toggle()
+
+    /** The app in front looks like it copied something: take it while collecting or while the keyboard is up. */
+    fun copyDetected() {
+        if (CollectMode.active.value) collector.copyDetected()
+        else if (keyboard.isShown) main.postDelayed({ grabber.grab {} }, 450)
+    }
+
+    val wantsCopies: Boolean get() = CollectMode.active.value || keyboard.isShown
 
     private val floating by lazy {
         FloatingWindows(
@@ -247,6 +269,8 @@ class OverlayController(
             return
         }
         keyboard.toggle()
+        // What was copied just before is wanted in the keyboard's clipboard list.
+        if (keyboard.isShown) main.postDelayed({ grabber.grab {} }, 300)
     }
 
     /** Opens the mouse pad, or closes it when it is open. */
@@ -704,6 +728,18 @@ class OverlayController(
         editPicture(picture)
     }
 
+    fun openDrawings() {
+        if (stickyOpen) closePie()
+        closePanel()
+        pins.setHidden(true)
+        hideShelf(true)
+        if (!markup.openSaved()) {
+            pins.setHidden(false)
+            hideShelf(false)
+            android.widget.Toast.makeText(service, ui.getString(R.string.markup_drawings_empty), android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
     fun hidePins(hidden: Boolean) {
         if (!markup.isOpen) pins.setHidden(hidden)
     }
@@ -746,6 +782,7 @@ class OverlayController(
     private fun onSnipped(result: SnipResult) {
         closePanel()
         val bitmap = result.bitmap
+        collector.screenshot(bitmap)
         when (result.action) {
             SnipAction.COPY -> SnipImages.copy(service, bitmap)
             SnipAction.SHARE -> SnipImages.share(service, listOf(bitmap))
@@ -809,6 +846,11 @@ class OverlayController(
         ShelfBridge.edit = { bitmap -> editPicture(bitmap) }
         ShelfBridge.openText = { item -> openText(item) }
         ShelfBridge.close = { closeShelf() }
+        ShelfBridge.collect = { collector.toggle() }
+        ShelfBridge.merge = { items ->
+            DocStore.add(service, com.appname.onehand.core.model.DocSet.fromShelf(items))
+            openEditor()
+        }
         ShelfBridge.hide = { hidden -> hideShelf(hidden) }
         ShelfBridge.typing = { on -> floating.lift(ModuleIds.SHELF, on) }
         ShelfBridge.withFocus = { block -> dock.withFocus(block) }
@@ -821,13 +863,22 @@ class OverlayController(
         if (mode == ShelfMode.FLOATING) floating.show(ModuleIds.SHELF) else dock.show(mode)
     }
 
-    /** A text of the shelf in a window of its own. */
+    /** A text of the shelf as a tab of the editor. */
     private fun openText(item: com.appname.onehand.core.model.ShelfItem) {
-        val window = "text:" + item.id
+        DocStore.openShelfText(service, item)
+        openEditor()
+    }
+
+    fun openEditor() {
+        EditorBridge.hide = { hidden ->
+            floating.setHidden(EDITOR, hidden)
+            if (shelfIsOpen) hideShelf(hidden)
+        }
+        if (floating.isOpen(EDITOR)) return
         floating.showCustom(
-            window,
-            FloatingWindows.Custom(ui.getString(R.string.text_title), 340, 440, remember = false, focusable = true) {
-                TextWindow(item.id, item.text, insert = { host.insertText(it) }, typing = { on -> floating.lift(window, on) })
+            EDITOR,
+            FloatingWindows.Custom(ui.getString(R.string.text_title), 350, 500, remember = true, focusable = true) {
+                TextEditor(insert = { host.insertText(it) }, typing = { on -> floating.lift(EDITOR, on) })
             },
         )
     }
@@ -1585,7 +1636,10 @@ class OverlayController(
             if (settings.stayAboveKeyboard && ime != null && y + lengthPx > ime) {
                 y = (ime - lengthPx - (8 * density).toInt()).coerceAtLeast(0)
             }
-            val view = handles.getOrPut(h.id) { EdgeHandleView(ui, h.id, h.edge, ::onHandleTouch) }
+            val view = handles.getOrPut(h.id) {
+                // Dropping something on a handle puts it on the shelf.
+                EdgeHandleView(ui, h.id, h.edge, ::onHandleTouch).also { it.setOnDragListener(ShelfDrop.listener(service)) }
+            }
             view.shape = h.shape
             view.color = handleColor(h, scheme)
             view.contrastOutline = h.colorMode == HandleColorMode.CONTRAST
