@@ -1026,8 +1026,9 @@ class OverlayController(
                 refreshQuickList(handleId)
                 refreshStyleIfScheduleFlipped()
                 swipeFired = false
-                swipeRef = swipeTrigger(handleId)
                 sectorHandle = global.handles.firstOrNull { it.id == handleId }?.takeIf { it.swipeOpens && it.sectorsEnabled && it.sectors.any { s -> !s.action.isNone } }
+                // Sectors take the place of the handle's usual swipe; otherwise that would open first, after a much shorter swipe.
+                swipeRef = if (sectorHandle != null) null else swipeTrigger(handleId)
                 hideHint()
                 // A handle whose swipe opens a grid, a panel or any other action has no pie to steer, so the engine stays out of it.
                 if (swipeRef == null && sectorHandle == null && global.handles.firstOrNull { it.id == handleId }?.swipeOpens != false) engine.onDown(edge, e.rawX, e.rawY, e.eventTime)
