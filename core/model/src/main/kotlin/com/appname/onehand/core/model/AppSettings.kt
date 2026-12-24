@@ -259,6 +259,8 @@ data class AppSettings(
         val base = copy(
             slices = emptyList(), ringButtons = emptyList(), outerRingEnabled = false, slidersEnabled = true,
             topSlider = top, bottomSlider = bottom,
+            // A bar alone: no clock or battery beside it.
+            centerContent = CenterContent.NOTHING,
             // The list look draws nothing without rows.
             pieTheme = if (pieTheme == PieThemeId.LIST) AppSettings().pieTheme else pieTheme,
         )

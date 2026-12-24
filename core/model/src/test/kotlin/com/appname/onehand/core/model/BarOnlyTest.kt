@@ -21,6 +21,7 @@ class BarOnlyTest {
             assertTrue(v.slidersShown)
             assertTrue(v.pieTheme != PieThemeId.LIST)
             assertFalse(geometry(v).isEmpty)
+            assertTrue(v.centerContent == CenterContent.NOTHING)
         }
     }
 

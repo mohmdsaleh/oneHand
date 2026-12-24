@@ -461,7 +461,11 @@ class OverlayController(
     }
 
     /** The pie settings of handle [id], or a short list of its swipe ring when the handle has one. */
-    private fun viewOf(id: String?, pkg: String?): AppSettings = withTweaks(viewOfRaw(id, pkg))
+    private fun viewOf(id: String?, pkg: String?): AppSettings {
+        // Settings are applied again whenever a window changes (the system's volume panel is one), also mid-swipe.
+        val bar = sectorBar
+        return withTweaks(if (bar != null && id != null && id == activeHandleId) sectorBarView(id, pkg, bar) else viewOfRaw(id, pkg))
+    }
 
     private fun viewOfRaw(id: String?, pkg: String?): AppSettings {
         val base = global.viewFor(id, pkg)
@@ -507,18 +511,21 @@ class OverlayController(
     private var swipeFired = false
     /** The handle being touched splits its swipe into angled sectors. */
     private var sectorHandle: HandleConfig? = null
-    private var sectorBarShown = false
+    /** The bar a sector swipe asked for, and how far from the edge to put it. Kept until the pie is next set up. */
+    private var sectorBar: Pair<String, Int>? = null
+
+    private fun sectorBarView(handleId: String, pkg: String?, bar: Pair<String, Int>): AppSettings {
+        val (top, bottom) = com.appname.onehand.core.model.ActionIds.quickTargets(bar.first)
+        val look = global.handles.firstOrNull { it.id == handleId }?.quickSlider
+        val view = global.viewFor(handleId, pkg).asSliderOnly(top, bottom, look)
+        // The finger has already travelled this far: an upright bar appears under it, not behind it.
+        return if (view.sliderStyle == com.appname.onehand.core.model.SliderStyle.VERTICAL) view.copy(sliderEdgeGapDp = bar.second) else view
+    }
 
     /** Shows just the bar (or bars) chosen for a swipe sector. */
     private fun showSectorBar(handle: HandleConfig, actionId: String, inward: Float) {
-        val (top, bottom) = com.appname.onehand.core.model.ActionIds.quickTargets(actionId)
-        val base = global.viewFor(handle.id, currentPackage())
-        val view = withTweaks(base.asSliderOnly(top, bottom, handle.quickSlider))
-        // The finger has already travelled this far: an upright bar appears under it, not behind it.
-        settings = if (view.sliderStyle == com.appname.onehand.core.model.SliderStyle.VERTICAL) {
-            view.copy(sliderEdgeGapDp = (inward / density - 16f).toInt().coerceAtLeast(0))
-        } else view
-        sectorBarShown = true
+        sectorBar = actionId to (inward / density - 16f).toInt().coerceAtLeast(0)
+        settings = viewOf(handle.id, currentPackage())
         resolveItems()
         buildExtensions()
         style = buildStyle()
@@ -568,6 +575,11 @@ class OverlayController(
     }
 
     private fun activateHandle(id: String) {
+        if (sectorBar != null) {
+            // The last swipe left only a bar in place of a pie.
+            sectorBar = null
+            activeHandleId = null
+        }
         val pkg = currentPackage()
         val presetId = global.appPresetId(id, pkg)
         if (activeHandleId == id && settings.selectedHandleId == id && presetId == activePresetId) return
@@ -1021,11 +1033,6 @@ class OverlayController(
                 onTouched(displayId)
                 // Touching a handle while another one's pie is kept open closes that pie first.
                 if (stickyOpen) closePie()
-                if (sectorBarShown) {
-                    // The last swipe left only a bar in place of this handle's pie.
-                    sectorBarShown = false
-                    activeHandleId = null
-                }
                 activateHandle(handleId)
                 refreshQuickList(handleId)
                 refreshStyleIfScheduleFlipped()
