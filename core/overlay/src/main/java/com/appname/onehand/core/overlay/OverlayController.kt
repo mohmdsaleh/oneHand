@@ -507,6 +507,18 @@ class OverlayController(
     private var swipeFired = false
     /** The handle being touched splits its swipe into angled sectors. */
     private var sectorHandle: HandleConfig? = null
+    private var sectorBarShown = false
+
+    /** Shows just the bar (or bars) chosen for a swipe sector. */
+    private fun showSectorBar(handle: HandleConfig, actionId: String) {
+        val (top, bottom) = com.appname.onehand.core.model.ActionIds.quickTargets(actionId)
+        val base = global.viewFor(handle.id, currentPackage())
+        settings = withTweaks(base.asSliderOnly(top, bottom, handle.quickSlider))
+        sectorBarShown = true
+        resolveItems()
+        buildExtensions()
+        style = buildStyle()
+    }
 
     private var hintView: android.widget.TextView? = null
 
@@ -1005,6 +1017,11 @@ class OverlayController(
                 onTouched(displayId)
                 // Touching a handle while another one's pie is kept open closes that pie first.
                 if (stickyOpen) closePie()
+                if (sectorBarShown) {
+                    // The last swipe left only a bar in place of this handle's pie.
+                    sectorBarShown = false
+                    activeHandleId = null
+                }
                 activateHandle(handleId)
                 refreshQuickList(handleId)
                 refreshStyleIfScheduleFlipped()
@@ -1034,6 +1051,12 @@ class OverlayController(
                             if (sector.action.kind == ActionKind.ACTION && sector.action.id == com.appname.onehand.core.model.ActionIds.OPEN_PIE) {
                                 // The sector for the normal pie: hand the swipe over to the pie from where it started.
                                 sectorHandle = null
+                                engine.onDown(edge, touchDownX, touchDownY, e.eventTime)
+                                if (engine.onMove(e.rawX, e.rawY, e.eventTime)) pushRender()
+                            } else if (sector.action.kind == ActionKind.ACTION && sector.action.id in com.appname.onehand.core.model.ActionIds.QUICK_SLIDER_IDS) {
+                                // A bar is dragged, not run: it takes over the swipe the way it does for a whole handle.
+                                sectorHandle = null
+                                showSectorBar(sh, sector.action.id)
                                 engine.onDown(edge, touchDownX, touchDownY, e.eventTime)
                                 if (engine.onMove(e.rawX, e.rawY, e.eventTime)) pushRender()
                             } else {

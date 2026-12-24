@@ -402,7 +402,8 @@ fun HandleScreen(viewModel: SettingsEditorViewModel = hiltViewModel()) {
                 )
             }
         }
-        if (handle.swipeOpens && handle.swipeIsQuickSlider()) item { QuickSliderCard(handle, viewModel) }
+        val sectorBar = handle.sectorsEnabled && handle.sectors.any { it.action.kind == com.appname.onehand.core.model.ActionKind.ACTION && it.action.id in com.appname.onehand.core.model.ActionIds.QUICK_SLIDER_IDS }
+        if (handle.swipeOpens && (handle.swipeIsQuickSlider() || sectorBar)) item { QuickSliderCard(handle, viewModel) }
         if (handle.swipeOpens) item { SectorsCard(settings, handle, viewModel) }
         item { SectionHeader(stringResource(R.string.section_visibility)) }
         item { VisibilityCard(handle, viewModel) }
