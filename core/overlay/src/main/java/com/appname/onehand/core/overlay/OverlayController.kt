@@ -510,10 +510,14 @@ class OverlayController(
     private var sectorBarShown = false
 
     /** Shows just the bar (or bars) chosen for a swipe sector. */
-    private fun showSectorBar(handle: HandleConfig, actionId: String) {
+    private fun showSectorBar(handle: HandleConfig, actionId: String, inward: Float) {
         val (top, bottom) = com.appname.onehand.core.model.ActionIds.quickTargets(actionId)
         val base = global.viewFor(handle.id, currentPackage())
-        settings = withTweaks(base.asSliderOnly(top, bottom, handle.quickSlider))
+        val view = withTweaks(base.asSliderOnly(top, bottom, handle.quickSlider))
+        // The finger has already travelled this far: an upright bar appears under it, not behind it.
+        settings = if (view.sliderStyle == com.appname.onehand.core.model.SliderStyle.VERTICAL) {
+            view.copy(sliderEdgeGapDp = (inward / density - 16f).toInt().coerceAtLeast(0))
+        } else view
         sectorBarShown = true
         resolveItems()
         buildExtensions()
@@ -1057,8 +1061,9 @@ class OverlayController(
                             } else if (sector.action.kind == ActionKind.ACTION && sector.action.id in com.appname.onehand.core.model.ActionIds.QUICK_SLIDER_IDS) {
                                 // A bar is dragged, not run: it takes over the swipe the way it does for a whole handle.
                                 sectorHandle = null
-                                showSectorBar(sh, sector.action.id)
-                                engine.onDown(edge, touchDownX, touchDownY, e.eventTime)
+                                showSectorBar(sh, sector.action.id, inward)
+                                // Level with the finger, so dragging up or down from here sets the value.
+                                engine.onDown(edge, touchDownX, e.rawY, e.eventTime)
                                 if (engine.onMove(e.rawX, e.rawY, e.eventTime)) pushRender()
                             } else {
                                 swipeFired = true

@@ -259,8 +259,11 @@ data class AppSettings(
         val base = copy(
             slices = emptyList(), ringButtons = emptyList(), outerRingEnabled = false, slidersEnabled = true,
             topSlider = top, bottomSlider = bottom,
+            // The list look draws nothing without rows.
+            pieTheme = if (pieTheme == PieThemeId.LIST) AppSettings().pieTheme else pieTheme,
         )
-        if (look == null || !look.custom) return base
+        // A curved bar lives on the outer ring, which is off here: show a straight one instead.
+        if (look == null || !look.custom) return if (base.sliderStyle == SliderStyle.ARC) base.copy(sliderStyle = SliderStyle.VERTICAL) else base
         val l = look.sanitized()
         // One bar only: put it where the look says (top or bottom).
         val single = (top == SliderTarget.NONE) != (bottom == SliderTarget.NONE)
@@ -275,6 +278,8 @@ data class AppSettings(
         } else placed
         return tinted.copy(
             sliderStyle = l.style,
+            // A curved bar that was asked for needs its ring.
+            outerRingEnabled = l.style == SliderStyle.ARC,
             sliderLineLengthPercent = l.lengthPercent,
             sliderLengthPercent = (l.lengthPercent / 5).coerceIn(5, 60),
             sliderThicknessPercent = l.thicknessPercent,
