@@ -233,9 +233,25 @@ internal class PinnedShots(
 
     private fun finishDrawings() = pins.forEach { finishDrawing(it) }
 
+    private var hidden = false
+    private var locked = false
+
     /** Out of the way while a picture of the screen is taken. */
-    fun setHidden(hidden: Boolean) = pins.forEach {
-        val visibility = if (hidden) View.GONE else View.VISIBLE
+    fun setHidden(hidden: Boolean) {
+        this.hidden = hidden
+        show()
+    }
+
+    /** Not over the lock screen; they come back when the phone is unlocked. */
+    fun setLocked(locked: Boolean) {
+        if (this.locked == locked) return
+        this.locked = locked
+        if (locked) hideMenus()
+        show()
+    }
+
+    private fun show() = pins.forEach {
+        val visibility = if (hidden || locked) View.GONE else View.VISIBLE
         it.view.visibility = visibility
         it.menu?.visibility = visibility
     }

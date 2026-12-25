@@ -136,6 +136,7 @@ class OverlayGroup(
     fun hidePins(hidden: Boolean) = default.hidePins(hidden)
     fun closeSticky() = controllers.values.forEach { it.closeSticky() }
     fun closeFloatingWindows() = controllers.values.forEach { it.closeFloatingWindows() }
+    fun showPinsAfterLock() = controllers.values.forEach { it.showPinsAfterLock() }
     fun rebuild() = controllers.values.forEach { it.rebuild() }
     fun verify(): Boolean = controllers.values.map { it.verify() }.all { it }
     fun onConfigurationChanged() = controllers.values.forEach { it.onConfigurationChanged() }

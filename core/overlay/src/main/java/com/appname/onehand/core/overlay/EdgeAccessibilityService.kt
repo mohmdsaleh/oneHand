@@ -85,6 +85,7 @@ class EdgeAccessibilityService : AccessibilityService(), ActionHost {
             if (repository.settings.value.closeFloatingOnLock &&
                 (intent.action == Intent.ACTION_SCREEN_OFF || (intent.action == Intent.ACTION_SCREEN_ON && inputs.keyguardLocked))
             ) overlay?.closeFloatingWindows()
+            else if (intent.action == Intent.ACTION_USER_PRESENT || !inputs.keyguardLocked) overlay?.showPinsAfterLock()
             reevaluate()
         }
     }
