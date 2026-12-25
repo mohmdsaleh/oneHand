@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FlipToBack
 import androidx.compose.material.icons.rounded.FlipToFront
 import androidx.compose.material.icons.rounded.Gesture
+import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Layers
@@ -104,6 +105,13 @@ internal class PinnedShots(
         var dragOut = mutableStateOf(false)
         /** Being drawn on. */
         var drawing = mutableStateOf<QuickDrawing?>(null)
+        /** As it was pinned. */
+        val original: Bitmap = picture
+        /** What the loose strokes lie on: the original, or what the full editor made of it. */
+        var base: Bitmap = picture
+        var strokes: List<QuickStroke> = emptyList()
+        var ink: QuickInk? = null
+        val changed: Boolean get() = strokes.isNotEmpty() || base !== original
         var ox = 0
         var oy = 0
     }
@@ -176,20 +184,54 @@ internal class PinnedShots(
     private fun startDrawing(pin: Pin) {
         hideMenu(pin)
         pin.dragOut.value = false
-        val drawing = QuickDrawing()
+        // What was drawn before is picked up again, so it can still be undone or erased.
+        val drawing = QuickDrawing(pin.strokes)
+        pin.shot.value = pin.base
+        val ink = QuickInk(ui, drawing) { pin.base.width }
+        ink.alpha = pin.alpha.value
+        pin.ink = ink
+        drawing.onChange = { ink.invalidate() }
+        drawing.onTyping = { typingOn(pin, it) }
         pin.drawing.value = drawing
-        openBeside(pin) { QuickDrawBar(drawing, onDone = { finishDrawing(pin, true) }, onCancel = { finishDrawing(pin, false) }) }
+        pin.view.addView(ink, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        openBeside(pin) {
+            QuickDrawBar(drawing, canRestore = pin.changed, onRestore = { restore(pin) }, onDone = { finishDrawing(pin) })
+        }
     }
 
-    private fun finishDrawing(pin: Pin, keep: Boolean) {
+    /** Leaving the drawing keeps it, however it is left. */
+    private fun finishDrawing(pin: Pin) {
         val drawing = pin.drawing.value ?: return
         drawing.end()
-        if (keep) pin.shot.value = QuickDrawing.bake(pin.bitmap, drawing.strokes)
+        drawing.stopTyping()
+        pin.strokes = drawing.strokes
+        pin.shot.value = QuickRender.bake(pin.base, pin.strokes)
         pin.drawing.value = null
+        pin.ink?.let { pin.view.removeView(it) }
+        pin.ink = null
         hideMenu(pin)
     }
 
-    private fun finishDrawings() = pins.forEach { finishDrawing(it, true) }
+    /** The picture as it was pinned. */
+    private fun restore(pin: Pin) {
+        pin.base = pin.original
+        pin.strokes = emptyList()
+        pin.drawing.value?.clear()
+        pin.shot.value = pin.original
+        pin.width = fitted(pin.original, pin.width)
+        apply(pin)
+    }
+
+    /** The bar takes the keyboard while text is typed, and moves to the top where the keyboard can't reach it. */
+    private fun typingOn(pin: Pin, on: Boolean) {
+        val view = pin.menu ?: return
+        val p = pin.menuLp ?: return
+        p.flags = if (on) p.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv() else p.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        runCatching { wm.updateViewLayout(view, p) }
+        placeMenu(pin)
+    }
+
+    private fun finishDrawings() = pins.forEach { finishDrawing(it) }
 
     /** Out of the way while a picture of the screen is taken. */
     fun setHidden(hidden: Boolean) = pins.forEach {
@@ -262,6 +304,9 @@ internal class PinnedShots(
             pin.lp.x.toFloat(), pin.lp.y.toFloat(), (pin.lp.x + pin.lp.width).toFloat(), (pin.lp.y + pin.lp.height).toFloat(),
         )
         onEdit(pin.bitmap, home) { changed ->
+            // The full editor's result becomes what later strokes lie on.
+            pin.base = changed
+            pin.strokes = emptyList()
             pin.shot.value = changed
             pin.width = fitted(changed, pin.width)
             apply(pin)
@@ -340,6 +385,10 @@ internal class PinnedShots(
         position(pin, p, dp(200))
         lifecycle.attach(view)
         runCatching { wm.addView(view, p) }.onFailure { pin.menu = null; pin.menuLp = null }
+        // Its height changes when tools are shown or hidden.
+        view.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if (bottom - top != oldBottom - oldTop && pin.menu === view) view.post { placeMenu(pin) }
+        }
         // Once measured, it can sit exactly against the picture.
         view.post { placeMenu(pin) }
         return pin.menu
@@ -361,7 +410,9 @@ internal class PinnedShots(
         p.y = when {
             under + height <= sh -> under
             pin.lp.y - height - gap >= 0 -> pin.lp.y - height - gap
-            else -> (sh - height - dp(24)).coerceAtLeast(0)
+            // No room either way: the far end of the screen covers the least of the picture.
+            pin.lp.y + pin.lp.height / 2 < sh / 2 -> (sh - height - dp(24)).coerceAtLeast(0)
+            else -> dp(32)
         }
     }
 
@@ -369,6 +420,7 @@ internal class PinnedShots(
         val view = pin.menu ?: return
         val p = pin.menuLp ?: return
         position(pin, p, view.height.takeIf { it > 0 } ?: dp(200))
+        if ((pin.drawing.value?.typing ?: -1) >= 0) p.y = dp(36)
         runCatching { wm.updateViewLayout(view, p) }
     }
 
@@ -458,8 +510,8 @@ internal class PinnedShots(
                                 val pressed = awaitPointerEvent().changes.filter { it.pressed }
                                 if (pressed.isEmpty()) break
                                 if (pressed.size >= 2) {
+                                    if (!pinched) pen.cancel()
                                     pinched = true
-                                    pen.current = null
                                     val distance = hypot(pressed[0].position.x - pressed[1].position.x, pressed[0].position.y - pressed[1].position.y)
                                     if (last > 0f && distance > 0f && !pin.locked.value) scale(pin, distance / last)
                                     last = distance
@@ -468,7 +520,7 @@ internal class PinnedShots(
                                 }
                                 pressed.forEach { it.consume() }
                             }
-                            pen.end()
+                            if (!pinched) pen.end()
                             return@awaitEachGesture
                         }
                         val start = Offset(pin.view.rawX, pin.view.rawY)
@@ -526,8 +578,6 @@ internal class PinnedShots(
                 // Fit, never stretch: the window already has the picture's shape.
                 Image(image, stringResource(R.string.shelf_image), Modifier.fillMaxSize(), contentScale = if (small) ContentScale.Crop else ContentScale.Fit)
             }
-            // Only shows the strokes; touches go to the picture under it.
-            drawing?.Preview(shot.width, Modifier.fillMaxSize().alpha(alpha))
             if (dragOut && !small) {
                 Surface(
                     shape = CircleShape, color = MaterialTheme.colorScheme.primary,
@@ -598,12 +648,15 @@ internal class PinnedShots(
         var small by pin.small
         var dragOut by pin.dragOut
         val total by count
+        // Read so that the buttons are remade when the picture changes.
+        pin.shot.value
         Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 6.dp) {
             FlowRow(Modifier.widthIn(max = 260.dp).padding(4.dp)) {
                 IconAct(Icons.Rounded.ContentCopy, R.string.shelf_copy, size = 36) { SnipImages.copy(ui, pin.bitmap); hideMenu(pin) }
                 IconAct(Icons.Rounded.Share, R.string.snip_share, size = 36) { hideMenu(pin); SnipImages.share(ui, listOf(pin.bitmap)) }
                 IconAct(Icons.Rounded.SaveAlt, R.string.snip_save, size = 36) { SnipImages.save(ui, pin.bitmap); hideMenu(pin) }
                 IconAct(Icons.Rounded.Gesture, R.string.pin_quick_draw, size = 36) { startDrawing(pin) }
+                if (pin.changed) IconAct(Icons.Rounded.Restore, R.string.quick_original, size = 36) { restore(pin); hideMenu(pin) }
                 IconAct(Icons.Rounded.NorthEast, R.string.pin_drag, selected = dragOut, size = 36) {
                     dragOut = !dragOut
                     if (dragOut) Toast.makeText(ui, R.string.pin_drag_hint, Toast.LENGTH_SHORT).show()

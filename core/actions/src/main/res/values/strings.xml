@@ -302,4 +302,6 @@
     <string name="a_editor_sub">Documents in tabs</string>
     <string name="a_guide_record">Record a step guide</string>
     <string name="a_guide_record_sub">Each touch becomes a numbered step</string>
+    <string name="a_screen_search">Search from the screen</string>
+    <string name="a_screen_search_sub">Pick text on screen and search it</string>
 </resources>

@@ -79,6 +79,12 @@ interface ActionHost {
     /** Starts or stops sending everything that is copied to the shelf. */
     fun toggleCollect()
 
+    /** Freezes the screen so its text can be picked and searched. */
+    fun startScreenSearch()
+
+    /** The words on screen, as the apps themselves describe them, with their places. */
+    suspend fun screenWords(): List<com.appname.onehand.core.model.ScreenWord>
+
     /** Starts or stops turning what is touched into the steps of a guide. */
     fun toggleGuideRecording()
 

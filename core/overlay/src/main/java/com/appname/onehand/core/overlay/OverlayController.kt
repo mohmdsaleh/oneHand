@@ -570,12 +570,15 @@ class OverlayController(
     fun setImeTop(top: Int?) {
         if (top == imeTop) return
         imeTop = top
+        browser.setImeTop(top)
         if (active) layoutHandles()
     }
 
     fun onConfigurationChanged() {
         engine.cancel()
         mouse.hide()
+        browser.reclamp()
+        screenSearch.close()
         // The screen may be a different one now (a foldable opened or closed): sizes follow it.
         settings = viewOf(activeHandleId, currentPackage())
         resolveItems()
@@ -612,6 +615,8 @@ class OverlayController(
         recorder.cancel()
         endBar()
         removeBarTool()
+        screenSearch.close()
+        browser.close()
         markup.close()
         pins.closeAll()
         dock.close()
@@ -642,6 +647,8 @@ class OverlayController(
         recorder.cancel()
         endBar()
         removeBarTool()
+        screenSearch.close()
+        browser.close()
         markup.close()
         pins.closeAll()
         dock.close()
@@ -917,6 +924,43 @@ class OverlayController(
             // The editor is gone before the first touch is recorded.
             onRecord = { main.postDelayed({ recorder.start() }, 400) },
         )
+    }
+
+    private fun sheetColors(): SheetColors {
+        val c = scheme()
+        return SheetColors(c.surface.toArgb(), c.surfaceContainerHigh.toArgb(), c.onSurface.toArgb(), c.primary.toArgb(), c.onPrimary.toArgb())
+    }
+
+    private val browser: MiniBrowser by lazy {
+        MiniBrowser(
+            ui, wm, colors = { sheetColors() }, screen = { screenSize() }, params = { w, h, f -> baseParams(w, h, f) },
+            positions = WindowPositions(service), displayKey = { displayKeyNow() },
+        )
+    }
+
+    private val screenSearch: CircleSearch by lazy {
+        CircleSearch(ui, wm, colors = { sheetColors() }, params = { w, h, f -> baseParams(w, h, f) }, screen = { screenSize() }, browser = browser)
+    }
+
+    /** The screen's own words can be picked at once; what is only in pictures follows when it has been read. */
+    fun startScreenSearch() {
+        scope.launch {
+            if (stickyOpen) closePie()
+            closePanel()
+            screenSearch.close()
+            pins.hideMenus()
+            kotlinx.coroutines.delay(350)
+            val shot = host.captureScreen()
+            if (shot == null) {
+                android.widget.Toast.makeText(service, ui.getString(R.string.ocr_capture_failed), android.widget.Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            screenSearch.show(shot, host.screenWords())
+            val seen = OcrEngine(service).words(shot).getOrDefault(emptyList()).flatten().map {
+                com.appname.onehand.core.model.ScreenWord(it.text, it.box.left.toFloat(), it.box.top.toFloat(), it.box.right.toFloat(), it.box.bottom.toFloat())
+            }
+            screenSearch.addSeen(shot, seen)
+        }
     }
 
     private val recorder: GuideRecorder by lazy {

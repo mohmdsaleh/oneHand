@@ -299,7 +299,7 @@ Replies and buttons use the intents the other app supplied, so they behave as in
 | TalkBack: headings, switch/radio roles, reorder actions, live region in Practice | components and screens |
 | RTL + Arabic resources | `android:supportsRtl`, `core/ui/src/main/res/values-ar/strings.xml` |
 | Backup/restore JSON via SAF | `core/data/.../BackupManager.kt` |
-| No data leaves the device (no INTERNET permission) | manifests |
+| INTERNET is used only by the screen-search browser window; nothing is sent on its own | manifests, MiniBrowser.kt |
 
 ---
 

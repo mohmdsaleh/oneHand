@@ -92,7 +92,7 @@
     <string name="about_maker">Who makes it</string>
     <string name="about_maker_sub">%1$s is made by an independent developer who wanted every control under one thumb.</string>
     <string name="section_privacy">Privacy</string>
-    <string name="privacy_text">No data leaves your phone. %1$s has no internet permission, no analytics and no ads. The accessibility service is needed to draw the edge handles and the pie over other apps, to run actions such as Back, Home, Recents, Screenshot and Lock screen, and to see which app is in front so it can pause in games, full-screen video and apps you exclude. It never reads or stores what you type or see.</string>
+    <string name="privacy_text">%1$s has no analytics and no ads, and sends none of your data on its own. The internet permission is used only by the search window: what you search, translate or open there goes to Google or to that site. The accessibility service draws the edge handles and the pie over other apps, runs actions such as Back, Home and Screenshot, sees which app is in front so it can pause where you ask, and reads the text on screen only when you use a feature that needs it.</string>
     <string name="section_permissions">Permissions and why</string>
     <string name="perm_accessibility">Accessibility service</string>
     <string name="perm_accessibility_why">Draws the handles and the pie, runs navigation actions and pauses where you asked.</string>

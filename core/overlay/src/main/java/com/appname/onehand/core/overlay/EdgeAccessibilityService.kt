@@ -464,6 +464,50 @@ class EdgeAccessibilityService : AccessibilityService(), ActionHost {
         overlay?.toggleCollect()
     }
 
+    override fun startScreenSearch() {
+        overlay?.startScreenSearch()
+    }
+
+    override suspend fun screenWords(): List<com.appname.onehand.core.model.ScreenWord> = kotlinx.coroutines.withContext(Dispatchers.Default) {
+        val out = ArrayList<com.appname.onehand.core.model.ScreenWord>()
+        var visited = 0
+        fun walk(node: AccessibilityNodeInfo, depth: Int) {
+            if (visited++ > 2500 || depth > 50 || out.size > 3000 || !node.isVisibleToUser) return
+            val text = node.text?.toString()
+            if (!node.isPassword && !text.isNullOrBlank()) wordsOf(node, text.take(2000), out)
+            for (i in 0 until node.childCount) walk(node.getChild(i) ?: continue, depth + 1)
+        }
+        // Every app on screen, not only the one in front (split screen).
+        runCatching {
+            val roots = windows.orEmpty().filter { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION }.mapNotNull { it.root }
+            (roots.ifEmpty { listOfNotNull(rootInActiveWindow) }).forEach { walk(it, 0) }
+        }
+        out
+    }
+
+    /** Where each word of a node is; nodes that can't say are left to the reading of the picture. */
+    private fun wordsOf(node: AccessibilityNodeInfo, text: String, out: MutableList<com.appname.onehand.core.model.ScreenWord>) {
+        val key = AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY
+        val args = android.os.Bundle().apply {
+            putInt(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_START_INDEX, 0)
+            putInt(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_LENGTH, text.length)
+        }
+        if (!runCatching { node.refreshWithExtraData(key, args) }.getOrDefault(false)) return
+        @Suppress("DEPRECATION")
+        val boxes = node.extras.getParcelableArray(key) ?: return
+        for (span in com.appname.onehand.core.model.ScreenText.wordSpans(text)) {
+            var l = Float.MAX_VALUE
+            var t = Float.MAX_VALUE
+            var r = -Float.MAX_VALUE
+            var b = -Float.MAX_VALUE
+            for (i in span) {
+                val box = boxes.getOrNull(i) as? android.graphics.RectF ?: continue
+                l = minOf(l, box.left); t = minOf(t, box.top); r = maxOf(r, box.right); b = maxOf(b, box.bottom)
+            }
+            if (r > l && b > t) out.add(com.appname.onehand.core.model.ScreenWord(text.substring(span.first, span.last + 1), l, t, r, b))
+        }
+    }
+
     override fun toggleGuideRecording() {
         overlay?.toggleGuideRecording()
     }

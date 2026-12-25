@@ -7,7 +7,7 @@
     <string name="how_3">Let go to run it. Slide back to the edge to cancel.</string>
     <string name="a11y_title">Turn on the service</string>
     <string name="a11y_body">%1$s uses an accessibility service to draw the handles over other apps and to press Back, Home and Recents for you.</string>
-    <string name="a11y_privacy">Nothing you see or type is stored or sent anywhere. There\'s no internet permission.</string>
+    <string name="a11y_privacy">Nothing you see or type is sent anywhere on its own. Only what you search in the search window goes online.</string>
     <string name="a11y_row">Accessibility service</string>
     <string name="a11y_steps">On the next screen, open Installed or Downloaded apps, pick %1$s and turn it on.</string>
     <string name="status_on">On</string>
