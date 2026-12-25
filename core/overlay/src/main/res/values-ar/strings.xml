@@ -313,7 +313,7 @@
     <string name="long_lost">تعذّر وصل الجزء التالي فتوقفت هنا</string>
     <string name="long_limit">توقفت عند أقصى حجم</string>
     <string name="pin_drag">اسحب إلى تطبيق آخر</string>
-    <string name="pin_drag_hint">اضغط هنا واسحب إلى تطبيق آخر</string>
+    <string name="pin_drag_hint">اسحب الصورة الآن إلى تطبيق آخر</string>
     <string name="pin_drag_refused">لم يستلم التطبيق الصورة</string>
     <string name="annotate_share_label">ارسم بـ OneHand</string>
     <string name="annotate_failed">تعذّر فتح الصورة</string>
@@ -506,4 +506,13 @@
     <string name="try_outside">لا يوجد قطاع على هذه الزاوية</string>
     <string name="try_short">المسافة لم تكفِ بعد</string>
     <string name="try_close">إغلاق</string>
+    <string name="pin_drag_on">اسحب إلى تطبيق</string>
+    <string name="pin_quick_draw">رسم سريع</string>
+    <string name="quick_pen">قلم</string>
+    <string name="quick_line">خط</string>
+    <string name="quick_arrow">سهم</string>
+    <string name="quick_highlight">تظليل</string>
+    <string name="quick_undo">تراجع</string>
+    <string name="quick_cancel">إلغاء</string>
+    <string name="quick_done">تم</string>
 </resources>

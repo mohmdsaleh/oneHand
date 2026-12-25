@@ -312,7 +312,7 @@
     <string name="long_lost">Couldn\'t line up the next part, so it stopped here</string>
     <string name="long_limit">Stopped at the largest size</string>
     <string name="pin_drag">Drag to another app</string>
-    <string name="pin_drag_hint">Press here and drag into another app</string>
+    <string name="pin_drag_hint">Now drag the picture into another app</string>
     <string name="pin_drag_refused">The app didn\'t take the picture</string>
     <string name="annotate_share_label">Annotate (OneHand)</string>
     <string name="annotate_failed">Couldn\'t open the picture</string>
@@ -505,4 +505,13 @@
     <string name="try_outside">No sector at this angle</string>
     <string name="try_short">not far enough yet</string>
     <string name="try_close">Close</string>
+    <string name="pin_drag_on">Drag to an app</string>
+    <string name="pin_quick_draw">Quick drawing</string>
+    <string name="quick_pen">Pen</string>
+    <string name="quick_line">Line</string>
+    <string name="quick_arrow">Arrow</string>
+    <string name="quick_highlight">Highlight</string>
+    <string name="quick_undo">Undo</string>
+    <string name="quick_cancel">Discard</string>
+    <string name="quick_done">Done</string>
 </resources>

@@ -773,13 +773,13 @@ class OverlayController(
             // Our own windows must not be in the picture.
             val shelfWasOpen = shelfIsOpen
             if (shelfWasOpen) hideShelf(true)
-            pins.setHidden(true)
+            // Pinned pictures are part of what is on screen, so they stay in the screenshot; their buttons don't.
+            pins.hideMenus()
             // The pie and any panel must be off the screen before the picture is taken.
             kotlinx.coroutines.delay(380)
             val shot = host.captureScreen()
             // Read what the apps on screen are made of before our own window covers them.
-            val elements = if (shot != null) host.screenElements() else emptyList()
-            pins.setHidden(false)
+            val elements = if (shot != null) host.screenElements() + pins.bounds() else emptyList()
             if (shelfWasOpen) hideShelf(false)
             if (shot == null) {
                 android.widget.Toast.makeText(service, ui.getString(R.string.ocr_capture_failed), android.widget.Toast.LENGTH_LONG).show()
