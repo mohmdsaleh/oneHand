@@ -27,16 +27,6 @@ class HandleTemplateTest {
         assertEquals(RingLook.GRID, r.rings.single().look)
     }
 
-    @Test fun quickSliderLookPlacesSingleBar() {
-        val look = QuickSliderLook(custom = true, atTop = false, lengthPercent = 200, thicknessPercent = 150, color = 0xFFFF0000)
-        val v = AppSettings().asSliderOnly(SliderTarget.MEDIA_VOLUME, SliderTarget.NONE, look)
-        assertEquals(SliderTarget.NONE, v.topSlider)
-        assertEquals(SliderTarget.MEDIA_VOLUME, v.bottomSlider)
-        assertEquals(200, v.sliderLineLengthPercent)
-        assertEquals(150, v.sliderThicknessPercent)
-        assertEquals(0xFFFF0000, v.customization().highlightColor)
-    }
-
     @Test fun quickTargetsCoverNewBars() {
         assertEquals(SliderTarget.COLOR_TEMP, ActionIds.quickTargets(ActionIds.QUICK_COLOR_TEMP).first)
         assertEquals(SliderTarget.FONT_SCALE, ActionIds.quickTargets(ActionIds.QUICK_FONT).first)

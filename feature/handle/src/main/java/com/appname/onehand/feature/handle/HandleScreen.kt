@@ -2,6 +2,7 @@ package com.appname.onehand.feature.handle
 
 import androidx.compose.foundation.background
 import com.appname.onehand.core.ui.picker.ActionPickerSheet
+import com.appname.onehand.core.data.ServiceStatus
 import com.appname.onehand.core.model.HandleGesture
 import com.appname.onehand.core.model.ActionRef
 import com.appname.onehand.core.ui.rememberUiDeps
@@ -87,6 +88,9 @@ fun HandleScreen(viewModel: SettingsEditorViewModel = hiltViewModel()) {
     var pickTemplate by remember { mutableStateOf(false) }
     var pickColor by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    // The preview belongs to this screen and this handle only.
+    androidx.compose.runtime.DisposableEffect(handle?.id) { onDispose { ServiceStatus.setBarTool(null) } }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { ServiceStatus.setBarTool(null) }
     val unit = settings.sizeUnit
 
     ScreenList {
@@ -405,6 +409,12 @@ fun HandleScreen(viewModel: SettingsEditorViewModel = hiltViewModel()) {
         val sectorBar = handle.sectorsEnabled && handle.sectors.any { it.action.kind == com.appname.onehand.core.model.ActionKind.ACTION && it.action.id in com.appname.onehand.core.model.ActionIds.QUICK_SLIDER_IDS }
         if (handle.swipeOpens && (handle.swipeIsQuickSlider() || sectorBar)) item { QuickSliderCard(handle, viewModel) }
         if (handle.swipeOpens) item { SectorsCard(settings, handle, viewModel) }
+        // Only a swipe that opens something by itself can also open something else further on.
+        val opens = handle.swipeRef().let { ref ->
+            !ref.isNone && !handle.swipeIsQuickSlider() &&
+                (ref.kind != com.appname.onehand.core.model.ActionKind.RING || settings.allRings.firstOrNull { it.id == ref.id }?.look == com.appname.onehand.core.model.RingLook.GRID)
+        }
+        if (handle.swipeOpens && !handle.sectorsEnabled && opens) item { LongSwipeCard(settings, handle, viewModel) }
         item { SectionHeader(stringResource(R.string.section_visibility)) }
         item { VisibilityCard(handle, viewModel) }
         item { SectionHeader(stringResource(R.string.section_open_lock)) }
@@ -795,46 +805,60 @@ private fun VisibilityCard(handle: HandleConfig, viewModel: SettingsEditorViewMo
 
 @Composable
 private fun QuickSliderCard(handle: HandleConfig, viewModel: SettingsEditorViewModel) {
-    val q = handle.quickSlider
+    val q = com.appname.onehand.core.model.BarMath.effective(handle.quickSlider)
     fun edit(t: (com.appname.onehand.core.model.QuickSliderLook) -> com.appname.onehand.core.model.QuickSliderLook) =
-        viewModel.editHandle(handle.id) { it.copy(quickSlider = t(it.quickSlider).copy(custom = true)) }
+        viewModel.editHandle(handle.id) { it.copy(quickSlider = t(com.appname.onehand.core.model.BarMath.effective(it.quickSlider)).copy(custom = true)) }
     var pickColor by remember { mutableStateOf(false) }
+    val tool by ServiceStatus.barTool.collectAsStateWithLifecycle()
+    val previewing = tool?.mode == ServiceStatus.BarToolMode.PREVIEW
+    val fixed = q.place == com.appname.onehand.core.model.BarPlace.FIXED
+    val flat = q.style == com.appname.onehand.core.model.SliderStyle.HORIZONTAL
     GroupCard(GroupPos.SINGLE) {
         Text(stringResource(R.string.ql_title), style = MaterialTheme.typography.titleMedium)
-        Text(stringResource(R.string.ql_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.ql_custom), Modifier.weight(1f))
-            androidx.compose.material3.Switch(checked = q.custom, onCheckedChange = { v -> viewModel.editHandle(handle.id) { it.copy(quickSlider = it.quickSlider.copy(custom = v)) } })
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.ql_preview), Modifier.weight(1f))
+            androidx.compose.material3.Switch(
+                checked = previewing,
+                onCheckedChange = { on -> ServiceStatus.setBarTool(if (on) ServiceStatus.BarTool(handle.id, ServiceStatus.BarToolMode.PREVIEW) else null) },
+            )
         }
-        if (q.custom) {
-            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(
-                    com.appname.onehand.core.model.SliderStyle.VERTICAL to R.string.ql_vertical,
-                    com.appname.onehand.core.model.SliderStyle.HORIZONTAL to R.string.ql_horizontal,
-                    com.appname.onehand.core.model.SliderStyle.ARC to R.string.ql_arc,
-                ).forEach { (st, label) ->
-                    androidx.compose.material3.FilterChip(selected = q.style == st, onClick = { edit { it.copy(style = st) } }, label = { Text(stringResource(label)) })
-                }
-                androidx.compose.material3.FilterChip(selected = q.atTop, onClick = { edit { it.copy(atTop = true) } }, label = { Text(stringResource(R.string.ql_top)) })
-                androidx.compose.material3.FilterChip(selected = !q.atTop, onClick = { edit { it.copy(atTop = false) } }, label = { Text(stringResource(R.string.ql_bottom)) })
+        OutlinedButton(
+            onClick = { ServiceStatus.setBarTool(ServiceStatus.BarTool(handle.id, ServiceStatus.BarToolMode.EDIT)) },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(stringResource(R.string.ql_drag_edit)) }
+        Text(stringResource(R.string.ql_place), style = MaterialTheme.typography.titleSmall)
+        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(
+                com.appname.onehand.core.model.BarPlace.AT_FINGER to R.string.ql_at_finger,
+                com.appname.onehand.core.model.BarPlace.FOLLOW to R.string.ql_follow,
+                com.appname.onehand.core.model.BarPlace.FIXED to R.string.ql_fixed,
+            ).forEach { (place, label) ->
+                androidx.compose.material3.FilterChip(selected = q.place == place, onClick = { edit { it.copy(place = place) } }, label = { Text(stringResource(label)) })
             }
+            androidx.compose.material3.FilterChip(selected = !flat, onClick = { edit { it.copy(style = com.appname.onehand.core.model.SliderStyle.VERTICAL) } }, label = { Text(stringResource(R.string.ql_vertical)) })
+            androidx.compose.material3.FilterChip(selected = flat, onClick = { edit { it.copy(style = com.appname.onehand.core.model.SliderStyle.HORIZONTAL) } }, label = { Text(stringResource(R.string.ql_horizontal)) })
+        }
+        if (fixed) {
+            LabeledSlider(stringResource(R.string.ql_x), "${q.xPercent}%", q.xPercent.toFloat(), { v -> edit { it.copy(xPercent = v.roundToInt()) } }, 0f..100f)
+            LabeledSlider(stringResource(R.string.ql_y), "${q.yPercent}%", q.yPercent.toFloat(), { v -> edit { it.copy(yPercent = v.roundToInt()) } }, 0f..100f)
+        } else {
             LabeledSlider(
-                stringResource(R.string.ql_length), "${q.lengthPercent}%", q.lengthPercent.toFloat(),
-                { v -> edit { it.copy(lengthPercent = (v / 5f).roundToInt() * 5) } }, 20f..400f,
-            )
-            LabeledSlider(
-                stringResource(R.string.ql_thickness), "${q.thicknessPercent}%", q.thicknessPercent.toFloat(),
-                { v -> edit { it.copy(thicknessPercent = (v / 5f).roundToInt() * 5) } }, 20f..300f,
-            )
-            LabeledSlider(
-                stringResource(R.string.ql_gap), if (q.edgeGapDp < 0) stringResource(R.string.ql_gap_auto) else "${q.edgeGapDp} dp", q.edgeGapDp.toFloat(),
+                stringResource(R.string.ql_finger_gap), if (q.edgeGapDp < 0) stringResource(R.string.ql_gap_auto) else "${q.edgeGapDp} dp", q.edgeGapDp.toFloat(),
                 { v -> edit { it.copy(edgeGapDp = v.roundToInt()) } }, -1f..200f,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton(onClick = { pickColor = true }) { Text(stringResource(R.string.ql_color)) }
-                if (q.color != 0L) androidx.compose.material3.TextButton(onClick = { edit { it.copy(color = 0L) } }) { Text(stringResource(R.string.ql_color_theme)) }
-            }
+            LabeledSlider(stringResource(R.string.ql_shift), "${q.shiftDp} dp", q.shiftDp.toFloat(), { v -> edit { it.copy(shiftDp = (v / 5f).roundToInt() * 5) } }, -300f..300f)
+        }
+        LabeledSlider(stringResource(R.string.ql_length), "${q.lengthPercent}%", q.lengthPercent.toFloat(), { v -> edit { it.copy(lengthPercent = (v / 5f).roundToInt() * 5) } }, 20f..400f)
+        LabeledSlider(stringResource(R.string.ql_thickness), "${q.thicknessPercent}%", q.thicknessPercent.toFloat(), { v -> edit { it.copy(thicknessPercent = (v / 5f).roundToInt() * 5) } }, 40f..300f)
+        LabeledSlider(stringResource(R.string.ql_speed), "${q.speedPercent}%", q.speedPercent.toFloat(), { v -> edit { it.copy(speedPercent = (v / 25f).roundToInt() * 25) } }, 25f..400f)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.ql_percent), Modifier.weight(1f))
+            androidx.compose.material3.Switch(checked = q.showPercent, onCheckedChange = { on -> edit { it.copy(showPercent = on) } })
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(onClick = { pickColor = true }) { Text(stringResource(R.string.ql_color)) }
+            if (q.color != 0L) androidx.compose.material3.TextButton(onClick = { edit { it.copy(color = 0L) } }) { Text(stringResource(R.string.ql_color_theme)) }
         }
         Text(stringResource(R.string.ql_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -845,11 +869,40 @@ private fun QuickSliderCard(handle: HandleConfig, viewModel: SettingsEditorViewM
     )
 }
 
+/** A second thing for a swipe that goes on further. */
+@Composable
+private fun LongSwipeCard(settings: com.appname.onehand.core.model.AppSettings, handle: HandleConfig, viewModel: SettingsEditorViewModel) {
+    val resolver = rememberUiDeps().resolver()
+    var picking by remember { mutableStateOf(false) }
+    GroupCard(GroupPos.SINGLE) {
+        Text(stringResource(R.string.ls_title), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.ls_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedButton(onClick = { picking = true }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (handle.longSwipeAction.isNone) stringResource(R.string.sec_choose) else resolver.resolve(handle.longSwipeAction).title)
+        }
+        if (!handle.longSwipeAction.isNone) {
+            androidx.compose.material3.TextButton(onClick = { viewModel.editHandle(handle.id) { it.copy(longSwipeAction = ActionRef.None) } }) { Text(stringResource(R.string.sec_remove)) }
+            LabeledSlider(
+                stringResource(R.string.ls_distance), "${handle.longSwipePercent}%", handle.longSwipePercent.toFloat(),
+                { v -> viewModel.editHandle(handle.id) { it.copy(longSwipePercent = v.roundToInt()) } }, 15f..90f,
+            )
+        }
+    }
+    if (picking) ActionPickerSheet(
+        title = stringResource(R.string.ls_title), subtitle = handle.name,
+        usedKeys = emptySet(), rings = settings.allRings, allowRings = true,
+        current = handle.longSwipeAction.takeIf { !it.isNone },
+        onDismiss = { picking = false },
+        onPick = { picked -> viewModel.editHandle(handle.id) { it.copy(longSwipeAction = picked) } },
+    )
+}
+
 /** Splits the swipe into angled sectors: each one opens its own thing, and a hint by the finger says which. */
 @Composable
 private fun SectorsCard(settings: com.appname.onehand.core.model.AppSettings, handle: HandleConfig, viewModel: SettingsEditorViewModel) {
     val resolver = rememberUiDeps().resolver()
     var pickFor by remember { mutableStateOf<Int?>(null) }
+    var pickLong by remember { mutableStateOf<Int?>(null) }
     fun setSectors(list: List<com.appname.onehand.core.model.SwipeSector>) = viewModel.editHandle(handle.id) { it.copy(sectors = list) }
     GroupCard(GroupPos.SINGLE) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -921,10 +974,37 @@ private fun SectorsCard(settings: com.appname.onehand.core.model.AppSettings, ha
                         onClick = { setSectors(handle.sectors.mapIndexed { j, x -> if (j == i) x.copy(action = ActionRef.action(com.appname.onehand.core.model.ActionIds.OPEN_PIE)) else x }) },
                         label = { Text(stringResource(R.string.sec_normal_pie)) },
                     )
+                    val barOrPie = s.action.kind == com.appname.onehand.core.model.ActionKind.ACTION &&
+                        (s.action.id == com.appname.onehand.core.model.ActionIds.OPEN_PIE || s.action.id in com.appname.onehand.core.model.ActionIds.QUICK_SLIDER_IDS)
+                    if (!s.action.isNone && !barOrPie) Row(verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.TextButton(onClick = { pickLong = i }, modifier = Modifier.weight(1f)) {
+                            Text(stringResource(R.string.sec_long, if (s.longAction.isNone) "—" else resolver.resolve(s.longAction).title))
+                        }
+                        if (!s.longAction.isNone) androidx.compose.material3.TextButton(onClick = { setSectors(handle.sectors.mapIndexed { j, x -> if (j == i) x.copy(longAction = ActionRef.None) else x }) }) {
+                            Text(stringResource(R.string.sec_remove))
+                        }
+                    }
                 }
             }
+            if (handle.sectors.any { !it.longAction.isNone }) LabeledSlider(
+                stringResource(R.string.ls_distance), "${handle.longSwipePercent}%", handle.longSwipePercent.toFloat(),
+                { v -> viewModel.editHandle(handle.id) { it.copy(longSwipePercent = v.roundToInt()) } }, 15f..90f,
+            )
+            OutlinedButton(
+                onClick = { ServiceStatus.setBarTool(ServiceStatus.BarTool(handle.id, ServiceStatus.BarToolMode.TRY)) },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(stringResource(R.string.sec_try)) }
             Text(stringResource(R.string.sec_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
         }
+    }
+    pickLong?.let { idx ->
+        ActionPickerSheet(
+            title = stringResource(R.string.ls_title), subtitle = handle.name,
+            usedKeys = emptySet(), rings = settings.allRings, allowRings = true,
+            current = handle.sectors.getOrNull(idx)?.longAction?.takeIf { !it.isNone },
+            onDismiss = { pickLong = null },
+            onPick = { picked -> setSectors(handle.sectors.mapIndexed { j, x -> if (j == idx) x.copy(longAction = picked) else x }) },
+        )
     }
     pickFor?.let { idx ->
         ActionPickerSheet(

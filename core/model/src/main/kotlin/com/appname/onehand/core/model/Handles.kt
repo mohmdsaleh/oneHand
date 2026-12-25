@@ -95,6 +95,10 @@ data class HandleConfig(
     val sectors: List<SwipeSector> = emptyList(),
     /** How far to swipe inward before a sector opens, percent of the screen width. */
     val sectorDistancePercent: Int = 18,
+    /** What a swipe that goes further opens, when the swipe (not a sector) opens something. */
+    val longSwipeAction: ActionRef = ActionRef.None,
+    /** How far that further swipe goes, percent of the screen width; used by sectors with a second action too. */
+    val longSwipePercent: Int = 45,
     /** After a swipe opens a grid, a list or a panel: lifting the finger over an item opens it, no tap needed. Off: the panel just stays open. */
     val swipeLaunchOnRelease: Boolean = true,
     /** Look of the single bar shown by a slider-only swipe; inherits the pie's slider settings until [QuickSliderLook.custom]. */
@@ -133,6 +137,7 @@ data class HandleConfig(
         openLockMs = openLockMs.coerceIn(0, 3000),
         sectors = SwipeSectors.sanitized(sectors),
         sectorDistancePercent = sectorDistancePercent.coerceIn(5, 70),
+        longSwipePercent = longSwipePercent.coerceIn(15, 90),
         profile = profile.copy(
             slices = profile.slices.take(AppSettings.MAX_SLICES),
             ringButtons = profile.ringButtons.take(AppSettings.MAX_RING_BUTTONS),
@@ -166,10 +171,23 @@ data class QuickSliderLook(
     val atTop: Boolean = true,
     /** Distance from the screen edge in dp; -1 is automatic. */
     val edgeGapDp: Int = -1,
+    /** Moves the bar up (positive) or down from where it would be, in dp. */
+    val shiftDp: Int = 0,
+    /** Beside the finger, moving with it, or pinned at [xPercent], [yPercent] of the screen. */
+    val place: BarPlace = BarPlace.AT_FINGER,
+    val xPercent: Int = 85,
+    val yPercent: Int = 50,
+    /** How far the value moves for the same drag, percent. */
+    val speedPercent: Int = 100,
+    val showPercent: Boolean = true,
 ) {
     fun sanitized() = copy(
         lengthPercent = lengthPercent.coerceIn(20, 400),
         thicknessPercent = thicknessPercent.coerceIn(20, 300),
         edgeGapDp = edgeGapDp.coerceIn(-1, 400),
+        shiftDp = shiftDp.coerceIn(-300, 300),
+        xPercent = xPercent.coerceIn(0, 100),
+        yPercent = yPercent.coerceIn(0, 100),
+        speedPercent = speedPercent.coerceIn(25, 400),
     )
 }

@@ -499,4 +499,10 @@
     <string name="record_swipe">Swipe</string>
     <string name="guide_preview">Preview</string>
     <string name="guide_preview_count">Preview (%1$d)</string>
+    <string name="bar_save">Save</string>
+    <string name="bar_edit_help">Drag the bar. Circle: length. Square: thickness.</string>
+    <string name="try_idle">Swipe from anywhere to try. Nothing will open.</string>
+    <string name="try_outside">No sector at this angle</string>
+    <string name="try_short">not far enough yet</string>
+    <string name="try_close">Close</string>
 </resources>

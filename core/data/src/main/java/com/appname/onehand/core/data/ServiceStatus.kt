@@ -31,6 +31,18 @@ object ServiceStatus {
 
     enum class Command { RESTART_OVERLAYS, SHOW_PIE, TOGGLE_MOUSE_PAD, TOGGLE_KEYBOARD, NEW_NOTE, NEW_NOTE_PASTE, SHOW_NOTIFICATIONS }
 
+    /** A helper the settings ask the service to draw over the screen for one handle. */
+    enum class BarToolMode { PREVIEW, EDIT, TRY }
+
+    data class BarTool(val handleId: String, val mode: BarToolMode)
+
+    private val _barTool = MutableStateFlow<BarTool?>(null)
+    val barTool: StateFlow<BarTool?> = _barTool.asStateFlow()
+
+    fun setBarTool(tool: BarTool?) {
+        _barTool.value = tool
+    }
+
     private val _suppressed = MutableStateFlow(false)
 
     /** True while the app's practice sandbox is open: the real handles step aside. */

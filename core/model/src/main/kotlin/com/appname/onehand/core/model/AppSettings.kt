@@ -254,41 +254,6 @@ data class AppSettings(
     }
 
     /** Like [view], but showing the pie of the preset tied to app [pkg] when there is one. */
-    /** The pie reduced to nothing but the given sliders. Used for a handle that only shows a volume or brightness bar. */
-    fun asSliderOnly(top: SliderTarget, bottom: SliderTarget, look: QuickSliderLook? = null): AppSettings {
-        val base = copy(
-            slices = emptyList(), ringButtons = emptyList(), outerRingEnabled = false, slidersEnabled = true,
-            topSlider = top, bottomSlider = bottom,
-            // A bar alone: no clock or battery beside it.
-            centerContent = CenterContent.NOTHING,
-            // The list look draws nothing without rows.
-            pieTheme = if (pieTheme == PieThemeId.LIST) AppSettings().pieTheme else pieTheme,
-        )
-        // A curved bar lives on the outer ring, which is off here: show a straight one instead.
-        if (look == null || !look.custom) return if (base.sliderStyle == SliderStyle.ARC) base.copy(sliderStyle = SliderStyle.VERTICAL) else base
-        val l = look.sanitized()
-        // One bar only: put it where the look says (top or bottom).
-        val single = (top == SliderTarget.NONE) != (bottom == SliderTarget.NONE)
-        val only = if (top != SliderTarget.NONE) top else bottom
-        val placed = if (single) {
-            if (l.atTop) base.copy(topSlider = only, bottomSlider = SliderTarget.NONE, sliderLayout = SliderLayout.BOTH_TOP)
-            else base.copy(topSlider = SliderTarget.NONE, bottomSlider = only, sliderLayout = SliderLayout.BOTH_BOTTOM)
-        } else base
-        val tinted = if (l.color != 0L) {
-            val c = placed.customization()
-            placed.copy(themeCustomizations = placed.themeCustomizations + (placed.pieTheme to c.copy(colorSource = ColorSource.CUSTOM, highlightColor = l.color)))
-        } else placed
-        return tinted.copy(
-            sliderStyle = l.style,
-            // A curved bar that was asked for needs its ring.
-            outerRingEnabled = l.style == SliderStyle.ARC,
-            sliderLineLengthPercent = l.lengthPercent,
-            sliderLengthPercent = (l.lengthPercent / 5).coerceIn(5, 60),
-            sliderThicknessPercent = l.thicknessPercent,
-            sliderEdgeGapDp = l.edgeGapDp,
-        )
-    }
-
     /** The pie showing the items of one ring as its slices (nested rings fan out as usual), without ring buttons or sliders. */
     fun asQuickPie(refs: List<ActionRef>): AppSettings = copy(
         slices = refs.take(MAX_SLICES).mapIndexed { i, r -> SliceConfig("q$i", r) },

@@ -8,7 +8,13 @@ import kotlin.math.atan2
  * negative goes down it, so a sector covers [fromDeg] up to [toDeg] (both between -90 and 90).
  */
 @Serializable
-data class SwipeSector(val fromDeg: Int, val toDeg: Int, val action: ActionRef = ActionRef.None)
+data class SwipeSector(
+    val fromDeg: Int,
+    val toDeg: Int,
+    val action: ActionRef = ActionRef.None,
+    /** Opens instead of [action] when the swipe goes on further. */
+    val longAction: ActionRef = ActionRef.None,
+)
 
 object SwipeSectors {
     /** The direction of a swipe: [inward] is how far it went away from the edge, [up] how far up the screen. */

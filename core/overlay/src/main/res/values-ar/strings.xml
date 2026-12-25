@@ -500,4 +500,10 @@
     <string name="record_swipe">اسحب</string>
     <string name="guide_preview">معاينة</string>
     <string name="guide_preview_count">المعاينة (%1$d)</string>
+    <string name="bar_save">حفظ</string>
+    <string name="bar_edit_help">اسحب الشريط. الدائرة للطول، والمربع للسُمك.</string>
+    <string name="try_idle">اسحب من أي مكان للتجربة. لن يُفتح شيء.</string>
+    <string name="try_outside">لا يوجد قطاع على هذه الزاوية</string>
+    <string name="try_short">المسافة لم تكفِ بعد</string>
+    <string name="try_close">إغلاق</string>
 </resources>

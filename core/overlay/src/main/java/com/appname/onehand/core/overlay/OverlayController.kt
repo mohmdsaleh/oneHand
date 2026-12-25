@@ -42,6 +42,12 @@ import com.appname.onehand.core.model.SizeContext
 import com.appname.onehand.core.model.AppSettings
 import com.appname.onehand.core.model.HandleConfig
 import com.appname.onehand.core.model.SwipeSectors
+import androidx.compose.ui.graphics.toArgb
+import com.appname.onehand.core.model.SliderTarget
+import com.appname.onehand.core.model.QuickSliderLook
+import com.appname.onehand.core.model.BarPlace
+import com.appname.onehand.core.model.BarBox
+import com.appname.onehand.core.model.BarMath
 import com.appname.onehand.core.model.Edge
 import com.appname.onehand.core.actions.OcrBridge
 import com.appname.onehand.core.actions.OcrEngine
@@ -88,6 +94,8 @@ class OverlayDeps(
     val permissions: PermissionChecker,
     val recents: RecentApps,
     val mouse: MouseInjector,
+    /** Keeps the look of a handle's bar after it was arranged on screen. */
+    val saveBar: (String, com.appname.onehand.core.model.QuickSliderLook) -> Unit,
 )
 
 /** Window id of the text editor. */
@@ -426,6 +434,7 @@ class OverlayController(
             removeAllHandles()
             removePieWindow()
         }
+        if (tool?.mode == ServiceStatus.BarToolMode.PREVIEW) showBarTool(tool)
         reportVisible()
     }
 
@@ -461,19 +470,10 @@ class OverlayController(
     }
 
     /** The pie settings of handle [id], or a short list of its swipe ring when the handle has one. */
-    private fun viewOf(id: String?, pkg: String?): AppSettings {
-        // Settings are applied again whenever a window changes (the system's volume panel is one), also mid-swipe.
-        val bar = sectorBar
-        return withTweaks(if (bar != null && id != null && id == activeHandleId) sectorBarView(id, pkg, bar) else viewOfRaw(id, pkg))
-    }
+    private fun viewOf(id: String?, pkg: String?): AppSettings = withTweaks(viewOfRaw(id, pkg))
 
     private fun viewOfRaw(id: String?, pkg: String?): AppSettings {
         val base = global.viewFor(id, pkg)
-        val handle = global.handles.firstOrNull { it.id == id }
-        if (handle != null && handle.swipeOpens && handle.swipeIsQuickSlider()) {
-            val (top, bottom) = com.appname.onehand.core.model.ActionIds.quickTargets(handle.swipeRef().id)
-            return base.asSliderOnly(top, bottom, handle.quickSlider)
-        }
         val ring = quickRing(id, base) ?: return base
         if (ring.source == RingSource.RECENT_APPS) {
             val refs = deps.recents.view(deps.recents.excludeFor(host.activePackage() ?: host.foregroundPackage), recentsNow().count)
@@ -511,25 +511,6 @@ class OverlayController(
     private var swipeFired = false
     /** The handle being touched splits its swipe into angled sectors. */
     private var sectorHandle: HandleConfig? = null
-    /** The bar a sector swipe asked for, and how far from the edge to put it. Kept until the pie is next set up. */
-    private var sectorBar: Pair<String, Int>? = null
-
-    private fun sectorBarView(handleId: String, pkg: String?, bar: Pair<String, Int>): AppSettings {
-        val (top, bottom) = com.appname.onehand.core.model.ActionIds.quickTargets(bar.first)
-        val look = global.handles.firstOrNull { it.id == handleId }?.quickSlider
-        val view = global.viewFor(handleId, pkg).asSliderOnly(top, bottom, look)
-        // The finger has already travelled this far: an upright bar appears under it, not behind it.
-        return if (view.sliderStyle == com.appname.onehand.core.model.SliderStyle.VERTICAL) view.copy(sliderEdgeGapDp = bar.second) else view
-    }
-
-    /** Shows just the bar (or bars) chosen for a swipe sector. */
-    private fun showSectorBar(handle: HandleConfig, actionId: String, inward: Float) {
-        sectorBar = actionId to (inward / density - 16f).toInt().coerceAtLeast(0)
-        settings = viewOf(handle.id, currentPackage())
-        resolveItems()
-        buildExtensions()
-        style = buildStyle()
-    }
 
     private var hintView: android.widget.TextView? = null
 
@@ -575,11 +556,6 @@ class OverlayController(
     }
 
     private fun activateHandle(id: String) {
-        if (sectorBar != null) {
-            // The last swipe left only a bar in place of a pie.
-            sectorBar = null
-            activeHandleId = null
-        }
         val pkg = currentPackage()
         val presetId = global.appPresetId(id, pkg)
         if (activeHandleId == id && settings.selectedHandleId == id && presetId == activePresetId) return
@@ -634,6 +610,8 @@ class OverlayController(
     fun closeFloatingWindows() {
         longShot.cancel()
         recorder.cancel()
+        endBar()
+        removeBarTool()
         markup.close()
         pins.closeAll()
         dock.close()
@@ -662,6 +640,8 @@ class OverlayController(
         keyboard.hide()
         longShot.cancel()
         recorder.cancel()
+        endBar()
+        removeBarTool()
         markup.close()
         pins.closeAll()
         dock.close()
@@ -1027,6 +1007,168 @@ class OverlayController(
 
     // ------------------------------------------------------------------ gestures
 
+    // ------------------------------------------------------------------ the bar of a swipe
+
+    /** A bar being dragged: what it sets, and where the finger was when the dragging of it began. */
+    private class Dragging(
+        val look: QuickSliderLook,
+        val targets: List<SliderTarget>,
+        val view: BarView,
+        val rightEdge: Boolean,
+        val firstX: Float,
+        val firstY: Float,
+    ) {
+        var anchorX = firstX
+        var anchorY = firstY
+        var start = 0f
+        var written = -1
+    }
+
+    private var dragging: Dragging? = null
+    /** The handle being touched shows a bar for its whole swipe. */
+    private var barHandle: HandleConfig? = null
+    private var shortOnUp: ActionRef? = null
+    private var toolView: View? = null
+    private var tool: ServiceStatus.BarTool? = null
+
+    private fun barColors(look: QuickSliderLook): BarColors {
+        val c = scheme()
+        return BarColors(
+            fill = if (look.color != 0L) look.color.toInt() else c.primary.toArgb(),
+            back = c.surfaceContainerHigh.toArgb(),
+            text = c.onSurface.toArgb(),
+        )
+    }
+
+    private fun barWindow(touchable: Boolean) = baseParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or if (touchable) 0 else WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+    ).apply { gravity = Gravity.TOP or Gravity.LEFT }
+
+    private fun barBoxes(look: QuickSliderLook, targets: List<SliderTarget>, rightEdge: Boolean, x: Float, y: Float): List<BarBox> {
+        val (w, h) = screenSize()
+        return targets.indices.map { BarMath.box(look, w.toFloat(), h.toFloat(), density, rightEdge, x, y, it) }
+    }
+
+    private fun barsFor(look: QuickSliderLook, targets: List<SliderTarget>, boxes: List<BarBox>) =
+        targets.mapIndexed { i, t -> BarView.Bar(boxes[i], service.getString(SliderVisuals.labelRes(t)), deps.controls.readSlider(t)) }
+
+    private fun startBar(handle: HandleConfig, actionId: String, x: Float, y: Float) {
+        val pair = com.appname.onehand.core.model.ActionIds.quickTargets(actionId)
+        val targets = listOf(pair.first, pair.second).filter { it != SliderTarget.NONE }
+        if (targets.isEmpty()) return
+        val look = BarMath.effective(handle.quickSlider)
+        val right = handle.edge == Edge.RIGHT
+        val view = BarView(ui, barColors(look))
+        view.bars = barsFor(look, targets, barBoxes(look, targets, right, x, y))
+        view.showPercent = look.showPercent
+        view.finger = if (look.place == BarPlace.FIXED) null else x to y
+        if (!runCatching { wm.addView(view, barWindow(false)) }.isSuccess) return
+        dragging = Dragging(look, targets, view, right, x, y).also { it.start = view.bars[0].value }
+        deps.feedback.tick()
+    }
+
+    private fun moveBar(x: Float, y: Float) {
+        val drag = dragging ?: return
+        val view = drag.view
+        val flat = drag.look.style == com.appname.onehand.core.model.SliderStyle.HORIZONTAL
+        if (drag.targets.size > 1) {
+            // The second bar is picked by moving across: further in for upright bars, higher for flat ones.
+            val across = if (flat) drag.firstY - y else if (drag.rightEdge) drag.firstX - x else x - drag.firstX
+            val wanted = if (across > 48 * density) 1 else 0
+            if (wanted != view.active) {
+                view.active = wanted
+                drag.anchorX = x
+                drag.anchorY = y
+                drag.start = view.bars[wanted].value
+                drag.written = -1
+                deps.feedback.tick()
+            }
+        }
+        if (drag.look.place == BarPlace.FOLLOW) {
+            barBoxes(drag.look, drag.targets, drag.rightEdge, x, y).forEachIndexed { i, box -> view.bars[i].box = box }
+        }
+        if (view.finger != null) view.finger = x to y
+        val bar = view.bars[view.active]
+        bar.value = BarMath.value(drag.start, x - drag.anchorX, y - drag.anchorY, bar.box, drag.look.speedPercent)
+        view.invalidate()
+        val percent = (bar.value * 100).toInt()
+        if (percent == drag.written) return
+        drag.written = percent
+        val target = drag.targets[view.active]
+        if (!deps.controls.writeSlider(target, bar.value) && target == SliderTarget.BRIGHTNESS && !deps.controls.canWriteSettings()) {
+            pendingRequirement = Requirement.WRITE_SETTINGS
+        }
+    }
+
+    private fun endBar() {
+        val drag = dragging ?: return
+        dragging = null
+        runCatching { wm.removeViewImmediate(drag.view) }
+        pendingRequirement?.let { pendingRequirement = null; deps.permissions.request(it) }
+    }
+
+    /** What the settings asked to see: the bar as it will look, the bar arranged by hand, or the sectors to practise on. */
+    fun showBarTool(wanted: ServiceStatus.BarTool?) {
+        removeBarTool()
+        tool = wanted
+        val now = wanted ?: return
+        val handle = global.handles.firstOrNull { it.id == now.handleId } ?: return
+        val (w, h) = screenSize()
+        val right = handle.edge == Edge.RIGHT
+        val homeY = h * handle.positionPercent / 100f
+        val look = BarMath.effective(handle.quickSlider)
+        val actions = listOf(handle.swipeRef()) + if (handle.sectorsEnabled) handle.sectors.map { it.action } else emptyList()
+        val action = actions.firstOrNull { it.kind == ActionKind.ACTION && it.id in com.appname.onehand.core.model.ActionIds.QUICK_SLIDER_IDS }
+        val pair = com.appname.onehand.core.model.ActionIds.quickTargets(action?.id ?: com.appname.onehand.core.model.ActionIds.QUICK_VOLUME)
+        val targets = listOf(pair.first, pair.second).filter { it != SliderTarget.NONE }
+        val close = { ServiceStatus.setBarTool(null) }
+        val view: View = when (now.mode) {
+            ServiceStatus.BarToolMode.PREVIEW -> BarView(ui, barColors(look)).also {
+                val x = if (right) w * 0.7f else w * 0.3f
+                it.bars = barsFor(look, targets, barBoxes(look, targets, right, x, homeY))
+                it.showPercent = look.showPercent
+            }
+            ServiceStatus.BarToolMode.EDIT -> BarEditView(
+                ui, barColors(look), look, service.getString(SliderVisuals.labelRes(targets.first())), w.toFloat(), h.toFloat(),
+                service.getString(R.string.bar_save), service.getString(android.R.string.cancel), service.getString(R.string.bar_edit_help),
+                onSave = { deps.saveBar(handle.id, it); close() }, onCancel = close,
+            )
+            ServiceStatus.BarToolMode.TRY -> {
+                fun name(ref: ActionRef) = if (ref.isNone) "—" else deps.resolver.resolve(ref, settings.rings).title
+                SectorTryView(
+                    ui, barColors(look), handle.sectors, handle.sectors.map { name(it.action) },
+                    handle.sectors.map { s -> s.longAction.takeIf { !it.isNone }?.let(::name) },
+                    right, homeY, w.toFloat(), needPx(handle), longPx(handle),
+                    service.getString(R.string.try_idle), service.getString(R.string.try_outside), service.getString(R.string.try_short),
+                    service.getString(R.string.try_close), close,
+                )
+            }
+        }
+        if (runCatching { wm.addView(view, barWindow(now.mode != ServiceStatus.BarToolMode.PREVIEW)) }.isSuccess) toolView = view
+    }
+
+    private fun removeBarTool() {
+        toolView?.let { runCatching { wm.removeViewImmediate(it) } }
+        toolView = null
+    }
+
+    private fun needPx(handle: HandleConfig) = screenSize().first * handle.sectorDistancePercent / 100f
+    private fun longPx(handle: HandleConfig) = max(needPx(handle) * 1.3f, screenSize().first * handle.longSwipePercent / 100f)
+
+    /** A swipe went far enough: whatever it was meant to open opens by the finger. */
+    private fun fireSwipe(edge: Edge, ref: ActionRef) {
+        hideHint()
+        shortOnUp = null
+        swipeFired = true
+        cancelHandleLongPress()
+        lastGeometry = buildGeometry(edge, touchDownY)
+        forceBesideUntil = android.os.SystemClock.uptimeMillis() + 1500
+        HoverBridge.clear()
+        run(ref)
+    }
+
     private fun onHandleTouch(handleId: String, edge: Edge, e: MotionEvent) {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> if (active) {
@@ -1037,62 +1179,81 @@ class OverlayController(
                 refreshQuickList(handleId)
                 refreshStyleIfScheduleFlipped()
                 swipeFired = false
+                shortOnUp = null
                 sectorHandle = global.handles.firstOrNull { it.id == handleId }?.takeIf { it.swipeOpens && it.sectorsEnabled && it.sectors.any { s -> !s.action.isNone } }
                 // Sectors take the place of the handle's usual swipe; otherwise that would open first, after a much shorter swipe.
                 swipeRef = if (sectorHandle != null) null else swipeTrigger(handleId)
                 hideHint()
                 // A handle whose swipe opens a grid, a panel or any other action has no pie to steer, so the engine stays out of it.
-                if (swipeRef == null && sectorHandle == null && global.handles.firstOrNull { it.id == handleId }?.swipeOpens != false) engine.onDown(edge, e.rawX, e.rawY, e.eventTime)
+                barHandle = global.handles.firstOrNull { it.id == handleId }?.takeIf { sectorHandle == null && it.swipeOpens && it.swipeIsQuickSlider() }
+                if (swipeRef == null && sectorHandle == null && barHandle == null && global.handles.firstOrNull { it.id == handleId }?.swipeOpens != false) engine.onDown(edge, e.rawX, e.rawY, e.eventTime)
                 refreshRecents()
                 beginHandleTouch(handleId, e)
             }
 
             MotionEvent.ACTION_MOVE -> {
+                if (dragging != null) {
+                    moveBar(e.rawX, e.rawY)
+                    return
+                }
+                val inward = if (edge == Edge.RIGHT) touchDownX - e.rawX else e.rawX - touchDownX
+                val whole = barHandle
+                if (whole != null && !longPressFired && inward > 14f * density && inward > kotlin.math.abs(e.rawY - touchDownY)) {
+                    cancelHandleLongPress()
+                    startBar(whole, whole.swipeRef().id, e.rawX, e.rawY)
+                    return
+                }
                 val trigger = swipeRef
                 val sh = sectorHandle
                 if (sh != null && !swipeFired) {
-                    val inward = if (edge == Edge.RIGHT) touchDownX - e.rawX else e.rawX - touchDownX
                     if (inward > 10f * density) {
                         val sector = SwipeSectors.find(sh.sectors, SwipeSectors.angleDeg(inward, touchDownY - e.rawY))
                         showHint(sector?.action, e.rawX, e.rawY)
                         // Far enough to commit: the sector under the finger now opens.
-                        val need = screenSize().first * sh.sectorDistancePercent / 100f
+                        val need = needPx(sh)
+                        shortOnUp = null
                         if (sector != null && inward > need) {
                             cancelHandleLongPress()
-                            hideHint()
-                            if (sector.action.kind == ActionKind.ACTION && sector.action.id == com.appname.onehand.core.model.ActionIds.OPEN_PIE) {
+                            val bar = sector.action.kind == ActionKind.ACTION && sector.action.id in com.appname.onehand.core.model.ActionIds.QUICK_SLIDER_IDS
+                            val pie = sector.action.kind == ActionKind.ACTION && sector.action.id == com.appname.onehand.core.model.ActionIds.OPEN_PIE
+                            val long = sector.longAction.takeIf { !it.isNone && !bar && !pie }
+                            if (pie) {
                                 // The sector for the normal pie: hand the swipe over to the pie from where it started.
+                                hideHint()
                                 sectorHandle = null
                                 engine.onDown(edge, touchDownX, touchDownY, e.eventTime)
                                 if (engine.onMove(e.rawX, e.rawY, e.eventTime)) pushRender()
-                            } else if (sector.action.kind == ActionKind.ACTION && sector.action.id in com.appname.onehand.core.model.ActionIds.QUICK_SLIDER_IDS) {
-                                // A bar is dragged, not run: it takes over the swipe the way it does for a whole handle.
+                            } else if (bar) {
+                                hideHint()
                                 sectorHandle = null
-                                showSectorBar(sh, sector.action.id, inward)
-                                // Level with the finger, so dragging up or down from here sets the value.
-                                engine.onDown(edge, touchDownX, e.rawY, e.eventTime)
-                                if (engine.onMove(e.rawX, e.rawY, e.eventTime)) pushRender()
+                                startBar(sh, sector.action.id, e.rawX, e.rawY)
+                                return
+                            } else if (long == null) {
+                                fireSwipe(sh.edge, sector.action)
+                            } else if (inward > longPx(sh)) {
+                                fireSwipe(sh.edge, long)
                             } else {
-                                swipeFired = true
-                                lastGeometry = buildGeometry(sh.edge, touchDownY)
-                                forceBesideUntil = android.os.SystemClock.uptimeMillis() + 1500
-                                HoverBridge.clear()
-                                run(sector.action)
+                                // Waiting to see whether the swipe goes on; lifting now opens the usual one.
+                                shortOnUp = sector.action
                             }
                         }
-                    } else hideHint()
+                    } else {
+                        shortOnUp = null
+                        hideHint()
+                    }
                 }
                 if (trigger != null && !swipeFired) {
-                    val inward = if (edge == Edge.RIGHT) touchDownX - e.rawX else e.rawX - touchDownX
-                    if (inward > 10f * density) showHint(trigger, e.rawX, e.rawY) else hideHint()
-                    if (inward > 28f * density && inward > kotlin.math.abs(e.rawY - touchDownY)) {
-                        hideHint()
-                        swipeFired = true
-                        cancelHandleLongPress()
-                        global.handles.firstOrNull { it.id == touchHandleId }?.let { h -> lastGeometry = buildGeometry(h.edge, touchDownY) }
-                        forceBesideUntil = android.os.SystemClock.uptimeMillis() + 1500
-                        HoverBridge.clear()
-                        run(trigger)
+                    val owner = global.handles.firstOrNull { it.id == touchHandleId }
+                    val long = owner?.longSwipeAction?.takeIf { !it.isNone }
+                    if (inward > 10f * density) showHint(if (long != null && owner != null && inward > longPx(owner)) long else trigger, e.rawX, e.rawY) else hideHint()
+                    val far = inward > 28f * density && inward > kotlin.math.abs(e.rawY - touchDownY)
+                    if (long == null) {
+                        if (far) fireSwipe(owner?.edge ?: edge, trigger)
+                    } else if (owner != null && inward > longPx(owner)) {
+                        fireSwipe(owner.edge, long)
+                    } else {
+                        shortOnUp = if (far) trigger else null
+                        if (far) cancelHandleLongPress()
                     }
                 }
                 if (swipeFired && global.handles.firstOrNull { it.id == handleId }?.swipeLaunchOnRelease == true) {
@@ -1106,6 +1267,21 @@ class OverlayController(
                 stopStepRepeat()
                 hideHint()
                 sectorHandle = null
+                barHandle = null
+                val short = shortOnUp
+                shortOnUp = null
+                if (dragging != null) {
+                    endBar()
+                    engine.cancel()
+                    return
+                }
+                if (short != null && !swipeFired) {
+                    swipeRef = null
+                    engine.cancel()
+                    fireSwipe(edge, short)
+                    swipeFired = false
+                    return
+                }
                 val wasActive = engine.phase == GestureEngine.Phase.ACTIVE
                 if (!wasActive && swipeFired) {
                     swipeFired = false
@@ -1152,6 +1328,9 @@ class OverlayController(
                 stopStepRepeat()
                 hideHint()
                 sectorHandle = null
+                barHandle = null
+                shortOnUp = null
+                endBar()
                 engine.cancel()
             }
         }

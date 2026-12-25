@@ -128,7 +128,9 @@ class EdgeAccessibilityService : AccessibilityService(), ActionHost {
 
         overlay = OverlayGroup(
             this, scope,
-            OverlayDeps(executor, resolver, controls, feedback, apps, permissions, recents, mouse),
+            OverlayDeps(executor, resolver, controls, feedback, apps, permissions, recents, mouse) { id, look ->
+                scope.launch { repository.update { s -> s.copy(handles = s.handles.map { if (it.id == id) it.copy(quickSlider = look) else it }) } }
+            },
             this,
         )
         OverlayBridge.annotate = { overlay?.annotate(it) }
@@ -155,6 +157,7 @@ class EdgeAccessibilityService : AccessibilityService(), ActionHost {
                     if (loaded) reevaluate()
                 }
         }
+        scope.launch { ServiceStatus.barTool.collect { overlay?.showBarTool(it) } }
         scope.launch {
             ServiceStatus.commands.collect { cmd ->
                 when (cmd) {

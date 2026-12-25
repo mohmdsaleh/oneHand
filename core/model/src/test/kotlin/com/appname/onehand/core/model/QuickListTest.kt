@@ -16,13 +16,6 @@ class QuickListTest {
 }
 
 class QuickViewsTest {
-    @Test fun sliderOnlyViewHasNoSlices() {
-        val v = AppSettings().asSliderOnly(SliderTarget.MEDIA_VOLUME, SliderTarget.NONE)
-        assertTrue(v.slices.isEmpty())
-        assertEquals(SliderTarget.MEDIA_VOLUME, v.topSlider)
-        assertTrue(v.slidersEnabled)
-    }
-
     @Test fun quickPieKeepsThemeAndCapsSlices() {
         val refs = (1..12).map { ActionRef.action("a$it") }
         val v = AppSettings(pieTheme = PieThemeId.GLASS).asQuickPie(refs)

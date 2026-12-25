@@ -147,7 +147,7 @@ data class PieGeometry(
     /** Whether the slider ([top] = the first one) is shown, whatever its shape. */
     fun sliderOn(top: Boolean): Boolean = (slidersOn || slidersStraight) && (if (top) topSliderOn else bottomSliderOn)
 
-    private val thickFactor: Float get() = (sliderThicknessPercent / 100f).coerceIn(0.4f, 2f)
+    private val thickFactor: Float get() = (sliderThicknessPercent / 100f).coerceIn(0.4f, 3f)
     private val midRadius: Float get() = max(1f, ringInner + ringWidth / 2f)
     private fun arcDeg(px: Float, atRadius: Float = midRadius): Float = (px / max(1f, atRadius)) * 180f / PI.toFloat()
 
