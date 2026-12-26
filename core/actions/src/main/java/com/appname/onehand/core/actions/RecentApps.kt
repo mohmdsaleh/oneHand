@@ -58,6 +58,9 @@ class RecentApps @Inject constructor(
     @Volatile
     private var snapshot = Snapshot()
 
+    /** Set from the settings: lists include the app that is on screen. */
+    @Volatile var showCurrent: Boolean = true
+
     /** True when some source of recents is available. */
     fun hasAccess(): Boolean = shell.isGranted() || permissions.hasUsageAccess()
 
@@ -91,8 +94,11 @@ class RecentApps @Inject constructor(
      */
     fun excludeFor(active: String?): Set<String> = setOfNotNull(snapshot.topVisible ?: active)
 
+    /** What a shown list leaves out. "Previous app" always leaves out the app on screen, see [excludeFor]. */
+    fun hiddenFromList(active: String?): Set<String> = if (showCurrent) emptySet() else excludeFor(active)
+
     /** The list as it is now, without [exclude], launchable apps only, one entry per app. */
-    fun view(exclude: Set<String> = excludeFor(null), limit: Int = MAX_ITEMS): List<AppEntry> {
+    fun view(exclude: Set<String> = hiddenFromList(null), limit: Int = MAX_ITEMS): List<AppEntry> {
         val snap = snapshot
         return snap.tasks.asSequence()
             .map { it.packageName }
@@ -103,11 +109,11 @@ class RecentApps @Inject constructor(
             .toList()
     }
 
-    /** Latest list, without the app on screen. */
+    /** Latest list, as it is shown. */
     val cached: List<AppEntry> get() = view()
 
     /** Reloads, then returns the list without [exclude]. */
-    suspend fun refresh(exclude: Set<String> = excludeFor(null), limit: Int = MAX_ITEMS): List<AppEntry> {
+    suspend fun refresh(exclude: Set<String> = hiddenFromList(null), limit: Int = MAX_ITEMS): List<AppEntry> {
         reload()
         return view(exclude, limit)
     }
@@ -142,6 +148,10 @@ class RecentApps @Inject constructor(
         reload()
         return view(excludeFor(active)).firstOrNull()
     }
+
+    /** A small picture of the app as it was last seen; only with Shizuku. */
+    suspend fun picture(packageName: String): android.graphics.Bitmap? =
+        snapshot.tasks.firstOrNull { it.packageName == packageName }?.taskId?.let { shell.taskSnapshot(it) }
 
     /** Brings [entry] to the front without resetting its task. */
     fun launch(entry: AppEntry, start: (Intent) -> Boolean): Boolean {

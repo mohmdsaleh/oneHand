@@ -458,6 +458,9 @@ private fun RecentsLookCard(settings: AppSettings, viewModel: SettingsEditorView
     fun set(t: (com.appname.onehand.core.model.RecentsPrefs) -> com.appname.onehand.core.model.RecentsPrefs) = viewModel.edit { s -> s.copy(recents = t(s.recents)) }
     androidx.compose.foundation.layout.Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
         GridSlider(stringResource(R.string.recents_count), r.count, 1..20, "") { v -> set { it.copy(count = v) } }
+        SwitchRow(title = stringResource(R.string.recents_current), subtitle = null, checked = r.showCurrent, onCheckedChange = { v -> set { it.copy(showCurrent = v) } })
+        SwitchRow(title = stringResource(R.string.recents_peek), subtitle = stringResource(R.string.recents_peek_sub), checked = r.peek, onCheckedChange = { v -> set { it.copy(peek = v) } })
+        SwitchRow(title = stringResource(R.string.recents_drag), subtitle = stringResource(R.string.recents_drag_sub), checked = r.dragOut, onCheckedChange = { v -> set { it.copy(dragOut = v) } })
         Text(stringResource(R.string.recents_opens), style = androidx.compose.material3.MaterialTheme.typography.labelLarge)
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
             androidx.compose.material3.FilterChip(selected = !r.beside, onClick = { set { it.copy(beside = false) } }, label = { Text(stringResource(R.string.recents_panel)) })

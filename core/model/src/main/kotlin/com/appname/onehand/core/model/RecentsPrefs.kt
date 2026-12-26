@@ -29,6 +29,12 @@ data class RecentsPrefs(
     val borderDp: Int = 0,
     val boldText: Boolean = true,
     val showText: Boolean = true,
+    /** The app that is open now is in the list too, as on the system's Recents screen. */
+    val showCurrent: Boolean = true,
+    /** Resting on an app shows a small picture of it (needs Shizuku). */
+    val peek: Boolean = true,
+    /** An app can be dragged out of the list into split screen or a free window. */
+    val dragOut: Boolean = true,
 ) {
     fun sanitized() = copy(
         count = count.coerceIn(1, 20), rowDp = rowDp.coerceIn(28, 120), gapDp = gapDp.coerceIn(0, 40),

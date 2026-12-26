@@ -348,10 +348,10 @@ private fun RecentAppsPanel(
     onOpen: (ActionRef) -> Unit,
 ) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    var list by remember { mutableStateOf(recents.view(recents.excludeFor(foreground), RecentsBridge.prefs.value.count)) }
+    var list by remember { mutableStateOf(recents.view(recents.hiddenFromList(foreground), RecentsBridge.prefs.value.count)) }
     var loaded by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        list = recents.refresh(recents.excludeFor(foreground), RecentsBridge.prefs.value.count)
+        list = recents.refresh(recents.hiddenFromList(foreground), RecentsBridge.prefs.value.count)
         loaded = true
     }
     val look by RecentsBridge.prefs.collectAsState()
@@ -374,6 +374,7 @@ private fun RecentAppsPanel(
                         .heightIn(min = look.rowDp.dp)
                         .clip(RoundedCornerShape(look.cornerDp.dp))
                         .clickable { onOpen(ActionRef.app(app.packageName, app.activity, app.label)) }
+                        .peekTarget(app.packageName)
                         .padding(start = 8.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -778,6 +779,7 @@ private fun RingListPanel(content: PanelContent.RingList, onClose: () -> Unit, o
                         .background((rowBg ?: c.surfaceContainerHighest).copy(alpha = p.opacity / 100f))
                         .then(rowBorder)
                         .clickable { content.refs.getOrNull(i)?.let(onRun); onClose() }
+                        .peekTarget(content.refs.getOrNull(i)?.id?.takeIf { content.recents })
                         .padding(start = 10.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -798,6 +800,7 @@ private fun RingListPanel(content: PanelContent.RingList, onClose: () -> Unit, o
             Row(
                 Modifier.fillMaxWidth().heightIn(min = p.rowDp.dp).hoverTarget(i, content.refs.getOrNull(i), RoundedCornerShape(p.cornerDp.dp)).clip(RoundedCornerShape(p.cornerDp.dp))
                     .clickable { content.refs.getOrNull(i)?.let(onRun); onClose() }
+                    .peekTarget(content.refs.getOrNull(i)?.id?.takeIf { content.recents })
                     .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = if (iconsOnly) Arrangement.Center else Arrangement.spacedBy(12.dp),

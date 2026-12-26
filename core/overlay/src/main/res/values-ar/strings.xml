@@ -564,4 +564,10 @@
     <string name="circle_area_hint">ارسم حول الصورة أو المسها</string>
     <string name="browser_minimize">طيّ إلى نقطة</string>
     <string name="browser_restore">إظهار نافذة البحث</string>
+    <string name="peek_split">تقسيم الشاشة</string>
+    <string name="peek_window">نافذة حرة</string>
+    <string name="peek_cancel">أفلت هنا للإلغاء</string>
+    <string name="peek_same_app">هذا التطبيق معروض بالفعل</string>
+    <string name="peek_split_failed">تعذّر تقسيم الشاشة مع هذا التطبيق</string>
+    <string name="peek_window_unsupported">النوافذ الحرة غير مفعّلة؛ قد يفتح التطبيق بملء الشاشة</string>
 </resources>

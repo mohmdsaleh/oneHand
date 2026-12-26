@@ -120,6 +120,30 @@ class ShizukuShell @Inject constructor() {
         false
     }
 
+    /** The picture the system keeps of a task, the one Recents shows. The shell user may read it. */
+    suspend fun taskSnapshot(taskId: Int): android.graphics.Bitmap? = withContext(Dispatchers.IO) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !isGranted()) return@withContext null
+        runCatching {
+            val service = activityTaskManager()
+            // The arguments differ between Android versions; the first yes/no one asks for the small picture.
+            val method = service.javaClass.methods.filter { it.name == "getTaskSnapshot" }.minByOrNull { it.parameterTypes.size } ?: return@runCatching null
+            fun ask(small: Boolean): Any? {
+                var flags = 0
+                val args = method.parameterTypes.map { type ->
+                    if (type == Int::class.javaPrimitiveType) taskId else if (flags++ == 0) small else false
+                }
+                return method.invoke(service, *args.toTypedArray())
+            }
+            val shot = ask(true) ?: ask(false) ?: return@runCatching null
+            val buffer = shot.javaClass.getMethod("getHardwareBuffer").invoke(shot) as? android.hardware.HardwareBuffer ?: return@runCatching null
+            val space = shot.javaClass.getMethod("getColorSpace").invoke(shot) as? android.graphics.ColorSpace
+            android.graphics.Bitmap.wrapHardwareBuffer(buffer, space).also { buffer.close() }
+        }.getOrElse {
+            AppLog.log("Shizuku", "getTaskSnapshot($taskId) failed: ${it.message}")
+            null
+        }
+    }
+
     /** Removes a task from Recents and finishes it (what swiping its card away does). */
     suspend fun removeTask(taskId: Int): Boolean = withContext(Dispatchers.IO) {
         if (!isGranted()) return@withContext false

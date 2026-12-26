@@ -56,6 +56,19 @@ object AppLaunchers {
 
     enum class PairResult { OK, MISSING_APP, NO_SPLIT }
 
+    /** Opens an app in the other half, splitting the screen first. */
+    suspend fun openBeside(context: Context, apps: InstalledApps, host: ActionHost, target: AppTarget): PairResult {
+        val intent = intentFor(apps, target) ?: return PairResult.MISSING_APP
+        if (!host.isSplitScreen()) {
+            if (!host.performGlobal(AccessibilityService.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)) return PairResult.NO_SPLIT
+            delay(900)
+        }
+        intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT
+        if (runCatching { context.startActivity(intent) }.isFailure) return PairResult.MISSING_APP
+        delay(1500)
+        return if (host.isSplitScreen()) PairResult.OK else PairResult.NO_SPLIT
+    }
+
     /** Opens the first app, turns on split screen, then opens the second beside it. */
     suspend fun openPair(context: Context, apps: InstalledApps, host: ActionHost, spec: AppPairSpec): PairResult {
         val first = intentFor(apps, spec.first) ?: return PairResult.MISSING_APP

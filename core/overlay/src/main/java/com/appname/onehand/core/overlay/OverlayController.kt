@@ -50,6 +50,7 @@ import com.appname.onehand.core.model.BarBox
 import com.appname.onehand.core.model.BarMath
 import com.appname.onehand.core.model.Edge
 import com.appname.onehand.core.actions.OcrBridge
+import com.appname.onehand.core.actions.AppLaunchers
 import com.appname.onehand.core.actions.OcrEngine
 import com.appname.onehand.core.actions.OcrState
 import com.appname.onehand.core.model.GestureEngine
@@ -406,6 +407,7 @@ class OverlayController(
         val norm = newSettings.normalized()
         global = norm
         NotificationPrefsBridge.set(norm.notificationPrefs)
+        deps.recents.showCurrent = norm.recents.showCurrent
         if (Build.VERSION.SDK_INT >= 35 && !sensitiveTried && deps.permissions.refresh().shizukuGranted) {
             sensitiveTried = true
             scope.launch { deps.controls.allowSensitiveNotifications() }
@@ -476,7 +478,7 @@ class OverlayController(
         val base = global.viewFor(id, pkg)
         val ring = quickRing(id, base) ?: return base
         if (ring.source == RingSource.RECENT_APPS) {
-            val refs = deps.recents.view(deps.recents.excludeFor(host.activePackage() ?: host.foregroundPackage), recentsNow().count)
+            val refs = deps.recents.view(deps.recents.hiddenFromList(host.activePackage() ?: host.foregroundPackage), recentsNow().count)
                 .map { ActionRef.app(it.packageName, it.activity, it.label) }
             return base.asQuickList(refs)
         }
@@ -673,12 +675,14 @@ class OverlayController(
         return forced || global.recents.beside
     }
 
+    private fun besideRecents() = (panelHolder.content as? PanelContent.RingList)?.recents == true
+
     /** Recent apps as a list beside the finger, like an extension, with the look chosen for this screen. */
     private fun showRecentsBeside() {
         val prefs = recentsNow()
         val geo = lastGeometry
         scope.launch {
-            val list = deps.recents.refresh(deps.recents.excludeFor(host.activePackage() ?: host.foregroundPackage), prefs.count)
+            val list = deps.recents.refresh(deps.recents.hiddenFromList(host.activePackage() ?: host.foregroundPackage), prefs.count)
             val refs = list.map { ActionRef.app(it.packageName, it.activity, it.label) }
             val ui = refs.map { r -> deps.resolver.resolve(r, settings.rings).toPieItem() }
             showPanel(PanelContent.RingList(ui = ui, title = "", refs = refs, side = geo?.side ?: Edge.RIGHT, anchorY = geo?.centerY ?: -1f, recents = true))
@@ -943,6 +947,35 @@ class OverlayController(
 
     private val screenSearch: CircleSearch by lazy {
         CircleSearch(ui, wm, colors = { sheetColors() }, params = { w, h, f -> baseParams(w, h, f) }, screen = { screenSize() }, browser = browser)
+    }
+
+    private val recentPeek: RecentPeek by lazy {
+        RecentPeek(
+            ui, wm, scope, colors = { sheetColors() }, screen = { screenSize() }, params = { w, h, f -> baseParams(w, h, f) },
+            enabled = { recentsNow().let { it.peek to it.dragOut } },
+            snapshot = { deps.recents.picture(it) }, open = { pkg, zone -> openFromRecents(pkg, zone) },
+        )
+    }
+
+    private fun openFromRecents(pkg: String, zone: com.appname.onehand.core.model.PeekZone) {
+        closePanel()
+        if (stickyOpen) closePie()
+        val target = com.appname.onehand.core.model.AppTarget(pkg)
+        fun tell(text: Int) = android.widget.Toast.makeText(service, ui.getString(text), android.widget.Toast.LENGTH_LONG).show()
+        scope.launch {
+            // Let the list leave the screen first.
+            kotlinx.coroutines.delay(250)
+            if (zone == com.appname.onehand.core.model.PeekZone.SPLIT) {
+                if ((host.activePackage() ?: host.foregroundPackage) == pkg) { tell(R.string.peek_same_app); return@launch }
+                val result = AppLaunchers.openBeside(service, deps.apps, host, target)
+                if (result != AppLaunchers.PairResult.OK) tell(R.string.peek_split_failed)
+            } else {
+                if (!AppLaunchers.freeformSupported(service)) tell(R.string.peek_window_unsupported)
+                val spec = com.appname.onehand.core.model.AppWindowSpec(target)
+                if (!AppLaunchers.openWindow(service, deps.apps, spec)) tell(R.string.browser_no_app)
+            }
+            deps.recents.scheduleReload()
+        }
     }
 
     fun toggleQuickBrowser() {
@@ -1311,6 +1344,8 @@ class OverlayController(
                 }
                 if (swipeFired && global.handles.firstOrNull { it.id == handleId }?.swipeLaunchOnRelease == true) {
                     HoverBridge.pointer.value = androidx.compose.ui.geometry.Offset(e.rawX, e.rawY)
+                    val under = HoverBridge.hit()
+                    if (besideRecents()) recentPeek.hover(under?.takeIf { it.kind == ActionKind.APP }?.id, e.rawX, e.rawY)
                 }
                 if (engine.onMove(e.rawX, e.rawY, e.eventTime)) pushRender()
                 if (engine.phase == GestureEngine.Phase.ACTIVE) cancelHandleLongPress()
@@ -1341,7 +1376,10 @@ class OverlayController(
                     swipeRef = null
                     engine.cancel()
                     // Lifting the finger over an item of the opened panel opens it, like the quick launcher.
-                    val picked = if (global.handles.firstOrNull { it.id == handleId }?.swipeLaunchOnRelease == true) HoverBridge.hit() else null
+                    // An app dragged out of the list goes where it was dropped, not where the list would open it.
+                    val dropped = recentPeek.holding && recentPeek.release(e.rawX, e.rawY)
+                    val picked = if (!dropped && global.handles.firstOrNull { it.id == handleId }?.swipeLaunchOnRelease == true) HoverBridge.hit() else null
+                    recentPeek.end()
                     HoverBridge.clear()
                     if (picked != null) { run(picked); closeIfFinal(picked); closePanel() }
                     return
@@ -1376,6 +1414,7 @@ class OverlayController(
             }
 
             MotionEvent.ACTION_CANCEL -> {
+                recentPeek.end()
                 cancelHandleLongPress()
                 main.removeCallbacks(holdCheck)
                 stopStepRepeat()
@@ -1847,7 +1886,7 @@ class OverlayController(
             val ring = if (tap.kind == ActionKind.RING) settings.ring(tap.id) else null
             if (ring == null || !ring.fans) return
             val list = if (ring.source == RingSource.RECENT_APPS) {
-                deps.recents.view(deps.recents.excludeFor(host.activePackage() ?: host.foregroundPackage), recentsNow().count)
+                deps.recents.view(deps.recents.hiddenFromList(host.activePackage() ?: host.foregroundPackage), recentsNow().count)
                     .map { ActionRef.app(it.packageName, it.activity, it.label) }
             } else {
                 ring.items.take(RecentApps.MAX_ITEMS)
@@ -2030,6 +2069,7 @@ class OverlayController(
 
     private fun showPanel(content: PanelContent) {
         panelHolder.content = content
+        PeekBridge.peek = recentPeek
         if (panelFrame != null) return
         val frame = PanelFrame(ui) { closePanel() }
         val compose = ComposeView(ui).apply {
@@ -2079,6 +2119,7 @@ class OverlayController(
 
     private fun closePanel() {
         val f = panelFrame ?: return
+        recentPeek.end()
         panelFrame = null
         panelHolder.content = null
         runCatching { wm.removeViewImmediate(f) }

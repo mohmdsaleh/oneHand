@@ -147,4 +147,9 @@
     <string name="wp_title">Choose a widget</string>
     <string name="wp_note">Widgets from your installed apps. The first time, Android may ask you to allow this app to show widgets. Widgets that need setup may have to be set up from their own app.</string>
     <string name="wp_empty">No widgets found on this phone.</string>
+    <string name="recents_current">Show the app that is open now</string>
+    <string name="recents_peek">Picture on hold</string>
+    <string name="recents_peek_sub">Rest your finger on an app to see it. Needs Shizuku.</string>
+    <string name="recents_drag">Drag an app out</string>
+    <string name="recents_drag_sub">Hold, then drag sideways to split screen or a free window</string>
 </resources>

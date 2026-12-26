@@ -152,4 +152,9 @@
     <string name="wp_title">اختر ودجت</string>
     <string name="wp_note">ودجتات التطبيقات المثبّتة على جهازك. في المرة الأولى قد يطلب أندرويد السماح لهذا التطبيق بعرض الودجتات. الودجتات التي تحتاج إعدادًا قد يلزم ضبطها من تطبيقها نفسه.</string>
     <string name="wp_empty">لا توجد ودجتات على هذا الجهاز.</string>
+    <string name="recents_current">إظهار التطبيق المفتوح حاليًا</string>
+    <string name="recents_peek">معاينة عند التوقف</string>
+    <string name="recents_peek_sub">ضع إصبعك على التطبيق لتراه. تحتاج Shizuku.</string>
+    <string name="recents_drag">سحب التطبيق من القائمة</string>
+    <string name="recents_drag_sub">اضغط مطوّلًا ثم اسحب جانبًا لتقسيم الشاشة أو نافذة حرة</string>
 </resources>

@@ -563,4 +563,10 @@
     <string name="circle_area_hint">Draw around a picture, or tap it</string>
     <string name="browser_minimize">Fold into a dot</string>
     <string name="browser_restore">Show the search window</string>
+    <string name="peek_split">Split screen</string>
+    <string name="peek_window">Free window</string>
+    <string name="peek_cancel">Drop here to cancel</string>
+    <string name="peek_same_app">This app is already on screen</string>
+    <string name="peek_split_failed">The screen could not be split with this app</string>
+    <string name="peek_window_unsupported">Free windows are not turned on; the app may open full screen</string>
 </resources>
