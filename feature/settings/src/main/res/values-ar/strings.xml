@@ -447,7 +447,7 @@
     <string name="notif_sens_done">تم. الرسائل الجديدة ستُظهر نصها.</string>
     <string name="notif_sens_failed">تعذّر التغيير. يجب أن يكون Shizuku يعمل ومسموحًا لهذا التطبيق.</string>
     <string name="floating_lock">إغلاق النوافذ العائمة عند قفل الجوال</string>
-    <string name="floating_lock_sub">تُغلق نوافذ الإشعارات والملاحظات وغيرها عند انطفاء الشاشة أو قفل الجوال. أما الصور المثبّتة فتُخفى فقط وتعود عند فتح القفل.</string>
+    <string name="floating_lock_sub">تُغلق نوافذ الإشعارات والملاحظات وغيرها عند انطفاء الشاشة أو قفل الجوال، فلا تبقى فوق شاشة القفل.</string>
     <string name="snip_elements">اللقطة الذكية تُظهر العناصر</string>
     <string name="snip_elements_sub">تحديد الصور والنصوص المتعرَّف عليها فور فتحها</string>
     <string name="kb_custom_row">صف أزرارك الخاص</string>
@@ -456,4 +456,6 @@
     <string name="kb_custom_right">نقل يمينًا</string>
     <string name="kb_custom_remove">حذف</string>
     <string name="snippet_vars" formatted="false">مثال: الاختصار @@ يمكن أن يحمل بريدك. وداخل النص تُملأ {date} و{time} و{datetime} و{clip} عند الاستخدام.</string>
+    <string name="pins_on_lock">الصور المثبّتة فوق شاشة القفل</string>
+    <string name="pins_on_lock_sub">عند الإيقاف: تُخفى أثناء القفل وتعود عند فتحه</string>
 </resources>

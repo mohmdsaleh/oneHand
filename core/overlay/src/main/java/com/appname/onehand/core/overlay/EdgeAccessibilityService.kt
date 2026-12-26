@@ -77,6 +77,15 @@ class EdgeAccessibilityService : AccessibilityService(), ActionHost {
         )
     }
 
+    private val pinCheck = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /** Pinned pictures are not shown while the screen is off or locked, unless asked for. */
+    private fun syncPins() {
+        val locked = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
+        val on = getSystemService(android.os.PowerManager::class.java)?.isInteractive != false
+        overlay?.setPinsLocked(!repository.settings.value.pinsOnLockScreen && (locked || !on))
+    }
+
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action == Intent.ACTION_SCREEN_OFF) overlay?.closeSticky()
@@ -85,7 +94,11 @@ class EdgeAccessibilityService : AccessibilityService(), ActionHost {
             if (repository.settings.value.closeFloatingOnLock &&
                 (intent.action == Intent.ACTION_SCREEN_OFF || (intent.action == Intent.ACTION_SCREEN_ON && inputs.keyguardLocked))
             ) overlay?.closeFloatingWindows()
-            else if (intent.action == Intent.ACTION_USER_PRESENT || !inputs.keyguardLocked) overlay?.showPinsAfterLock()
+            syncPins()
+            // The lock screen can be reported a moment late, so look again.
+            pinCheck.removeCallbacksAndMessages(null)
+            pinCheck.postDelayed(::syncPins, 400)
+            pinCheck.postDelayed(::syncPins, 1500)
             reevaluate()
         }
     }
@@ -219,6 +232,7 @@ class EdgeAccessibilityService : AccessibilityService(), ActionHost {
                 }
                 updateWindows()
                 updateKeyguard()
+                syncPins()
                 reevaluate()
             }
 

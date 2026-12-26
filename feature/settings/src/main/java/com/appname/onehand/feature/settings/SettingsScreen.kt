@@ -450,6 +450,13 @@ fun SettingsScreen(
         }
         row {
             SwitchRow(
+                title = stringResource(R.string.pins_on_lock), subtitle = stringResource(R.string.pins_on_lock_sub),
+                checked = settings.pinsOnLockScreen, onCheckedChange = { v -> viewModel.edit { it.copy(pinsOnLockScreen = v) } },
+                pos = GroupPos.MIDDLE,
+            )
+        }
+        row {
+            SwitchRow(
                 title = stringResource(R.string.floating_lock), subtitle = stringResource(R.string.floating_lock_sub),
                 checked = settings.closeFloatingOnLock, onCheckedChange = { v -> viewModel.edit { it.copy(closeFloatingOnLock = v) } },
                 pos = GroupPos.LAST,

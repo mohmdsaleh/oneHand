@@ -168,6 +168,8 @@ data class AppSettings(
     val floatingWindows: Boolean = false,
     /** Floating windows and panels are closed when the phone locks or the screen goes off, so they never sit over the lock screen. */
     val closeFloatingOnLock: Boolean = true,
+    /** Pinned pictures float over the lock screen too; off, they wait until the phone is unlocked. */
+    val pinsOnLockScreen: Boolean = false,
     /** The smart screenshot opens with everything it recognised already outlined. */
     val snipShowElements: Boolean = false,
 

@@ -611,10 +611,9 @@ class OverlayController(
         if (stickyOpen) closePie()
     }
 
-    /** The phone is unlocked again. */
-    fun showPinsAfterLock() = pins.setLocked(false)
+    fun setPinsLocked(locked: Boolean) = pins.setLocked(locked)
 
-    /** Closes the floating windows, the panel and the floating keyboard (when the phone locks). Pins only hide. */
+    /** Closes the floating windows, the panel and the floating keyboard (when the phone locks). Pins are not closed: [setPinsLocked] hides them. */
     fun closeFloatingWindows() {
         longShot.cancel()
         recorder.cancel()
@@ -623,7 +622,7 @@ class OverlayController(
         screenSearch.close()
         browser.close()
         markup.close()
-        pins.setLocked(true)
+        pins.hideMenus()
         dock.close()
         floating.closeAll()
         closePanel()

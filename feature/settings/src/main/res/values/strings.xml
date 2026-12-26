@@ -444,7 +444,7 @@
     <string name="notif_sens_done">Done. New messages will show their text.</string>
     <string name="notif_sens_failed">Could not change it. Shizuku must be running and allowed for this app.</string>
     <string name="floating_lock">Close floating windows when the phone locks</string>
-    <string name="floating_lock_sub">Windows such as notifications and notes are closed when the screen turns off or the phone is locked. Pinned pictures are only hidden, and come back when you unlock.</string>
+    <string name="floating_lock_sub">Windows such as notifications and notes are closed when the screen turns off or the phone is locked, so they don\'t stay over the lock screen.</string>
     <string name="snip_elements">Smart screenshot shows elements</string>
     <string name="snip_elements_sub">Outline recognised pictures and text as soon as it opens</string>
     <string name="kb_custom_row">Your own key row</string>
@@ -453,4 +453,6 @@
     <string name="kb_custom_right">Move right</string>
     <string name="kb_custom_remove">Remove</string>
     <string name="snippet_vars" formatted="false">Tip: a trigger such as @@ can hold your e-mail. Inside a text, {date}, {time}, {datetime} and {clip} are filled in when used.</string>
+    <string name="pins_on_lock">Pinned pictures on the lock screen</string>
+    <string name="pins_on_lock_sub">Off: they are hidden while locked and come back when you unlock</string>
 </resources>
