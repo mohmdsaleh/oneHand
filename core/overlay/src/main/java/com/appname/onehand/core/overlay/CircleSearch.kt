@@ -26,7 +26,11 @@ import com.appname.onehand.core.model.FoundKind
 import com.appname.onehand.core.model.OcrFind
 import com.appname.onehand.core.model.ScreenText
 import com.appname.onehand.core.model.ScreenWord
+import com.appname.onehand.core.model.SelBox
+import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
 
 /**
  * The frozen screen with its text ready to be picked: touch a word, drag across words, or circle an area. Numbers,
@@ -48,15 +52,23 @@ internal class CircleSearch(
     private var found: List<Pair<Found, List<ScreenWord>>> = emptyList()
     private var chosen: List<ScreenWord> = emptyList()
     private var reading = false
+    /** The part of the screen chosen as a picture, in screen pixels. */
+    private var region: RectF? = null
+    /** Every drag draws an area, even over words. */
+    private var areaMode = false
+    private var elements: List<SelBox> = emptyList()
     private var showing: Bitmap? = null
     private val d get() = ui.resources.displayMetrics.density
     private fun dp(v: Int) = (v * d).toInt()
 
     val isOpen: Boolean get() = root != null
 
-    fun show(shot: Bitmap, exact: List<ScreenWord>) {
+    fun show(shot: Bitmap, exact: List<ScreenWord>, parts: List<SelBox>) {
         close()
         chosen = emptyList()
+        region = null
+        areaMode = false
+        elements = parts
         reading = true
         showing = shot
         val frame = object : FrameLayout(ui) {
@@ -108,8 +120,9 @@ internal class CircleSearch(
         fill()
     }
 
-    private fun choose(list: List<ScreenWord>) {
+    private fun choose(list: List<ScreenWord>, area: RectF? = null) {
         chosen = list
+        region = area
         picture?.invalidate()
         fill()
     }
@@ -132,6 +145,33 @@ internal class CircleSearch(
         return HorizontalScrollView(ui).apply { isHorizontalScrollBarEnabled = false; addView(line); setPadding(0, dp(4), 0, 0) }
     }
 
+    /** The chosen area cut out of the frozen screen. */
+    private fun cut(): Bitmap? {
+        val shot = showing ?: return null
+        val box = region ?: return null
+        val (sw, sh) = screen()
+        val kx = shot.width.toFloat() / sw
+        val ky = shot.height.toFloat() / sh
+        val l = (box.left * kx).toInt().coerceIn(0, shot.width - 1)
+        val t = (box.top * ky).toInt().coerceIn(0, shot.height - 1)
+        val w = (box.width() * kx).toInt().coerceIn(1, shot.width - l)
+        val h = (box.height() * ky).toInt().coerceIn(1, shot.height - t)
+        return runCatching { Bitmap.createBitmap(shot, l, t, w, h) }.getOrNull()
+    }
+
+    private fun pictureActs(): List<View> = listOf(
+        chip("🖼 " + ui.getString(R.string.circle_image_search), true) { cut()?.let { close(); browser.openImage(it) } },
+        chip(ui.getString(R.string.circle_lens), false) {
+            cut()?.let {
+                close()
+                if (!SnipImages.lens(ui, it)) Toast.makeText(ui, R.string.browser_no_app, Toast.LENGTH_SHORT).show()
+            }
+        },
+        chip(ui.getString(R.string.circle_copy_image), false) { cut()?.let { SnipImages.copy(ui, it) } },
+        chip(ui.getString(R.string.circle_save_image), false) { cut()?.let { SnipImages.save(ui, it) } },
+        chip(ui.getString(R.string.snip_share), false) { cut()?.let { close(); SnipImages.share(ui, listOf(it)) } },
+    )
+
     /** What the sheet offers follows what is chosen. */
     private fun fill() {
         val panel = sheet ?: return
@@ -140,6 +180,8 @@ internal class CircleSearch(
         val text = ScreenText.join(chosen)
         val title = when {
             text.isNotEmpty() -> text
+            region != null -> ui.getString(R.string.circle_area_chosen)
+            areaMode -> ui.getString(R.string.circle_area_hint)
             words.isEmpty() && reading -> ui.getString(R.string.circle_reading)
             words.isEmpty() -> ui.getString(R.string.circle_none)
             reading -> ui.getString(R.string.circle_hint) + "  ·  " + ui.getString(R.string.circle_reading)
@@ -159,7 +201,8 @@ internal class CircleSearch(
         } else {
             OcrFind.find(text).filter { it.kind != FoundKind.NUMBER }.take(4).forEach { item -> smart.addAll(acts(item)) }
         }
-        if (smart.isNotEmpty()) panel.addView(row(smart))
+        if (region != null) panel.addView(row(pictureActs()))
+        if (smart.isNotEmpty() && (region == null || text.isNotEmpty())) panel.addView(row(smart))
         val main = ArrayList<View>()
         if (text.isNotEmpty()) {
             main.add(chip("🔍 " + ui.getString(R.string.circle_search), true) { close(); browser.open(text) })
@@ -172,14 +215,16 @@ internal class CircleSearch(
                 close()
                 browser.open("https://translate.google.com/?sl=auto&tl=$to&op=translate&text=" + Uri.encode(text.take(1500)))
             })
-            main.add(chip(ui.getString(R.string.circle_clear), false) { choose(emptyList()) })
         }
+        if (text.isNotEmpty() || region != null) main.add(chip(ui.getString(R.string.circle_clear), false) { choose(emptyList()) })
+        main.add(chip("▣ " + ui.getString(R.string.circle_area), areaMode) { areaMode = !areaMode; choose(emptyList()) })
         if (words.isNotEmpty()) main.add(chip(ui.getString(R.string.circle_all), false) { choose(words) })
         main.add(chip("🕘 " + ui.getString(R.string.browser_history), false) { close(); browser.showHistory() })
         main.add(chip("✕", false) { close() })
         panel.addView(row(main))
         // Out of the way of what is chosen.
-        val low = chosen.isNotEmpty() && chosen.maxOf { it.b } > screen().second * 0.6f
+        val bottom = maxOf(chosen.maxOfOrNull { it.b } ?: 0f, region?.bottom ?: 0f)
+        val low = bottom > screen().second * 0.6f
         (panel.layoutParams as? FrameLayout.LayoutParams)?.let {
             it.gravity = if (low) Gravity.TOP else Gravity.BOTTOM
             panel.layoutParams = it
@@ -225,6 +270,8 @@ internal class CircleSearch(
         lines = emptyList()
         found = emptyList()
         showing = null
+        region = null
+        elements = emptyList()
         runCatching { wm.removeViewImmediate(view) }
     }
 
@@ -256,6 +303,19 @@ internal class CircleSearch(
                 }
                 canvas.drawRoundRect(box, 4 * d, 4 * d, paint)
             }
+            region?.let { box ->
+                // The chosen area shows as it really is, with a frame and corners to pull.
+                canvas.save()
+                canvas.clipRect(box)
+                canvas.drawBitmap(shot, null, RectF(0f, 0f, w.toFloat(), h.toFloat()), paint.apply { color = -1 })
+                canvas.restore()
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 3 * d
+                paint.color = accent or 0xFF000000.toInt()
+                canvas.drawRoundRect(box, 8 * d, 8 * d, paint)
+                paint.style = Paint.Style.FILL
+                listOf(box.left to box.top, box.right to box.top, box.left to box.bottom, box.right to box.bottom).forEach { (x, y) -> canvas.drawCircle(x, y, 9 * d, paint) }
+            }
             if (loop.size > 1) {
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = 5 * d
@@ -266,6 +326,26 @@ internal class CircleSearch(
             canvas.restore()
         }
 
+        /** The corner opposite the one being pulled. */
+        private var fixed: Pair<Float, Float>? = null
+
+        private fun cornerOpposite(x: Float, y: Float): Pair<Float, Float>? {
+            val box = region ?: return null
+            val reach = 28 * d
+            val cx = if (abs(x - box.left) < reach) box.right else if (abs(x - box.right) < reach) box.left else return null
+            val cy = if (abs(y - box.top) < reach) box.bottom else if (abs(y - box.bottom) < reach) box.top else return null
+            return cx to cy
+        }
+
+        /** The smallest thing on screen under the finger, for a tap on a picture. */
+        private fun partAt(x: Float, y: Float): RectF? {
+            val (w, h) = screen()
+            return elements.filter { x >= it.l && x <= it.r && y >= it.t && y <= it.b }
+                .filter { (it.r - it.l) > 24 * d && (it.b - it.t) > 24 * d && (it.r - it.l) * (it.b - it.t) < w * h * 0.6f }
+                .minByOrNull { (it.r - it.l) * (it.b - it.t) }
+                ?.let { RectF(it.l, it.t, it.r, it.b) }
+        }
+
         private fun wordAt(x: Float, y: Float): ScreenWord? = words.filter { it.contains(x, y, 8 * d) }.minByOrNull { hypot(it.cx - x, it.cy - y) }
 
         override fun onTouchEvent(e: MotionEvent): Boolean {
@@ -274,14 +354,19 @@ internal class CircleSearch(
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     loop.clear()
-                    anchor = wordAt(x, y)
+                    fixed = cornerOpposite(x, y)
+                    anchor = if (fixed != null || areaMode) null else wordAt(x, y)
                     // On a word the finger picks text; anywhere else it draws a circle.
                     val first = anchor
-                    if (first != null) choose(listOf(first)) else loop.add(x to y)
+                    if (first != null) choose(listOf(first)) else if (fixed == null) loop.add(x to y)
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val first = anchor
-                    if (first != null) {
+                    val corner = fixed
+                    if (corner != null) {
+                        region = RectF(min(x, corner.first), min(y, corner.second), max(x, corner.first), max(y, corner.second))
+                        invalidate()
+                    } else if (first != null) {
                         val to = wordAt(x, y)
                         if (to != null) {
                             val range = ScreenText.range(words, first, to)
@@ -293,18 +378,26 @@ internal class CircleSearch(
                     }
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (anchor == null && loop.size > 2) {
+                    val box = region
+                    if (fixed != null && box != null) {
+                        choose(ScreenText.inside(words, box.left, box.top, box.right, box.bottom), box)
+                    } else if (anchor == null && loop.isNotEmpty()) {
                         val l = loop.minOf { it.first }
                         val r = loop.maxOf { it.first }
                         val t = loop.minOf { it.second }
                         val b = loop.maxOf { it.second }
-                        if (r - l > 12 * d || b - t > 12 * d) choose(ScreenText.inside(words, l, t, r, b))
-                    } else if (anchor == null) choose(emptyList())
+                        val drawn = if (r - l > 24 * d && b - t > 24 * d) RectF(l, t, r, b) else partAt(x, y)
+                        if (drawn != null) choose(ScreenText.inside(words, drawn.left, drawn.top, drawn.right, drawn.bottom), drawn)
+                        // A line drawn through words still picks them.
+                        else choose(if (r - l > 12 * d || b - t > 12 * d) ScreenText.inside(words, l, t, r, b) else emptyList())
+                    }
+                    fixed = null
                     anchor = null
                     loop.clear()
                     invalidate()
                 }
                 MotionEvent.ACTION_CANCEL -> {
+                    fixed = null
                     anchor = null
                     loop.clear()
                     invalidate()

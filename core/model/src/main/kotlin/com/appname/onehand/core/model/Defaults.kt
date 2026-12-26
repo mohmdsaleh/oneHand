@@ -73,6 +73,7 @@ object ActionIds {
     const val SHELF_COLLECT = "shelf_collect"
     const val GUIDE_RECORD = "guide_record"
     const val SCREEN_SEARCH = "screen_search"
+    const val QUICK_BROWSER = "quick_browser"
     const val TEXT_EDITOR = "text_editor"
     const val PHOTO_ANNOTATE = "photo_annotate"
     const val FLASHLIGHT = "flashlight"

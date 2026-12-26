@@ -549,4 +549,19 @@
     <string name="quick_size">الحجم</string>
     <string name="quick_opacity">الشفافية</string>
     <string name="quick_text_done">إنهاء النص</string>
+    <string name="browser_picture">بحث بالصورة</string>
+    <string name="browser_sizes">حجم الصفحة والخط</string>
+    <string name="browser_page_size">تكبير الصفحة</string>
+    <string name="browser_text_size">حجم الخط</string>
+    <string name="browser_smaller">أصغر</string>
+    <string name="browser_bigger">أكبر</string>
+    <string name="circle_image_search">بحث بالصورة</string>
+    <string name="circle_lens">تطبيق Google (Lens)</string>
+    <string name="circle_copy_image">نسخ الصورة</string>
+    <string name="circle_save_image">حفظ</string>
+    <string name="circle_area">منطقة</string>
+    <string name="circle_area_chosen">تم تحديد المنطقة · اسحب زاوية لضبطها</string>
+    <string name="circle_area_hint">ارسم حول الصورة أو المسها</string>
+    <string name="browser_minimize">طيّ إلى نقطة</string>
+    <string name="browser_restore">إظهار نافذة البحث</string>
 </resources>

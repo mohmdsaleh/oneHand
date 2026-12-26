@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeDown
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.ImageSearch
+import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material.icons.rounded.FiberManualRecord
 import androidx.compose.material.icons.rounded.CropFree
 import androidx.compose.material.icons.rounded.AllInbox
@@ -223,6 +224,9 @@ object ActionCatalog {
         },
         CustomAction(ActionIds.PHOTO_ANNOTATE, R.string.a_photo_annotate, R.string.a_photo_annotate_sub, D, Icons.Rounded.PhotoCamera, listOf(Requirement.ACCESSIBILITY)) { ctx ->
             ctx.requireHost()?.takePhoto()?.let { true } ?: false
+        },
+        CustomAction(ActionIds.QUICK_BROWSER, R.string.a_quick_browser, R.string.a_quick_browser_sub, D, Icons.Rounded.TravelExplore, listOf(Requirement.ACCESSIBILITY)) { ctx ->
+            ctx.requireHost()?.toggleQuickBrowser()?.let { true } ?: false
         },
         CustomAction(ActionIds.SCREEN_SEARCH, R.string.a_screen_search, R.string.a_screen_search_sub, D, Icons.Rounded.ImageSearch, listOf(Requirement.ACCESSIBILITY)) { ctx ->
             ctx.requireHost()?.startScreenSearch()?.let { true } ?: false

@@ -304,4 +304,6 @@
     <string name="a_guide_record_sub">Each touch becomes a numbered step</string>
     <string name="a_screen_search">Search from the screen</string>
     <string name="a_screen_search_sub">Pick text on screen and search it</string>
+    <string name="a_quick_browser">Quick search window</string>
+    <string name="a_quick_browser_sub">Google in a floating window that folds into a dot</string>
 </resources>

@@ -945,6 +945,12 @@ class OverlayController(
         CircleSearch(ui, wm, colors = { sheetColors() }, params = { w, h, f -> baseParams(w, h, f) }, screen = { screenSize() }, browser = browser)
     }
 
+    fun toggleQuickBrowser() {
+        if (stickyOpen) closePie()
+        closePanel()
+        browser.toggle()
+    }
+
     /** The screen's own words can be picked at once; what is only in pictures follows when it has been read. */
     fun startScreenSearch() {
         scope.launch {
@@ -958,7 +964,7 @@ class OverlayController(
                 android.widget.Toast.makeText(service, ui.getString(R.string.ocr_capture_failed), android.widget.Toast.LENGTH_LONG).show()
                 return@launch
             }
-            screenSearch.show(shot, host.screenWords())
+            screenSearch.show(shot, host.screenWords(), host.screenElements() + pins.bounds())
             val seen = OcrEngine(service).words(shot).getOrDefault(emptyList()).flatten().map {
                 com.appname.onehand.core.model.ScreenWord(it.text, it.box.left.toFloat(), it.box.top.toFloat(), it.box.right.toFloat(), it.box.bottom.toFloat())
             }

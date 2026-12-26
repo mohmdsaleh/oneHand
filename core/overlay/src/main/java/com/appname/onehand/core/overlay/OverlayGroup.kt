@@ -127,6 +127,7 @@ class OverlayGroup(
     fun openDrawings() = default.openDrawings()
     fun toggleCollect() = default.toggleCollect()
     fun startScreenSearch() = default.startScreenSearch()
+    fun toggleQuickBrowser() = default.toggleQuickBrowser()
     fun showBarTool(tool: com.appname.onehand.core.data.ServiceStatus.BarTool?) = default.showBarTool(tool)
     fun toggleGuideRecording() = default.toggleGuideRecording()
     fun openEditor() = target().openEditor()

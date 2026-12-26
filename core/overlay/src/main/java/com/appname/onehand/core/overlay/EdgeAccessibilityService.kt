@@ -465,6 +465,10 @@ class EdgeAccessibilityService : AccessibilityService(), ActionHost {
         overlay?.toggleCollect()
     }
 
+    override fun toggleQuickBrowser() {
+        overlay?.toggleQuickBrowser()
+    }
+
     override fun startScreenSearch() {
         overlay?.startScreenSearch()
     }

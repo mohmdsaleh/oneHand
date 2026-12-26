@@ -79,6 +79,9 @@ interface ActionHost {
     /** Starts or stops sending everything that is copied to the shelf. */
     fun toggleCollect()
 
+    /** Opens the small floating browser, or folds and unfolds it. */
+    fun toggleQuickBrowser()
+
     /** Freezes the screen so its text can be picked and searched. */
     fun startScreenSearch()
 

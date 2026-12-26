@@ -50,6 +50,16 @@ internal object SnipImages {
         toast(context, if (ok) R.string.shelf_copied else R.string.snip_failed)
     }
 
+    /** Hands the picture to the Google app, which searches it with Lens. */
+    fun lens(context: Context, bitmap: Bitmap): Boolean {
+        val uri = publish(context, bitmap) ?: return false
+        val send = Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri)
+            .setPackage("com.google.android.googlequicksearchbox")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        send.clipData = ClipData.newRawUri("picture", uri)
+        return runCatching { context.startActivity(send) }.isSuccess
+    }
+
     /** Opens the size chooser, which then shares. */
     fun share(context: Context, bitmaps: List<Bitmap>) {
         val app = context.applicationContext

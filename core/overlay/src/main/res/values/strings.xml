@@ -548,4 +548,19 @@
     <string name="quick_size">Size</string>
     <string name="quick_opacity">Opacity</string>
     <string name="quick_text_done">Finish the text</string>
+    <string name="browser_picture">Search by picture</string>
+    <string name="browser_sizes">Page and text size</string>
+    <string name="browser_page_size">Page zoom</string>
+    <string name="browser_text_size">Text size</string>
+    <string name="browser_smaller">Smaller</string>
+    <string name="browser_bigger">Bigger</string>
+    <string name="circle_image_search">Search the picture</string>
+    <string name="circle_lens">Google app (Lens)</string>
+    <string name="circle_copy_image">Copy picture</string>
+    <string name="circle_save_image">Save</string>
+    <string name="circle_area">Area</string>
+    <string name="circle_area_chosen">Area chosen · pull a corner to adjust</string>
+    <string name="circle_area_hint">Draw around a picture, or tap it</string>
+    <string name="browser_minimize">Fold into a dot</string>
+    <string name="browser_restore">Show the search window</string>
 </resources>

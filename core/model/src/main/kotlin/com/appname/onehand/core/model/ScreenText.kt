@@ -109,6 +109,17 @@ object Browse {
 
     const val HISTORY = 30
 
+    const val PAGE_MIN = 50
+    const val PAGE_MAX = 150
+    const val PAGE_DEFAULT = 80
+    const val TEXT_DEFAULT = 90
+
+    /** One step of the page or text size, kept in range. */
+    fun step(percent: Int, up: Boolean): Int = (percent + if (up) 10 else -10).coerceIn(PAGE_MIN, PAGE_MAX)
+
+    /** The width, in page pixels, a page is laid out for so that it shows at [percent] of its size in a window [css] wide. */
+    fun layoutWidth(css: Int, percent: Int): Int = (css * 100 / percent.coerceIn(PAGE_MIN, PAGE_MAX)).coerceAtLeast(1)
+
     /** Newest first, each once. */
     fun remember(history: List<String>, entry: String): List<String> {
         val clean = entry.replace('\n', ' ').trim()

@@ -38,6 +38,9 @@
         android:enableOnBackInvokedCallback="true"
         android:theme="@style/Theme.OneHand"
         tools:targetApi="35">
+        <!-- The search window's web engine sends no usage statistics. -->
+        <meta-data android:name="android.webkit.WebView.MetricsOptOut" android:value="true" />
+
 
         <activity
             android:name=".MainActivity"

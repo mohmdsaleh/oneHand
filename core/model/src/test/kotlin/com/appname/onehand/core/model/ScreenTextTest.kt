@@ -24,6 +24,12 @@ class ScreenTextTest {
         assertEquals(listOf(0..1, 3..5), ScreenText.wordSpans("ab cde"))
     }
 
+    @Test fun smallerPagesAreLaidOutWider() {
+        assertEquals(500, Browse.layoutWidth(400, 80))
+        assertEquals(50, Browse.step(50, up = false))
+        assertEquals(90, Browse.step(80, up = true))
+    }
+
     @Test fun addressesAndSearches() {
         assertEquals("https://example.com/a", Browse.url("example.com/a"))
         assertEquals("https://x.org", Browse.url("http://x.org"))

@@ -3,9 +3,11 @@ package com.appname.onehand.core.overlay
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.text.InputType
+import android.util.Base64
 import android.view.ActionMode
 import android.view.Gravity
 import android.view.KeyEvent
@@ -27,6 +29,9 @@ import android.widget.TextView
 import android.widget.Toast
 import com.appname.onehand.core.model.Browse
 import com.appname.onehand.core.model.WindowRect
+import java.io.ByteArrayOutputStream
+import java.util.Locale
+import kotlin.math.abs
 
 /** Colors of the plain-view windows of the screen search. */
 internal class SheetColors(val back: Int, val raised: Int, val text: Int, val accent: Int, val onAccent: Int)
@@ -76,10 +81,120 @@ internal class MiniBrowser(
     private var rect = WindowRect(0, 0, 0, 0)
     private var imeTop: Int? = null
     private val history = SearchHistory(ui)
+    private val look = ui.getSharedPreferences("screen_search", Context.MODE_PRIVATE)
+    private var pageSize = look.getInt("page", Browse.PAGE_DEFAULT)
+    private var textSize = look.getInt("text", Browse.TEXT_DEFAULT)
+    private var sizes: View? = null
+    /** A picture is on its way to Google; the page that sends it is then left out of "back". */
+    private var uploading = false
     private val d get() = ui.resources.displayMetrics.density
     private fun dp(v: Int) = (v * d).toInt()
 
     val isOpen: Boolean get() = root != null
+    private var bubble: View? = null
+    private var bubbleLp: WindowManager.LayoutParams? = null
+
+    /** The quick-search button: opens Google ready for typing, and after that folds and unfolds the window. */
+    fun toggle() {
+        when {
+            bubble != null -> restore()
+            isOpen -> minimize()
+            ensure() -> {
+                web?.loadUrl(HOME)
+                val field = address ?: return
+                field.postDelayed({
+                    if (address === field && field.requestFocus()) ui.getSystemService(InputMethodManager::class.java)?.showSoftInput(field, InputMethodManager.SHOW_IMPLICIT)
+                }, 300)
+            }
+        }
+    }
+
+    /** Folds the window into a floating dot; the page stays as it is. */
+    @SuppressLint("ClickableViewAccessibility")
+    private fun minimize() {
+        val frame = root ?: return
+        if (bubble != null) return
+        hideKeyboard()
+        val c = colors()
+        val dot = sheetLabel(ui, "🔍", 22f, c.onAccent).apply {
+            background = sheetShape(c.accent, dp(27).toFloat())
+            contentDescription = ui.getString(R.string.browser_restore)
+            elevation = dp(6).toFloat()
+        }
+        val size = dp(54)
+        val (sw, sh) = screen()
+        val at = positions.getPoint(displayKey(), BUBBLE) ?: (sw - size - dp(8) to sh / 3)
+        val p = params(
+            size, size,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.LEFT
+            x = at.first.coerceIn(0, maxOf(0, sw - size))
+            y = at.second.coerceIn(0, maxOf(0, sh - size))
+        }
+        var downX = 0f
+        var downY = 0f
+        var startX = 0
+        var startY = 0
+        var moved = false
+        val slop = dp(8)
+        val closeIt = Runnable { close() }
+        dot.setOnTouchListener { v, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = e.rawX; downY = e.rawY; startX = p.x; startY = p.y; moved = false
+                    // Holding it still closes the browser.
+                    v.postDelayed(closeIt, 700)
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (abs(e.rawX - downX) > slop || abs(e.rawY - downY) > slop) {
+                        moved = true
+                        v.removeCallbacks(closeIt)
+                    }
+                    if (moved) {
+                        val (w, h) = screen()
+                        p.x = (startX + e.rawX - downX).toInt().coerceIn(0, maxOf(0, w - size))
+                        p.y = (startY + e.rawY - downY).toInt().coerceIn(0, maxOf(0, h - size))
+                        runCatching { wm.updateViewLayout(v, p) }
+                    }
+                }
+                MotionEvent.ACTION_UP -> {
+                    v.removeCallbacks(closeIt)
+                    if (moved) positions.putPoint(displayKey(), BUBBLE, p.x, p.y) else restore()
+                }
+                MotionEvent.ACTION_CANCEL -> v.removeCallbacks(closeIt)
+            }
+            true
+        }
+        if (!runCatching { wm.addView(dot, p) }.isSuccess) return
+        bubble = dot
+        bubbleLp = p
+        frame.visibility = View.GONE
+        focusable(false)
+        web?.onPause()
+    }
+
+    private fun restore() {
+        removeBubble()
+        web?.onResume()
+        root?.visibility = View.VISIBLE
+        focusable(true)
+        place()
+    }
+
+    private fun removeBubble() {
+        val dot = bubble ?: return
+        bubble = null
+        bubbleLp = null
+        runCatching { wm.removeViewImmediate(dot) }
+    }
+
+    private fun focusable(on: Boolean) {
+        val p = lp ?: return
+        val view = root ?: return
+        p.flags = if (on) p.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv() else p.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        runCatching { wm.updateViewLayout(view, p) }
+    }
 
     /** Searches for [input], or goes to it when it is an address. */
     fun open(input: String) {
@@ -92,7 +207,36 @@ internal class MiniBrowser(
         if (ensure()) openHistory()
     }
 
+    /** Searches Google for what looks like [picture]. */
+    fun openImage(picture: Bitmap) {
+        if (!ensure()) return
+        closeHistory()
+        hideKeyboard()
+        address?.setText("")
+        address?.hint = ui.getString(R.string.browser_picture)
+        val k = minOf(1f, 1000f / maxOf(picture.width, picture.height))
+        val small = if (k < 1f) Bitmap.createScaledBitmap(picture, (picture.width * k).toInt().coerceAtLeast(1), (picture.height * k).toInt().coerceAtLeast(1), true) else picture
+        val bytes = ByteArrayOutputStream().also { small.compress(Bitmap.CompressFormat.JPEG, 88, it) }.toByteArray()
+        val data = Base64.encodeToString(bytes, Base64.NO_WRAP)
+        val to = "https://lens.google.com/v3/upload?ep=ccm&s=4&st=" + System.currentTimeMillis() + "&hl=" + Locale.getDefault().language
+        // Google has no address that takes a picture, so a form sends it the way its own upload button does.
+        val page = """<!doctype html><meta name="viewport" content="width=device-width"><body style="font-family:sans-serif;text-align:center;padding:32px">…
+<form id="f" method="POST" enctype="multipart/form-data" action="$to"><input type="file" name="encoded_image" id="i" style="display:none"></form>
+<script>
+var raw = atob("$data"), bytes = new Uint8Array(raw.length);
+for (var n = 0; n < raw.length; n++) bytes[n] = raw.charCodeAt(n);
+var box = new DataTransfer();
+box.items.add(new File([bytes], "picture.jpg", {type: "image/jpeg"}));
+document.getElementById("i").files = box.files;
+document.getElementById("f").submit();
+</script>"""
+        uploading = true
+        web?.loadDataWithBaseURL("https://lens.google.com/", page, "text/html", "utf-8", null)
+    }
+
     private fun load(input: String) {
+        uploading = false
+        address?.hint = ui.getString(R.string.browser_hint)
         closeHistory()
         hideKeyboard()
         address?.setText(input.replace('\n', ' '))
@@ -101,14 +245,17 @@ internal class MiniBrowser(
 
     private fun button(glyph: String, label: Int, onClick: () -> Unit): TextView = sheetLabel(ui, glyph, 19f, colors().text).apply {
         contentDescription = ui.getString(label)
-        minWidth = dp(42)
+        minWidth = dp(36)
         minHeight = dp(42)
         setOnClickListener { onClick() }
     }
 
     @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
     private fun ensure(): Boolean {
-        if (root != null) return true
+        if (root != null) {
+            if (bubble != null) restore()
+            return true
+        }
         val c = colors()
         // The system's web view can be missing while it updates.
         val view = runCatching { WebView(ui) }.getOrNull()
@@ -120,7 +267,20 @@ internal class MiniBrowser(
         view.settings.domStorageEnabled = true
         view.settings.allowFileAccess = false
         view.settings.allowContentAccess = false
+        view.settings.useWideViewPort = true
+        view.settings.builtInZoomControls = true
+        view.settings.displayZoomControls = false
+        view.settings.textZoom = textSize
         view.webViewClient = object : WebViewClient() {
+            // Google's own page moves between results without loading anew; those searches are kept too.
+            override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                Browse.query(url.orEmpty())?.let { history.add(it) }
+            }
+
+            override fun onPageCommitVisible(view: WebView?, url: String?) {
+                view?.let(::resize)
+            }
+
             @Deprecated("Deprecated in Java")
             override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
                 if (url == null || url.startsWith("http://") || url.startsWith("https://")) return false
@@ -131,6 +291,14 @@ internal class MiniBrowser(
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 if (url == null) return
+                view?.let(::resize)
+                if (uploading) {
+                    // Still the page that sends the picture.
+                    if (url.startsWith("data:") || url == "https://lens.google.com/" || url == "about:blank") return
+                    uploading = false
+                    view?.clearHistory()
+                    return
+                }
                 val query = Browse.query(url)
                 // A search typed into the page itself counts too.
                 if (query != null) history.add(query)
@@ -139,10 +307,12 @@ internal class MiniBrowser(
         }
 
         val bar = LinearLayout(ui).apply { gravity = Gravity.CENTER_VERTICAL; setBackgroundColor(c.raised) }
-        val handle = sheetLabel(ui, "⠿  " + ui.getString(R.string.browser_title), 14f, c.text).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), 0, 0, 0) }
+        val handle = sheetLabel(ui, "⠿  " + ui.getString(R.string.browser_title), 14f, c.text).apply { gravity = Gravity.CENTER_VERTICAL; maxLines = 1; setPadding(dp(8), 0, 0, 0) }
         bar.addView(handle, LinearLayout.LayoutParams(0, dp(42), 1f))
+        bar.addView(button("Aa", R.string.browser_sizes) { toggleSizes() })
         bar.addView(button("🕘", R.string.browser_history) { if (historyView == null) openHistory() else closeHistory() })
         bar.addView(button("↗", R.string.browser_external) { openOutside() })
+        bar.addView(button("—", R.string.browser_minimize) { minimize() })
         bar.addView(button("⛶", R.string.browser_full) { toggleFull() })
         bar.addView(button("✕", R.string.snip_close) { close() })
         var downX = 0f
@@ -154,7 +324,7 @@ internal class MiniBrowser(
                 MotionEvent.ACTION_DOWN -> { downX = e.rawX; downY = e.rawY; startRect = rect }
                 MotionEvent.ACTION_MOVE -> if (!full) {
                     val (w, h) = screen()
-                    rect = WindowRect((startRect.x + e.rawX - downX).toInt(), (startRect.y + e.rawY - downY).toInt(), p.width, rect.h).clamp(w, h, dp(220), dp(240))
+                    rect = WindowRect((startRect.x + e.rawX - downX).toInt(), (startRect.y + e.rawY - downY).toInt(), p.width, rect.h).clamp(w, h, dp(MIN_W), dp(MIN_H))
                     place()
                 }
                 MotionEvent.ACTION_UP -> save()
@@ -215,10 +385,10 @@ internal class MiniBrowser(
                 MotionEvent.ACTION_DOWN -> { downX = e.rawX; downY = e.rawY; startRect = rect }
                 MotionEvent.ACTION_MOVE -> if (!full) {
                     val (w, h) = screen()
-                    rect = WindowRect(startRect.x, startRect.y, (startRect.w + e.rawX - downX).toInt(), (startRect.h + e.rawY - downY).toInt()).clamp(w, h, dp(220), dp(240))
+                    rect = WindowRect(startRect.x, startRect.y, (startRect.w + e.rawX - downX).toInt(), (startRect.h + e.rawY - downY).toInt()).clamp(w, h, dp(MIN_W), dp(MIN_H))
                     place()
                 }
-                MotionEvent.ACTION_UP -> save()
+                MotionEvent.ACTION_UP -> { save(); web?.let(::resize) }
             }
             true
         }
@@ -226,7 +396,7 @@ internal class MiniBrowser(
         val (sw, sh) = screen()
         val width = minOf(sw - dp(16), dp(420))
         rect = (positions.get(displayKey(), ID)?.takeIf { it.w > 0 } ?: WindowRect((sw - width) / 2, (sh * 0.3f).toInt(), width, (sh * 0.6f).toInt()))
-            .clamp(sw, sh, dp(220), dp(240))
+            .clamp(sw, sh, dp(MIN_W), dp(MIN_H))
         full = false
         // It takes focus so the keyboard can be typed with; touches outside still reach the app.
         val p = params(
@@ -273,6 +443,8 @@ internal class MiniBrowser(
     private fun toggleFull() {
         full = !full
         place()
+        // The page follows the new width.
+        web?.let { it.postDelayed({ if (web === it) resize(it) }, 250) }
     }
 
     fun setImeTop(top: Int?) {
@@ -283,8 +455,15 @@ internal class MiniBrowser(
 
     fun reclamp() {
         val (sw, sh) = screen()
+        val dot = bubble
+        val p = bubbleLp
+        if (dot != null && p != null) {
+            p.x = p.x.coerceIn(0, maxOf(0, sw - p.width))
+            p.y = p.y.coerceIn(0, maxOf(0, sh - p.height))
+            runCatching { wm.updateViewLayout(dot, p) }
+        }
         if (isOpen) {
-            rect = rect.clamp(sw, sh, dp(220), dp(240))
+            rect = rect.clamp(sw, sh, dp(MIN_W), dp(MIN_H))
             place()
         }
     }
@@ -317,8 +496,60 @@ internal class MiniBrowser(
         ui.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(field.windowToken, 0)
     }
 
+    /** Lays the page out wider or narrower, which shrinks or grows everything on it. */
+    private fun resize(view: WebView) {
+        val css = (view.width / d).toInt()
+        if (css <= 0) return
+        val width = Browse.layoutWidth(css, pageSize)
+        val scale = pageSize / 100.0
+        view.evaluateJavascript(
+            "(function(){var m=document.querySelector('meta[name=viewport]');" +
+                "if(!m){m=document.createElement('meta');m.name='viewport';(document.head||document.documentElement).appendChild(m)}" +
+                "m.setAttribute('content','width=$width, initial-scale=$scale')})()",
+            null,
+        )
+    }
+
+    private fun toggleSizes() {
+        val showing = sizes
+        if (showing != null) {
+            sizes = null
+            (showing.parent as? ViewGroup)?.removeView(showing)
+            return
+        }
+        closeHistory()
+        val pages = root?.findViewWithTag<FrameLayout>(PAGES) ?: return
+        val c = colors()
+        val panel = LinearLayout(ui).apply {
+            orientation = LinearLayout.VERTICAL
+            background = sheetShape(c.raised, dp(16).toFloat())
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            elevation = dp(6).toFloat()
+            isClickable = true
+        }
+        fun line(name: Int, value: () -> Int, change: (Int) -> Unit) {
+            val number = sheetLabel(ui, "${value()}%", 14f, c.text).apply { minWidth = dp(52) }
+            fun set(to: Int) {
+                change(to)
+                number.text = "$to%"
+                look.edit().putInt("page", pageSize).putInt("text", textSize).apply()
+            }
+            val row = LinearLayout(ui).apply { gravity = Gravity.CENTER_VERTICAL }
+            row.addView(sheetLabel(ui, ui.getString(name), 14f, c.text).apply { gravity = Gravity.START; setPadding(dp(8), 0, dp(8), 0) }, LinearLayout.LayoutParams(dp(96), ViewGroup.LayoutParams.WRAP_CONTENT))
+            row.addView(button("−", R.string.browser_smaller) { set(Browse.step(value(), up = false)) })
+            row.addView(number)
+            row.addView(button("+", R.string.browser_bigger) { set(Browse.step(value(), up = true)) })
+            panel.addView(row)
+        }
+        line(R.string.browser_page_size, { pageSize }) { pageSize = it; web?.let(::resize) }
+        line(R.string.browser_text_size, { textSize }) { textSize = it; web?.settings?.textZoom = it }
+        pages.addView(panel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+        sizes = panel
+    }
+
     private fun openHistory() {
         closeHistory()
+        if (sizes != null) toggleSizes()
         hideKeyboard()
         val c = colors()
         val pages = root?.findViewWithTag<FrameLayout>(PAGES) ?: return
@@ -356,17 +587,16 @@ internal class MiniBrowser(
         (view.parent as? ViewGroup)?.removeView(view)
     }
 
-    fun setHidden(hidden: Boolean) {
-        root?.visibility = if (hidden) View.GONE else View.VISIBLE
-    }
-
     fun close() {
+        removeBubble()
         val view = root ?: return
         hideKeyboard()
         root = null
         lp = null
         address = null
         historyView = null
+        sizes = null
+        uploading = false
         runCatching { wm.removeViewImmediate(view) }
         web?.let { runCatching { (it.parent as? ViewGroup)?.removeView(it); it.destroy() } }
         web = null
@@ -375,5 +605,9 @@ internal class MiniBrowser(
     private companion object {
         const val ID = "mini_browser"
         const val PAGES = "pages"
+        const val BUBBLE = "mini_browser_dot"
+        const val HOME = "https://www.google.com/"
+        const val MIN_W = 260
+        const val MIN_H = 200
     }
 }
