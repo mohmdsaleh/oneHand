@@ -53,6 +53,7 @@ import androidx.compose.material.icons.rounded.FlipToFront
 import androidx.compose.material.icons.rounded.FlipToBack
 import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material.icons.rounded.Colorize
+import androidx.compose.material.icons.rounded.Monitor
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.AlignVerticalTop
@@ -160,6 +161,8 @@ internal class MarkupOverlay(
     private val lifecycle: OverlayLifecycleOwner,
     private val onPin: (Bitmap) -> Unit,
     private val onReadText: (Bitmap) -> Unit,
+    /** Lets a color be taken from anywhere on the screen. */
+    private val onScreenColor: ((Int?) -> Unit) -> Unit,
     private val onClosed: () -> Unit,
     private val onRecord: () -> Unit,
 ) {
@@ -210,7 +213,23 @@ internal class MarkupOverlay(
                     }
                     return true
                 }
-                return super.dispatchKeyEvent(event)
+                return super.dispatchKeyEvent(event) || shortcut(event)
+            }
+
+            override fun dispatchGenericMotionEvent(event: android.view.MotionEvent): Boolean {
+                val view = editor
+                if (event.actionMasked == android.view.MotionEvent.ACTION_SCROLL && view != null && view.isShown) {
+                    val at = IntArray(2)
+                    view.getLocationOnScreen(at)
+                    val x = event.rawX - at[0]
+                    val y = event.rawY - at[1]
+                    // Over the picture the wheel zooms; over the tools it scrolls them.
+                    if (x >= 0 && y >= 0 && x < view.width && y < view.height) {
+                        view.wheel(x, y, event.getAxisValue(android.view.MotionEvent.AXIS_VSCROLL))
+                        return true
+                    }
+                }
+                return super.dispatchGenericMotionEvent(event)
             }
         }
         val compose = ComposeView(ui).apply {
@@ -225,6 +244,57 @@ internal class MarkupOverlay(
         ).apply { gravity = android.view.Gravity.TOP or android.view.Gravity.LEFT }
         runCatching { wm.addView(container, p); frame = container; lp = p }
             .onFailure { AppLog.log("Markup", "Editor failed: ${it.message}") }
+    }
+
+    /** Keys of a hardware keyboard: the usual ones for undo and delete, and a letter for each tool. */
+    private fun shortcut(event: KeyEvent): Boolean {
+        val view = editor ?: return false
+        if (typing || guideOpen || event.action != KeyEvent.ACTION_DOWN) return false
+        val ctrl = event.isCtrlPressed
+        val tool = if (ctrl) null else when (event.keyCode) {
+            KeyEvent.KEYCODE_V -> MarkTool.SELECT
+            KeyEvent.KEYCODE_P -> MarkTool.PEN
+            KeyEvent.KEYCODE_H -> MarkTool.MARKER
+            KeyEvent.KEYCODE_L -> MarkTool.LINE
+            KeyEvent.KEYCODE_A -> MarkTool.ARROW
+            KeyEvent.KEYCODE_R -> MarkTool.RECT
+            KeyEvent.KEYCODE_O -> MarkTool.OVAL
+            KeyEvent.KEYCODE_T -> MarkTool.TEXT
+            KeyEvent.KEYCODE_N -> MarkTool.NUMBER
+            KeyEvent.KEYCODE_E -> MarkTool.ERASER
+            KeyEvent.KEYCODE_B -> MarkTool.BLUR
+            KeyEvent.KEYCODE_C -> MarkTool.CROP
+            else -> null
+        }
+        when {
+            tool != null -> view.tool = tool
+            event.keyCode == KeyEvent.KEYCODE_ESCAPE -> requestClose()
+            ctrl && event.keyCode == KeyEvent.KEYCODE_Z -> if (event.isShiftPressed) view.redo() else view.undo()
+            ctrl && event.keyCode == KeyEvent.KEYCODE_Y -> view.redo()
+            ctrl && event.keyCode == KeyEvent.KEYCODE_D -> view.duplicateSelected()
+            ctrl && event.keyCode == KeyEvent.KEYCODE_0 -> view.fit()
+            event.keyCode == KeyEvent.KEYCODE_FORWARD_DEL || event.keyCode == KeyEvent.KEYCODE_DEL -> view.deleteSelected()
+            !ctrl && event.keyCode == KeyEvent.KEYCODE_I -> view.picking = !view.picking
+            event.keyCode == KeyEvent.KEYCODE_PLUS || event.keyCode == KeyEvent.KEYCODE_EQUALS -> view.weight = (view.shownWeight + 1f).coerceAtMost(60f)
+            event.keyCode == KeyEvent.KEYCODE_MINUS -> view.weight = (view.shownWeight - 1f).coerceAtLeast(1f)
+            else -> return false
+        }
+        view.onChange?.invoke()
+        return true
+    }
+
+    /** The editor steps aside while a color is touched somewhere on the screen. */
+    private fun fromScreen(view: MarkupView) {
+        val window = frame ?: return
+        window.visibility = android.view.View.GONE
+        onScreenColor { color ->
+            window.visibility = android.view.View.VISIBLE
+            if (color != null && editor === view) {
+                view.color = color
+                MarkStore.addRecentColor(service, color)
+                view.onChange?.invoke()
+            }
+        }
     }
 
     private var toolStyles: MutableMap<MarkTool, com.appname.onehand.core.model.MarkStyle> = HashMap()
@@ -688,6 +758,7 @@ internal class MarkupOverlay(
                             if (palette) ColorPicker(view, version, ::refresh) { MarkStore.addRecentColor(service, it); refresh() }
                             ColorRow(view, version, ::refresh) {
                                 IconAct(Icons.Rounded.Colorize, R.string.markup_pick_color, selected = view.picking, size = 36) { view.picking = !view.picking; refresh() }
+                                IconAct(Icons.Rounded.Monitor, R.string.quick_pick_screen, size = 36) { fromScreen(view) }
                                 IconAct(Icons.Rounded.FormatColorFill, R.string.markup_fill, selected = view.filled, size = 36) { view.filled = !view.filled; refresh() }
                                 IconAct(Icons.Rounded.LineStyle, R.string.markup_dashed, selected = view.dashed, size = 36) { view.dashed = !view.dashed; refresh() }
                                 IconAct(Icons.Rounded.Straighten, R.string.markup_ruler, selected = view.snap, size = 36) {

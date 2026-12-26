@@ -64,6 +64,24 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
+import com.appname.onehand.core.model.MarkTool
+import com.appname.onehand.core.model.Pt
+import com.appname.onehand.core.model.ShapeRecognizer
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Colorize
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.NearMe
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -73,7 +91,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** What can be drawn straight onto a pinned picture. */
-internal enum class QuickTool { PEN, LINE, ARROW, HIGHLIGHT, RECT, OVAL, COVER, NUMBER, TEXT, ERASER }
+internal enum class QuickTool { SELECT, PEN, LINE, ARROW, HIGHLIGHT, RECT, OVAL, COVER, NUMBER, TEXT, ERASER }
 
 /** One thing drawn, in the picture's own pixels. */
 internal data class QuickStroke(
@@ -85,6 +103,8 @@ internal data class QuickStroke(
     val alpha: Float = 1f,
     val text: String = "",
     val number: Int = 0,
+    /** Degrees, for a box or oval drawn at a slant. */
+    val angle: Float = 0f,
 )
 
 /** Draws the strokes; used both for what is seen while drawing and for the finished picture. */
@@ -117,6 +137,8 @@ internal object QuickRender {
             paint.style = Paint.Style.STROKE
             val a = s.points.first()
             val b = s.points.last()
+            canvas.save()
+            if (s.angle != 0f) canvas.rotate(s.angle, (a.x + b.x) / 2f, (a.y + b.y) / 2f)
             when (s.tool) {
                 QuickTool.RECT, QuickTool.OVAL, QuickTool.COVER -> {
                     if (s.filled || s.tool == QuickTool.COVER) paint.style = Paint.Style.FILL
@@ -150,7 +172,7 @@ internal object QuickRender {
                         canvas.drawText(line, a.x, y, paint)
                     }
                 }
-                QuickTool.ERASER -> {}
+                QuickTool.ERASER, QuickTool.SELECT -> {}
                 else -> {
                     // One path for the whole stroke, so a highlight doesn't darken where it overlaps itself.
                     val path = Path()
@@ -167,6 +189,40 @@ internal object QuickRender {
                     canvas.drawPath(path, paint)
                 }
             }
+            canvas.restore()
+        }
+    }
+
+    /** The box around a stroke, before any slant. */
+    fun bounds(s: QuickStroke): RectF {
+        val a = s.points.first()
+        return when (s.tool) {
+            QuickTool.TEXT -> textBox(s, Paint())
+            QuickTool.NUMBER -> RectF(a.x - s.width * 3f, a.y - s.width * 3f, a.x + s.width * 3f, a.y + s.width * 3f)
+            else -> RectF(s.points.minOf { it.x }, s.points.minOf { it.y }, s.points.maxOf { it.x }, s.points.maxOf { it.y })
+        }
+    }
+
+    fun corners(r: RectF) = listOf(Offset(r.left, r.top), Offset(r.right, r.top), Offset(r.right, r.bottom), Offset(r.left, r.bottom))
+
+    /** The frame and handles of the chosen stroke; drawn over the picture but never into it. */
+    fun drawSelection(canvas: Canvas, s: QuickStroke, dp: Float) {
+        val r = bounds(s).apply { inset(-6 * dp, -6 * dp) }
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 1.5f * dp
+        paint.color = 0xFF000000.toInt()
+        canvas.drawRect(r, paint)
+        paint.color = 0xFFFFFFFF.toInt()
+        paint.pathEffect = android.graphics.DashPathEffect(floatArrayOf(6 * dp, 6 * dp), 0f)
+        canvas.drawRect(r, paint)
+        paint.pathEffect = null
+        paint.style = Paint.Style.FILL
+        corners(r).forEach {
+            paint.color = 0xFF1E88E5.toInt()
+            canvas.drawCircle(it.x, it.y, 6 * dp, paint)
+            paint.color = 0xFFFFFFFF.toInt()
+            canvas.drawCircle(it.x, it.y, 3 * dp, paint)
         }
     }
 
@@ -183,9 +239,18 @@ internal object QuickRender {
         return hypot(p.x - a.x - t * dx, p.y - a.y - t * dy)
     }
 
+    private fun turn(p: Offset, around: Offset, degrees: Float): Offset {
+        val r = degrees * Math.PI.toFloat() / 180f
+        val dx = p.x - around.x
+        val dy = p.y - around.y
+        return Offset(around.x + dx * cos(r) - dy * sin(r), around.y + dx * sin(r) + dy * cos(r))
+    }
+
     /** Whether a touch at [p], [reach] wide, lands on the stroke. */
     fun hits(s: QuickStroke, p: Offset, reach: Float): Boolean {
         val near = reach + s.width / 2f
+        @Suppress("NAME_SHADOWING")
+        val p = if (s.angle == 0f) p else turn(p, Offset((s.points.first().x + s.points.last().x) / 2f, (s.points.first().y + s.points.last().y) / 2f), -s.angle)
         val a = s.points.first()
         val b = s.points.last()
         return when (s.tool) {
@@ -223,6 +288,7 @@ internal class QuickInk(context: Context, private val drawing: QuickDrawing, pri
         canvas.save()
         canvas.scale(k, k)
         QuickRender.draw(canvas, drawing.strokes + listOfNotNull(drawing.current))
+        drawing.strokes.getOrNull(drawing.selected)?.takeIf { drawing.tool == QuickTool.SELECT }?.let { QuickRender.drawSelection(canvas, it, drawing.pixelsPerDp) }
         canvas.restore()
     }
 }
@@ -249,7 +315,23 @@ internal class QuickDrawing(initial: List<QuickStroke>) {
         private set
     private var history by mutableStateOf(listOf<List<QuickStroke>>())
     private var atDown: List<QuickStroke>? = null
-    private var perDp = 1f
+    var pixelsPerDp = 1f
+        private set
+    private var perDp: Float
+        get() = pixelsPerDp
+        set(value) { pixelsPerDp = value }
+    /** The chosen stroke, or -1. */
+    var selected by mutableStateOf(-1)
+        private set
+    /** A rough circle, box or line becomes a neat one. */
+    var smart by mutableStateOf(true)
+    /** The stroke whose look has already been kept for undo while it is being changed. */
+    private var restyled = -1
+    private var grabbed: QuickStroke? = null
+    private var grabAt = Offset.Zero
+    /** The corner that stays put while the opposite one is pulled. */
+    private var pivot: Offset? = null
+    private var pulled = Offset.Zero
 
     /** Redraw what is on the picture. */
     var onChange: () -> Unit = {}
@@ -261,17 +343,28 @@ internal class QuickDrawing(initial: List<QuickStroke>) {
     fun choose(t: QuickTool) {
         stopTyping()
         tool = t
+        if (t != QuickTool.SELECT) select(-1)
+        onChange()
     }
 
-    // A change of look also changes the text being typed.
+    private fun select(i: Int) {
+        selected = i
+        restyled = -1
+    }
+
+    // A change of look also changes the text being typed, or the chosen stroke.
     fun paint(c: Long) { color = c; restyle { it.copy(color = c) } }
-    fun thickness(v: Float) { size = v; restyle { it.copy(width = widthOf(it.tool)) } }
+    fun thickness(v: Float) { size = v.coerceIn(1f, 30f); restyle { it.copy(width = widthOf(it.tool)) } }
     fun solid(v: Float) { opacity = v; restyle { it.copy(alpha = v) } }
-    fun fill(v: Boolean) { filled = v }
+    fun fill(v: Boolean) { filled = v; restyle { it.copy(filled = v) } }
 
     private fun restyle(change: (QuickStroke) -> QuickStroke) {
-        val i = typing
-        if (i in strokes.indices) strokes = strokes.toMutableList().also { it[i] = change(it[i]) }
+        val i = if (typing >= 0) typing else selected
+        if (i in strokes.indices) {
+            // Kept once, however long the slider is dragged.
+            if (typing < 0 && restyled != i) { restyled = i; history = (history + listOf(strokes)).takeLast(60) }
+            strokes = strokes.toMutableList().also { it[i] = change(it[i]) }
+        }
         onChange()
     }
 
@@ -281,18 +374,92 @@ internal class QuickDrawing(initial: List<QuickStroke>) {
         if (before != strokes) history = (history + listOf(before)).takeLast(60)
     }
 
+    private fun scaled(s: QuickStroke, around: Offset, fx: Float, fy: Float): QuickStroke {
+        // Letters and numbers keep their shape: they only grow.
+        val even = s.tool == QuickTool.TEXT || s.tool == QuickTool.NUMBER
+        val f = max(abs(fx), abs(fy)).coerceIn(0.05f, 40f)
+        val x = if (even) f else fx
+        val y = if (even) f else fy
+        return s.copy(
+            points = s.points.map { Offset(around.x + (it.x - around.x) * x, around.y + (it.y - around.y) * y) },
+            width = if (even) (s.width * f).coerceIn(perDp, 200 * perDp) else s.width,
+        )
+    }
+
+    private fun replace(i: Int, s: QuickStroke) {
+        if (i in strokes.indices) strokes = strokes.toMutableList().also { it[i] = s }
+    }
+
+    /** The mouse wheel, or the buttons: the chosen stroke gets bigger or smaller. */
+    fun grow(factor: Float) {
+        val s = strokes.getOrNull(selected) ?: return
+        if (restyled != selected) { restyled = selected; history = (history + listOf(strokes)).takeLast(60) }
+        val box = QuickRender.bounds(s)
+        replace(selected, scaled(s, Offset(box.centerX(), box.centerY()), factor, factor))
+        onChange()
+    }
+
+    fun deleteSelected() {
+        if (selected !in strokes.indices) return
+        val before = strokes
+        strokes = strokes.filterIndexed { i, _ -> i != selected }
+        select(-1)
+        remember(before)
+        onChange()
+    }
+
+    fun copySelected() {
+        val s = strokes.getOrNull(selected) ?: return
+        val before = strokes
+        val by = Offset(14 * perDp, 14 * perDp)
+        strokes = strokes + s.copy(points = s.points.map { it + by })
+        select(strokes.lastIndex)
+        remember(before)
+        onChange()
+    }
+
+    fun editSelectedText() {
+        val i = selected
+        if (strokes.getOrNull(i)?.tool != QuickTool.TEXT) return
+        history = (history + listOf(strokes)).takeLast(60)
+        typing = i
+        onTyping(true)
+        onChange()
+    }
+
     /** A finger landed; [dp] is how many of the picture's pixels one dp on screen covers. */
     fun begin(at: Offset, dp: Float) {
         perDp = dp
         atDown = strokes
+        restyled = -1
         when (tool) {
+            QuickTool.SELECT -> {
+                stopTyping()
+                val now = strokes.getOrNull(selected)
+                pivot = null
+                if (now != null) {
+                    val box = QuickRender.corners(QuickRender.bounds(now).apply { inset(-6 * dp, -6 * dp) })
+                    val corner = box.indices.firstOrNull { hypot(box[it].x - at.x, box[it].y - at.y) < 16 * dp }
+                    if (corner != null) {
+                        val real = QuickRender.corners(QuickRender.bounds(now))
+                        pivot = real[(corner + 2) % 4]
+                        pulled = real[corner]
+                        grabbed = now
+                        onChange()
+                        return
+                    }
+                }
+                select(strokes.indexOfLast { QuickRender.hits(it, at, 10 * dp) })
+                grabbed = strokes.getOrNull(selected)
+                grabAt = at
+                // The sliders show what is chosen.
+                grabbed?.let { color = it.color; opacity = it.alpha; size = (it.width / dp / if (it.tool == QuickTool.HIGHLIGHT) 4f else 1f).coerceIn(1f, 30f) }
+            }
             QuickTool.ERASER -> erase(at)
             QuickTool.TEXT -> {
-                val i = strokes.indexOfLast { it.tool == QuickTool.TEXT && QuickRender.hits(it, at, 8 * dp) }
                 stopTyping()
-                // Removing an empty text moves the others down, so look again by place.
-                val again = if (i >= 0) strokes.indexOfLast { it.tool == QuickTool.TEXT && QuickRender.hits(it, at, 8 * dp) } else -1
-                typing = if (again >= 0) again else {
+                val i = strokes.indexOfLast { it.tool == QuickTool.TEXT && QuickRender.hits(it, at, 8 * dp) }
+                typing = if (i >= 0) i else {
                     strokes = strokes + QuickStroke(tool, color, widthOf(tool), listOf(at), alpha = opacity)
                     strokes.lastIndex
                 }
@@ -307,6 +474,17 @@ internal class QuickDrawing(initial: List<QuickStroke>) {
     fun extend(to: Offset) {
         if (tool == QuickTool.ERASER) erase(to)
         if (tool == QuickTool.TEXT) restyle { it.copy(points = listOf(to)) }
+        if (tool == QuickTool.SELECT) {
+            val start = grabbed ?: return
+            val anchor = pivot
+            if (anchor != null) {
+                fun ratio(now: Float, was: Float) = if (abs(was) < 1f) 1f else now / was
+                replace(selected, scaled(start, anchor, ratio(to.x - anchor.x, pulled.x - anchor.x), ratio(to.y - anchor.y, pulled.y - anchor.y)))
+            } else {
+                replace(selected, start.copy(points = start.points.map { it + (to - grabAt) }))
+            }
+            onChange()
+        }
         val now = current ?: return
         current = now.copy(
             points = when (now.tool) {
@@ -324,17 +502,46 @@ internal class QuickDrawing(initial: List<QuickStroke>) {
         onChange()
     }
 
+    /** The neat shape a freehand stroke stands for, or null. */
+    private fun neat(s: QuickStroke): QuickStroke? {
+        if (!smart || s.tool != QuickTool.PEN || s.points.size < 6) return null
+        val shape = ShapeRecognizer.recognize(s.points.map { Pt(it.x, it.y) }, 24 * perDp) ?: return null
+        val tool = when (shape.tool) {
+            MarkTool.LINE -> QuickTool.LINE
+            MarkTool.ARROW -> QuickTool.ARROW
+            MarkTool.RECT, MarkTool.ROUND_RECT -> QuickTool.RECT
+            MarkTool.OVAL -> QuickTool.OVAL
+            else -> return null
+        }
+        return s.copy(tool = tool, points = listOf(Offset(shape.from.x, shape.from.y), Offset(shape.to.x, shape.to.y)), angle = shape.angle)
+    }
+
     fun end() {
-        current?.let { strokes = strokes + it }
+        val drawn = current
         current = null
-        atDown?.let { remember(it) }
+        val before = atDown
         atDown = null
+        grabbed = null
+        pivot = null
+        if (drawn != null) {
+            strokes = strokes + drawn
+            before?.let { remember(it) }
+            val shape = neat(drawn)
+            if (shape != null) {
+                // Undo once gives back what was really drawn.
+                val free = strokes
+                strokes = strokes.dropLast(1) + shape
+                remember(free)
+            }
+        } else before?.let { remember(it) }
         onChange()
     }
 
     /** A second finger came: what the first one did is taken back. */
     fun cancel() {
         current = null
+        grabbed = null
+        pivot = null
         atDown?.let { strokes = it }
         atDown = null
         if (typing >= 0) { typing = -1; onTyping(false) }
@@ -343,6 +550,15 @@ internal class QuickDrawing(initial: List<QuickStroke>) {
 
     fun type(words: String) {
         restyle { it.copy(text = words.take(200)) }
+    }
+
+    /** The text is finished and stays chosen, ready to be moved and sized. */
+    fun finishText() {
+        val words = strokes.getOrNull(typing)
+        stopTyping()
+        val i = if (words == null) -1 else strokes.indexOfLast { it == words }
+        if (i >= 0) { tool = QuickTool.SELECT; select(i) }
+        onChange()
     }
 
     fun stopTyping() {
@@ -355,6 +571,7 @@ internal class QuickDrawing(initial: List<QuickStroke>) {
 
     fun undo() {
         stopTyping()
+        select(-1)
         if (history.isNotEmpty()) {
             strokes = history.last()
             history = history.dropLast(1)
@@ -365,6 +582,7 @@ internal class QuickDrawing(initial: List<QuickStroke>) {
     /** Everything off the picture; undo brings it back. */
     fun clear() {
         stopTyping()
+        select(-1)
         val before = strokes
         strokes = emptyList()
         remember(before)
@@ -379,7 +597,7 @@ internal class QuickDrawing(initial: List<QuickStroke>) {
 /** The bar of the quick drawing, in the place of the pin's buttons. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun QuickDrawBar(drawing: QuickDrawing, canRestore: Boolean, onRestore: () -> Unit, onDone: () -> Unit) {
+internal fun QuickDrawBar(drawing: QuickDrawing, canRestore: Boolean, onRestore: () -> Unit, onPickScreen: () -> Unit, onDone: () -> Unit) {
     var open by remember { mutableStateOf(true) }
     var anyColor by remember { mutableStateOf(false) }
     Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 6.dp) {
@@ -407,12 +625,13 @@ internal fun QuickDrawBar(drawing: QuickDrawing, canRestore: Boolean, onRestore:
                             modifier = Modifier.padding(10.dp).fillMaxWidth().focusRequester(focus),
                         )
                     }
-                    IconAct(Icons.Rounded.Check, R.string.quick_text_done, size = 40) { drawing.stopTyping() }
+                    IconAct(Icons.Rounded.Check, R.string.quick_text_done, size = 40) { drawing.finishText() }
                 }
             }
             if (!open) return@Column
             FlowRow {
                 listOf(
+                    Triple(QuickTool.SELECT, Icons.Rounded.NearMe, R.string.quick_select),
                     Triple(QuickTool.PEN, Icons.Rounded.Edit, R.string.quick_pen),
                     Triple(QuickTool.HIGHLIGHT, Icons.Rounded.BorderColor, R.string.quick_highlight),
                     Triple(QuickTool.LINE, Icons.Rounded.HorizontalRule, R.string.quick_line),
@@ -429,6 +648,16 @@ internal fun QuickDrawBar(drawing: QuickDrawing, canRestore: Boolean, onRestore:
                 if (drawing.tool == QuickTool.RECT || drawing.tool == QuickTool.OVAL) {
                     IconAct(Icons.Rounded.FormatColorFill, R.string.quick_fill, selected = drawing.filled, size = 38) { drawing.fill(!drawing.filled) }
                 }
+                IconAct(Icons.Rounded.AutoAwesome, R.string.quick_smart, selected = drawing.smart, size = 38) { drawing.smart = !drawing.smart }
+            }
+            val chosen = drawing.strokes.getOrNull(drawing.selected)?.takeIf { drawing.tool == QuickTool.SELECT }
+            if (chosen != null) Row {
+                IconAct(Icons.Rounded.Remove, R.string.quick_smaller, size = 36) { drawing.grow(1f / 1.15f) }
+                IconAct(Icons.Rounded.Add, R.string.quick_bigger, size = 36) { drawing.grow(1.15f) }
+                IconAct(Icons.Rounded.ContentCopy, R.string.quick_duplicate, size = 36) { drawing.copySelected() }
+                if (chosen.tool == QuickTool.TEXT) IconAct(Icons.Rounded.TextFields, R.string.quick_edit_text, size = 36) { drawing.editSelectedText() }
+                if (chosen.tool == QuickTool.RECT || chosen.tool == QuickTool.OVAL) IconAct(Icons.Rounded.FormatColorFill, R.string.quick_fill, selected = chosen.filled, size = 36) { drawing.fill(!chosen.filled) }
+                IconAct(Icons.Rounded.Delete, R.string.quick_delete, size = 36) { drawing.deleteSelected() }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.quick_size), Modifier.width(52.dp), style = MaterialTheme.typography.labelSmall)
@@ -453,20 +682,54 @@ internal fun QuickDrawBar(drawing: QuickDrawing, canRestore: Boolean, onRestore:
                         )
                     }
                 }
+                Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+                    IconAct(Icons.Rounded.Colorize, R.string.quick_pick_screen, size = 32) { onPickScreen() }
+                }
                 // Any other color.
                 Box(Modifier.size(32.dp).clickable { anyColor = !anyColor }, contentAlignment = Alignment.Center) {
                     Box(Modifier.size(24.dp).background(Brush.horizontalGradient((0..6).map { Color.hsv(it * 60f % 360f, 1f, 1f) }), CircleShape))
                 }
             }
             if (anyColor) {
-                val hsv = FloatArray(3).also { android.graphics.Color.colorToHSV(drawing.color.toInt(), it) }
+                val hsv = remember { FloatArray(3).also { android.graphics.Color.colorToHSV(drawing.color.toInt(), it) } }
                 var hue by remember { mutableStateOf(hsv[0]) }
-                var light by remember { mutableStateOf(1f) }
-                fun apply() = drawing.paint(android.graphics.Color.HSVToColor(floatArrayOf(hue, 1f, light)).toLong() and 0xFFFFFFFFL)
-                Box(Modifier.padding(horizontal = 12.dp).width(230.dp).height(8.dp).background(Brush.horizontalGradient((0..6).map { Color.hsv(it * 60f % 360f, 1f, 1f) }), CircleShape))
-                Slider(value = hue, onValueChange = { hue = it; apply() }, valueRange = 0f..359f, modifier = Modifier.width(250.dp).height(32.dp))
-                Slider(value = light, onValueChange = { light = it; apply() }, valueRange = 0.2f..1f, modifier = Modifier.width(250.dp).height(32.dp))
+                var sat by remember { mutableStateOf(hsv[1]) }
+                var light by remember { mutableStateOf(hsv[2]) }
+                fun apply() = drawing.paint(android.graphics.Color.HSVToColor(floatArrayOf(hue, sat, light)).toLong() and 0xFFFFFFFFL)
+                Pad(Modifier.padding(6.dp).width(240.dp).height(90.dp), { x, y -> sat = x; light = 1f - y; apply() }) {
+                    drawRect(Brush.horizontalGradient(listOf(Color.White, Color.hsv(hue, 1f, 1f))))
+                    drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black)))
+                    val at = Offset(sat * size.width, (1f - light) * size.height)
+                    drawCircle(Color.Black, 9.dp.toPx(), at, style = Stroke(3.dp.toPx()))
+                    drawCircle(Color.White, 9.dp.toPx(), at, style = Stroke(1.5f.dp.toPx()))
+                }
+                Pad(Modifier.padding(6.dp).width(240.dp).height(22.dp), { x, _ -> hue = x * 359f; apply() }) {
+                    drawRect(Brush.horizontalGradient((0..6).map { Color.hsv(it * 60f % 360f, 1f, 1f) }))
+                    val x = hue / 359f * size.width
+                    drawLine(Color.Black, Offset(x, 0f), Offset(x, size.height), 6.dp.toPx())
+                    drawLine(Color.White, Offset(x, 0f), Offset(x, size.height), 2.dp.toPx())
+                }
+                Text("#%06X".format(drawing.color.toInt() and 0xFFFFFF), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelSmall)
             }
         }
     }
+}
+
+/** A patch that reports where it is touched, from 0 to 1 each way. */
+@Composable
+private fun Pad(modifier: Modifier, onAt: (Float, Float) -> Unit, draw: DrawScope.() -> Unit) {
+    val report by rememberUpdatedState(onAt)
+    Canvas(
+        modifier.pointerInput(Unit) {
+            awaitEachGesture {
+                var change = awaitFirstDown()
+                while (change.pressed) {
+                    report((change.position.x / size.width).coerceIn(0f, 1f), (change.position.y / size.height).coerceIn(0f, 1f))
+                    change.consume()
+                    change = awaitPointerEvent().changes.firstOrNull() ?: break
+                }
+            }
+        },
+        onDraw = draw,
+    )
 }

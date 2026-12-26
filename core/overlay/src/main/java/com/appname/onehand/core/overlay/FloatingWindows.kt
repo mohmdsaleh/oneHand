@@ -160,6 +160,14 @@ class FloatingWindows(
             }
         }
         onViewCreated(id, view)
+        // A keyboard closes the window with Esc; the content's own keys come first.
+        val own = view.keyHandler
+        view.keyHandler = { e ->
+            own?.invoke(e) == true || (e.keyCode == android.view.KeyEvent.KEYCODE_ESCAPE && run {
+                if (e.action == android.view.KeyEvent.ACTION_UP) close(id)
+                true
+            })
+        }
         lifecycle.attach(view)
         runCatching { wm.addView(view, p); open[id] = Entry(view, p) }
             .onFailure { AppLog.log("Floating", "Window failed: ${it.message}") }

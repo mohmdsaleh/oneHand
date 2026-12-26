@@ -67,7 +67,7 @@ class ShelfNoteActivity : Activity() {
         fun open(context: Context, id: String? = null) {
             val intent = Intent(context, ShelfNoteActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             if (id != null) intent.putExtra(EXTRA_ID, id)
-            runCatching { context.startActivity(intent) }
+            runCatching { context.startActivity(intent, sameScreen(context)) }
         }
     }
 }

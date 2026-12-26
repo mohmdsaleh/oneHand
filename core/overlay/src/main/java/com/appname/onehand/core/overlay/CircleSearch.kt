@@ -43,6 +43,7 @@ internal class CircleSearch(
     private val params: (Int, Int, Int) -> WindowManager.LayoutParams,
     private val screen: () -> Pair<Int, Int>,
     private val browser: MiniBrowser,
+    private val displayId: Int,
 ) {
     private var root: FrameLayout? = null
     private var picture: PickView? = null
@@ -73,10 +74,11 @@ internal class CircleSearch(
         showing = shot
         val frame = object : FrameLayout(ui) {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-                if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+                if (event.keyCode == KeyEvent.KEYCODE_BACK || event.keyCode == KeyEvent.KEYCODE_ESCAPE) {
                     if (event.action == KeyEvent.ACTION_UP) close()
                     return true
                 }
+                if (event.action == KeyEvent.ACTION_DOWN && key(event)) return true
                 return super.dispatchKeyEvent(event)
             }
         }
@@ -101,6 +103,21 @@ internal class CircleSearch(
         picture = view
         sheet = panel
         setWords(exact)
+    }
+
+    /** Ctrl+A picks all the text, Ctrl+C copies it, Enter searches what is chosen. */
+    private fun key(event: KeyEvent): Boolean {
+        val text = ScreenText.join(chosen)
+        when {
+            event.isCtrlPressed && event.keyCode == KeyEvent.KEYCODE_A -> choose(words)
+            event.isCtrlPressed && event.keyCode == KeyEvent.KEYCODE_C -> if (text.isNotEmpty()) copy(text) else cut()?.let { SnipImages.copy(ui, it) }
+            event.keyCode == KeyEvent.KEYCODE_ENTER || event.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                val picture = cut()
+                if (text.isNotEmpty()) { close(); browser.open(text) } else if (picture != null) { close(); browser.openImage(picture) }
+            }
+            else -> return false
+        }
+        return true
     }
 
     /** Adds what was read from the picture itself, which arrives a moment later. */
@@ -257,7 +274,7 @@ internal class CircleSearch(
     private fun start(intent: Intent) {
         // The screen search would cover the app that opens.
         close()
-        runCatching { ui.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        runCatching { ui.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), onScreen(displayId)) }
             .onFailure { Toast.makeText(ui, R.string.browser_no_app, Toast.LENGTH_SHORT).show() }
     }
 
@@ -348,9 +365,20 @@ internal class CircleSearch(
 
         private fun wordAt(x: Float, y: Float): ScreenWord? = words.filter { it.contains(x, y, 8 * d) }.minByOrNull { hypot(it.cx - x, it.cy - y) }
 
+        override fun onResolvePointerIcon(e: MotionEvent, index: Int): android.view.PointerIcon? {
+            getLocationOnScreen(at)
+            val type = if (wordAt(e.getX(index) + at[0], e.getY(index) + at[1]) != null && !areaMode) android.view.PointerIcon.TYPE_TEXT else android.view.PointerIcon.TYPE_CROSSHAIR
+            return android.view.PointerIcon.getSystemIcon(context, type)
+        }
+
         override fun onTouchEvent(e: MotionEvent): Boolean {
             val x = e.rawX
             val y = e.rawY
+            // The other mouse button copies what is chosen.
+            if (e.buttonState and MotionEvent.BUTTON_SECONDARY != 0) {
+                if (e.actionMasked == MotionEvent.ACTION_DOWN && chosen.isNotEmpty()) copy(ScreenText.join(chosen))
+                return true
+            }
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     loop.clear()

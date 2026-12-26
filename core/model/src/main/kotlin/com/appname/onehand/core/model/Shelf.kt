@@ -37,7 +37,7 @@ data class ShelfItem(
         }
 
     /** What to call it in a list or inside an archive. */
-    val title: String get() = if (isText) text.trim().lineSequence().firstOrNull().orEmpty().take(60) else name.ifBlank { file }
+    val title: String get() = if (isText) name.ifBlank { text.trim().lineSequence().firstOrNull().orEmpty().take(60) } else name.ifBlank { file }
 }
 
 /** A folder of the shelf with its name and colour. */
@@ -96,6 +96,25 @@ object Shelf {
 
     fun move(items: List<ShelfItem>, ids: Set<String>, group: String): List<ShelfItem> =
         items.map { if (it.id in ids) it.copy(group = group) else it }
+
+    /** Gives an item another name. A file keeps its ending, so it still opens with the right app. */
+    fun rename(items: List<ShelfItem>, id: String, name: String): List<ShelfItem> = items.map { item ->
+        if (item.id != id) item else {
+            var clean = name.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").trim().take(100)
+            val old = item.name.ifBlank { item.file }
+            val ending = if (!item.isText && '.' in old) "." + old.substringAfterLast('.') else ""
+            if (clean.isNotEmpty() && ending.isNotEmpty() && !clean.endsWith(ending, true)) clean += ending
+            item.copy(name = clean)
+        }
+    }
+
+    /** The ids from [from] to [to] as they are shown, for choosing with Shift. */
+    fun range(shown: List<ShelfItem>, from: String?, to: String): Set<String> {
+        val b = shown.indexOfFirst { it.id == to }
+        if (b < 0) return emptySet()
+        val a = shown.indexOfFirst { it.id == from }.takeIf { it >= 0 } ?: b
+        return shown.subList(minOf(a, b), maxOf(a, b) + 1).mapTo(HashSet()) { it.id }
+    }
 
     /** Puts removed items back where their age says they belong. */
     fun restore(items: List<ShelfItem>, removed: List<ShelfItem>): List<ShelfItem> =

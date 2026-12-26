@@ -32,6 +32,8 @@ class OverlayGroup(
     private var lastSettings: AppSettings = AppSettings().normalized()
     private var lastActive = false
     private var lastTouched = Display.DEFAULT_DISPLAY
+    /** External screens without a handle that something has been opened on. */
+    private val asked = HashSet<Int>()
     private var imeTop: Int? = null
 
     private val default = OverlayController(service, scope, deps, host, onTouched = ::touched).also { controllers[Display.DEFAULT_DISPLAY] = it }
@@ -73,7 +75,8 @@ class OverlayGroup(
             ServiceStatus.update { it.copy(externalDisplays = ext.size, displayKeys = keys) }
         }
         val wantsExternal = lastSettings.handles.any { it.enabled && it.display != com.appname.onehand.core.model.HandleDisplay.PHONE }
-        val wanted = if (wantsExternal && lastActive) ext else emptyList()
+        asked.retainAll(ext.map { it.displayId }.toSet())
+        val wanted = if (lastActive) ext.filter { wantsExternal || it.displayId in asked } else emptyList()
         controllers.keys.filter { it != Display.DEFAULT_DISPLAY && wanted.none { d -> d.displayId == it } }.forEach { id ->
             controllers.remove(id)?.destroy()
             AppLog.log("Display", "Removed overlays of display $id")
@@ -90,6 +93,15 @@ class OverlayGroup(
         if (lastTouched !in controllers) lastTouched = Display.DEFAULT_DISPLAY
     }
 
+    /** The next thing opened belongs on this screen (the one being typed on). */
+    fun prefer(displayId: Int) {
+        if (displayId != Display.DEFAULT_DISPLAY && displayId !in controllers) {
+            asked.add(displayId)
+            resync()
+        }
+        if (displayId in controllers) lastTouched = displayId
+    }
+
     fun apply(newSettings: AppSettings, shouldBeActive: Boolean) {
         lastSettings = newSettings.normalized()
         lastActive = shouldBeActive
@@ -102,7 +114,9 @@ class OverlayGroup(
         val external = controllers.entries.firstOrNull { it.key != Display.DEFAULT_DISPLAY }?.value
         return when (lastSettings.panelDisplay) {
             PanelDisplay.PHONE -> default
-            PanelDisplay.EXTERNAL -> external ?: controllers[lastTouched] ?: default
+            // Chosen to open there even when no handle put anything on that screen yet.
+            PanelDisplay.EXTERNAL -> external ?: externalDisplays().firstOrNull()?.let { prefer(it.displayId); controllers[it.displayId] }
+                ?: controllers[lastTouched] ?: default
             PanelDisplay.ACTIVE -> controllers[lastTouched] ?: default
         }
     }
@@ -118,23 +132,23 @@ class OverlayGroup(
     fun showButtonPanel(spec: com.appname.onehand.core.model.PanelSpec) = target().showButtonPanel(spec)
     fun toggleMousePad() = default.toggleMousePad()
     fun toggleKeyboard() = default.toggleKeyboard()
-    fun showFromShortcut() = default.showFromShortcut()
+    fun showFromShortcut() = (controllers[lastTouched] ?: default).showFromShortcut()
 
-    fun startOcr() = default.startOcr()
-    fun shelfScreenshot() = default.shelfScreenshot()
-    fun startSnip() = default.startSnip()
+    fun startOcr() = target().startOcr()
+    fun shelfScreenshot() = target().shelfScreenshot()
+    fun startSnip() = target().startSnip()
     fun startLongShot() = default.startLongShot()
-    fun openDrawings() = default.openDrawings()
+    fun openDrawings() = target().openDrawings()
     fun toggleCollect() = default.toggleCollect()
-    fun startScreenSearch() = default.startScreenSearch()
-    fun toggleQuickBrowser() = default.toggleQuickBrowser()
+    fun startScreenSearch() = target().startScreenSearch()
+    fun toggleQuickBrowser() = target().toggleQuickBrowser()
     fun showBarTool(tool: com.appname.onehand.core.data.ServiceStatus.BarTool?) = default.showBarTool(tool)
     fun toggleGuideRecording() = default.toggleGuideRecording()
     fun openEditor() = target().openEditor()
     val wantsCopies: Boolean get() = controllers.values.any { it.wantsCopies }
     fun copyDetected() = (controllers.values.firstOrNull { it.wantsCopies } ?: default).copyDetected()
-    fun annotate(picture: android.graphics.Bitmap) = default.annotate(picture)
-    fun hidePins(hidden: Boolean) = default.hidePins(hidden)
+    fun annotate(picture: android.graphics.Bitmap) = target().annotate(picture)
+    fun hidePins(hidden: Boolean) = controllers.values.forEach { it.hidePins(hidden) }
     fun closeSticky() = controllers.values.forEach { it.closeSticky() }
     fun closeFloatingWindows() = controllers.values.forEach { it.closeFloatingWindows() }
     fun setPinsLocked(locked: Boolean) = controllers.values.forEach { it.setPinsLocked(locked) }

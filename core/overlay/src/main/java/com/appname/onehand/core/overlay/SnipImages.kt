@@ -57,7 +57,7 @@ internal object SnipImages {
             .setPackage("com.google.android.googlequicksearchbox")
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
         send.clipData = ClipData.newRawUri("picture", uri)
-        return runCatching { context.startActivity(send) }.isSuccess
+        return runCatching { context.startActivity(send, sameScreen(context)) }.isSuccess
     }
 
     /** Opens the size chooser, which then shares. */
@@ -69,7 +69,7 @@ internal object SnipImages {
                 val open = Intent(app, ShareSizeActivity::class.java)
                     .putStringArrayListExtra(ShareSizeActivity.EXTRA_NAMES, names)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                if (names.isEmpty() || runCatching { app.startActivity(open) }.isFailure) toast(app, R.string.snip_failed)
+                if (names.isEmpty() || runCatching { app.startActivity(open, sameScreen(context)) }.isFailure) toast(app, R.string.snip_failed)
             }
         }.start()
     }

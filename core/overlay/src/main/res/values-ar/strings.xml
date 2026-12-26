@@ -570,4 +570,27 @@
     <string name="peek_same_app">هذا التطبيق معروض بالفعل</string>
     <string name="peek_split_failed">تعذّر تقسيم الشاشة مع هذا التطبيق</string>
     <string name="peek_window_unsupported">النوافذ الحرة غير مفعّلة؛ قد يفتح التطبيق بملء الشاشة</string>
+    <string name="quick_select">تحديد وتحريك وتكبير</string>
+    <string name="quick_smart">ترتيب الأشكال</string>
+    <string name="quick_smaller">تصغير</string>
+    <string name="quick_bigger">تكبير</string>
+    <string name="quick_duplicate">تكرار</string>
+    <string name="quick_edit_text">تعديل النص</string>
+    <string name="quick_delete">حذف</string>
+    <string name="quick_pick_screen">لون من الشاشة</string>
+    <string name="pin_select">تحديد عدة صور</string>
+    <string name="pin_selected">محدد %1$d من %2$d</string>
+    <string name="pin_select_all">تحديد الكل</string>
+    <string name="pin_close_selected">إغلاق المحدد</string>
+    <string name="shelf_as_list">عرض كقائمة</string>
+    <string name="shelf_as_grid">عرض كشبكة</string>
+    <string name="shelf_preview">معاينة</string>
+    <string name="shelf_back">رجوع</string>
+    <string name="shelf_name">الاسم</string>
+    <string name="shelf_rename">حفظ الاسم</string>
+    <string name="shelf_previous">السابق</string>
+    <string name="shelf_next">التالي</string>
+    <string name="shelf_chars">%1$d حرفًا</string>
+    <string name="shelf_count">%1$d عنصر · %2$s</string>
+    <string name="shelf_selected">محدد: %1$d</string>
 </resources>

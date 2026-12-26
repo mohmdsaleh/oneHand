@@ -187,6 +187,8 @@ object ShelfStore {
     }
 
     @Synchronized
+    fun rename(context: Context, id: String, name: String) = commit(context, Shelf.rename(state.value, id, name))
+
     fun togglePin(context: Context, id: String) = commit(context, Shelf.togglePin(state.value, id))
 
     fun clearAll(context: Context) = remove(context, state.value.mapTo(HashSet()) { it.id })

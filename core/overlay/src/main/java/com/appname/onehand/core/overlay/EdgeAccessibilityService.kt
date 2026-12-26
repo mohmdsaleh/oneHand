@@ -109,6 +109,8 @@ class EdgeAccessibilityService : AccessibilityService(), ActionHost {
         if (list.isEmpty()) return false
         val hit = com.appname.onehand.core.model.KeyShortcuts.find(list, event.keyCode, event.metaState) ?: return false
         if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            // What the shortcut opens goes to the screen being typed on.
+            keyboardDisplay()?.let { overlay?.prefer(it) }
             scope.launch { executor.execute(hit.action, this@EdgeAccessibilityService) }
         }
         return true
@@ -174,6 +176,8 @@ class EdgeAccessibilityService : AccessibilityService(), ActionHost {
         scope.launch { ServiceStatus.barTool.collect { overlay?.showBarTool(it) } }
         scope.launch {
             ServiceStatus.commands.collect { cmd ->
+                // Asked from a tile or the app: it opens on the screen in use (DeX).
+                keyboardDisplay()?.let { overlay?.prefer(it) }
                 when (cmd) {
                     ServiceStatus.Command.RESTART_OVERLAYS -> {
                         AppLog.log("Service", "Restarting overlays")
@@ -423,15 +427,15 @@ class EdgeAccessibilityService : AccessibilityService(), ActionHost {
         overlay?.openRing(ringId)
     }
 
-    override suspend fun captureScreen(): android.graphics.Bitmap? {
+    override suspend fun captureScreen(displayId: Int): android.graphics.Bitmap? {
         if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R) return null
-        return kotlinx.coroutines.suspendCancellableCoroutine { cont -> screenshotApi30 { cont.resume(it) {} } }
+        return kotlinx.coroutines.suspendCancellableCoroutine { cont -> screenshotApi30(displayId) { cont.resume(it) {} } }
     }
 
     @Suppress("NewApi")
-    private fun screenshotApi30(done: (android.graphics.Bitmap?) -> Unit) {
+    private fun screenshotApi30(displayId: Int, done: (android.graphics.Bitmap?) -> Unit) {
         runCatching {
-            takeScreenshot(android.view.Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
+            takeScreenshot(displayId, mainExecutor, object : TakeScreenshotCallback {
                 override fun onSuccess(result: ScreenshotResult) {
                     val bmp = runCatching {
                         val hb = result.hardwareBuffer
@@ -487,7 +491,7 @@ class EdgeAccessibilityService : AccessibilityService(), ActionHost {
         overlay?.startScreenSearch()
     }
 
-    override suspend fun screenWords(): List<com.appname.onehand.core.model.ScreenWord> = kotlinx.coroutines.withContext(Dispatchers.Default) {
+    override suspend fun screenWords(displayId: Int): List<com.appname.onehand.core.model.ScreenWord> = kotlinx.coroutines.withContext(Dispatchers.Default) {
         val out = ArrayList<com.appname.onehand.core.model.ScreenWord>()
         var visited = 0
         fun walk(node: AccessibilityNodeInfo, depth: Int) {
@@ -498,8 +502,8 @@ class EdgeAccessibilityService : AccessibilityService(), ActionHost {
         }
         // Every app on screen, not only the one in front (split screen).
         runCatching {
-            val roots = windows.orEmpty().filter { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION }.mapNotNull { it.root }
-            (roots.ifEmpty { listOfNotNull(rootInActiveWindow) }).forEach { walk(it, 0) }
+            val roots = windowsOf(displayId).filter { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION }.mapNotNull { it.root }
+            (roots.ifEmpty { listOfNotNull(rootInActiveWindow.takeIf { displayId == android.view.Display.DEFAULT_DISPLAY }) }).forEach { walk(it, 0) }
         }
         out
     }
@@ -582,7 +586,7 @@ class EdgeAccessibilityService : AccessibilityService(), ActionHost {
             send(move) { send(rest) { finish(true) } }
         }
 
-    override suspend fun screenElements(): List<com.appname.onehand.core.model.SelBox> =
+    override suspend fun screenElements(displayId: Int): List<com.appname.onehand.core.model.SelBox> =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             val out = ArrayList<com.appname.onehand.core.model.SelBox>()
             val bounds = android.graphics.Rect()
@@ -596,12 +600,26 @@ class EdgeAccessibilityService : AccessibilityService(), ActionHost {
                 for (i in 0 until node.childCount) node.getChild(i)?.let { walk(it, depth + 1) }
             }
             runCatching {
-                windows.filter { it.type != android.view.accessibility.AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY }
+                windowsOf(displayId).filter { it.type != android.view.accessibility.AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY }
                     .sortedByDescending { it.layer }
                     .forEach { w -> w.root?.let { walk(it, 0) } }
             }
             out
         }
+
+    /** The windows of one screen; [windows] alone only knows the phone's. */
+    private fun windowsOf(displayId: Int): List<android.view.accessibility.AccessibilityWindowInfo> = runCatching {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) windowsOnAllDisplays.get(displayId).orEmpty() else windows.orEmpty()
+    }.getOrDefault(emptyList())
+
+    /** An external screen whose app has the keyboard, else the phone. */
+    private fun keyboardDisplay(): Int? = runCatching {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R) return null
+        val all = windowsOnAllDisplays
+        (0 until all.size()).map { all.keyAt(it) }.firstOrNull { id ->
+            id != android.view.Display.DEFAULT_DISPLAY && all.get(id).any { it.isFocused && it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION }
+        } ?: android.view.Display.DEFAULT_DISPLAY
+    }.getOrNull()
 
     override fun showMousePad() {
         overlay?.toggleMousePad()

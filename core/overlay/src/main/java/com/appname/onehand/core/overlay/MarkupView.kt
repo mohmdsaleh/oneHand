@@ -273,6 +273,23 @@ internal class MarkupView(context: Context, picture: Bitmap) : View(context) {
 
     private fun toPicture(x: Float, y: Float) = Pt((x - originX) / scale, (y - originY) / scale)
 
+    /** The mouse wheel: bigger or smaller around the pointer. */
+    fun wheel(x: Float, y: Float, turns: Float) {
+        val under = toPicture(x, y)
+        zoom = (zoom * Math.pow(1.15, turns.toDouble()).toFloat()).coerceIn(0.2f, 10f)
+        panX += x - (originX + under.x * scale)
+        panY += y - (originY + under.y * scale)
+        invalidate()
+    }
+
+    /** The whole picture in view again. */
+    fun fit() {
+        zoom = 1f
+        panX = 0f
+        panY = 0f
+        invalidate()
+    }
+
     private fun commit(next: State, from: State = state) {
         if (next.marks.size == from.marks.size + 1 && next.base === from.base) next.marks.lastOrNull()?.let { onUsed?.invoke(tool, it.color or (0xFF shl 24)) }
         undoStack.add(from)

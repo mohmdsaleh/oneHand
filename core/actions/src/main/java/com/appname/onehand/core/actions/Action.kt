@@ -59,7 +59,7 @@ interface ActionHost {
     fun editText(op: com.appname.onehand.core.model.TextEdit): Boolean
 
     /** A picture of what is on the screen right now, or null when the system refuses (Android 10 or older, a protected screen). */
-    suspend fun captureScreen(): android.graphics.Bitmap?
+    suspend fun captureScreen(displayId: Int = 0): android.graphics.Bitmap?
 
     /** Starts reading the text on the screen: take a picture, let the user pick the whole screen or a box, show the text. */
     fun startOcr()
@@ -86,7 +86,7 @@ interface ActionHost {
     fun startScreenSearch()
 
     /** The words on screen, as the apps themselves describe them, with their places. */
-    suspend fun screenWords(): List<com.appname.onehand.core.model.ScreenWord>
+    suspend fun screenWords(displayId: Int = 0): List<com.appname.onehand.core.model.ScreenWord>
 
     /** Starts or stops turning what is touched into the steps of a guide. */
     fun toggleGuideRecording()
@@ -113,7 +113,7 @@ interface ActionHost {
     suspend fun dragScroll(x: Float, fromY: Float, toY: Float): Boolean
 
     /** Boxes (in screen pixels) of what the apps on screen are made of: pictures, text, buttons, cards. */
-    suspend fun screenElements(): List<com.appname.onehand.core.model.SelBox>
+    suspend fun screenElements(displayId: Int = 0): List<com.appname.onehand.core.model.SelBox>
 
     /** Opens the pie at the handle without a swipe (used by hardware-keyboard shortcuts). */
     fun showPie()

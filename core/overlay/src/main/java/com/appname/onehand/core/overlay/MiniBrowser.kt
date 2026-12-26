@@ -33,6 +33,15 @@ import java.io.ByteArrayOutputStream
 import java.util.Locale
 import kotlin.math.abs
 
+/** Opens the app on the screen it was asked for from (DeX). */
+internal fun onScreen(displayId: Int): android.os.Bundle? =
+    android.app.ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle()
+
+/** The same for a context that belongs to a screen; null (the system's choice) for one that does not. */
+internal fun sameScreen(context: Context): android.os.Bundle? =
+    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R) null
+    else runCatching { context.display?.displayId }.getOrNull()?.let(::onScreen)
+
 /** Colors of the plain-view windows of the screen search. */
 internal class SheetColors(val back: Int, val raised: Int, val text: Int, val accent: Int, val onAccent: Int)
 
@@ -71,6 +80,7 @@ internal class MiniBrowser(
     private val params: (Int, Int, Int) -> WindowManager.LayoutParams,
     private val positions: WindowPositions,
     private val displayKey: () -> String,
+    private val displayId: Int,
 ) {
     private var root: FrameLayout? = null
     private var web: WebView? = null
@@ -367,7 +377,20 @@ document.getElementById("f").submit();
         column.addView(pages, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
         val frame = object : FrameLayout(ui) {
+            override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+                if (event.actionMasked == MotionEvent.ACTION_SCROLL && event.metaState and KeyEvent.META_CTRL_ON != 0) {
+                    zoomPage(event.getAxisValue(MotionEvent.AXIS_VSCROLL) > 0)
+                    return true
+                }
+                return super.dispatchGenericMotionEvent(event)
+            }
+
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                if (event.action == KeyEvent.ACTION_DOWN && key(event)) return true
+                if (event.keyCode == KeyEvent.KEYCODE_ESCAPE) {
+                    if (event.action == KeyEvent.ACTION_UP) back(closeAtStart = true)
+                    return true
+                }
                 if (event.keyCode == KeyEvent.KEYCODE_BACK) {
                     if (event.action == KeyEvent.ACTION_UP) back(closeAtStart = true)
                     return true
@@ -487,13 +510,37 @@ document.getElementById("f").submit();
     }
 
     private fun start(url: String): Boolean = runCatching {
-        ui.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        ui.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), onScreen(displayId))
     }.onFailure { Toast.makeText(ui, R.string.browser_no_app, Toast.LENGTH_SHORT).show() }.isSuccess
 
     private fun hideKeyboard() {
         val field = address ?: return
         field.clearFocus()
         ui.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(field.windowToken, 0)
+    }
+
+    private fun zoomPage(up: Boolean) {
+        pageSize = Browse.step(pageSize, up)
+        look.edit().putInt("page", pageSize).apply()
+        web?.let(::resize)
+    }
+
+    /** The shortcuts of a desktop browser. */
+    private fun key(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        when {
+            event.isAltPressed && code == KeyEvent.KEYCODE_DPAD_LEFT -> back()
+            code == KeyEvent.KEYCODE_F11 -> toggleFull()
+            !event.isCtrlPressed -> return false
+            code == KeyEvent.KEYCODE_L -> address?.let { it.requestFocus(); it.selectAll() }
+            code == KeyEvent.KEYCODE_W -> close()
+            code == KeyEvent.KEYCODE_R -> web?.reload()
+            code == KeyEvent.KEYCODE_H -> if (historyView == null) openHistory() else closeHistory()
+            code == KeyEvent.KEYCODE_PLUS || code == KeyEvent.KEYCODE_EQUALS -> zoomPage(true)
+            code == KeyEvent.KEYCODE_MINUS -> zoomPage(false)
+            else -> return false
+        }
+        return true
     }
 
     /** Lays the page out wider or narrower, which shrinks or grows everything on it. */

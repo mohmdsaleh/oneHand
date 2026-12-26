@@ -213,7 +213,12 @@ class OverlayController(
             displayKey = { displayKeyNow() },
             params = { w, h, f -> baseParams(w, h, f) }, lifecycle = lifecycle, positions = positions,
             titleOf = { id -> com.appname.onehand.core.actions.Modules[id]?.let { ui.getString(it.titleRes) } ?: id },
-            onViewCreated = { id, view -> if (id == ModuleIds.SHELF) (view as TrackingComposeView).dragHandler = ShelfDrop.listener(service) },
+            onViewCreated = { id, view ->
+                if (id == ModuleIds.SHELF) (view as TrackingComposeView).apply {
+                    dragHandler = ShelfDrop.listener(service)
+                    earlyKeys = { e -> ShelfBridge.key?.invoke(e) == true }
+                }
+            },
         ) { id, close ->
             ModulePanelBody(
                 id = id, controls = deps.controls, apps = deps.apps, recents = deps.recents,
@@ -620,6 +625,7 @@ class OverlayController(
         endBar()
         removeBarTool()
         screenSearch.close()
+        dropper.close(null)
         browser.close()
         markup.close()
         pins.hideMenus()
@@ -652,6 +658,7 @@ class OverlayController(
         endBar()
         removeBarTool()
         screenSearch.close()
+        dropper.close(null)
         browser.close()
         markup.close()
         pins.closeAll()
@@ -719,6 +726,7 @@ class OverlayController(
             params = { w, h, f -> baseParams(w, h, f) }, lifecycle = lifecycle,
             onReadText = { bitmap -> startReading(bitmap) },
             onEdit = { bitmap, home, done -> editPicture(bitmap, home, done) },
+            pickColor = { done -> pickScreenColor(done) },
         )
     }
 
@@ -790,9 +798,9 @@ class OverlayController(
             pins.hideMenus()
             // The pie and any panel must be off the screen before the picture is taken.
             kotlinx.coroutines.delay(380)
-            val shot = host.captureScreen()
+            val shot = host.captureScreen(displayId)
             // Read what the apps on screen are made of before our own window covers them.
-            val elements = if (shot != null) host.screenElements() + pins.bounds() else emptyList()
+            val elements = if (shot != null) host.screenElements(displayId) + pins.bounds() else emptyList()
             if (shelfWasOpen) hideShelf(false)
             if (shot == null) {
                 android.widget.Toast.makeText(service, ui.getString(R.string.ocr_capture_failed), android.widget.Toast.LENGTH_LONG).show()
@@ -926,10 +934,26 @@ class OverlayController(
         MarkupOverlay(
             ui, service, wm, scheme = { scheme() }, params = { w, h, f -> baseParams(w, h, f) }, lifecycle = lifecycle,
             onPin = { pins.add(it) }, onReadText = { startReading(it) },
+            onScreenColor = { done -> pickScreenColor(done) },
             onClosed = { pins.setHidden(false); hideShelf(false) },
             // The editor is gone before the first touch is recorded.
             onRecord = { main.postDelayed({ recorder.start() }, 400) },
         )
+    }
+
+    private val dropper: ColorDropper by lazy { ColorDropper(ui, wm, params = { w, h, f -> baseParams(w, h, f) }, screen = { screenSize() }) }
+
+    /** Freezes the screen and lets a color be touched anywhere on it; [done] gets null when nothing was taken. */
+    private fun pickScreenColor(done: (Int?) -> Unit) {
+        scope.launch {
+            // The buttons that asked leave the screen first.
+            kotlinx.coroutines.delay(250)
+            val shot = host.captureScreen(displayId)
+            if (shot == null) {
+                android.widget.Toast.makeText(service, ui.getString(R.string.ocr_capture_failed), android.widget.Toast.LENGTH_LONG).show()
+                done(null)
+            } else dropper.show(shot, done)
+        }
     }
 
     private fun sheetColors(): SheetColors {
@@ -940,12 +964,12 @@ class OverlayController(
     private val browser: MiniBrowser by lazy {
         MiniBrowser(
             ui, wm, colors = { sheetColors() }, screen = { screenSize() }, params = { w, h, f -> baseParams(w, h, f) },
-            positions = WindowPositions(service), displayKey = { displayKeyNow() },
+            positions = WindowPositions(service), displayKey = { displayKeyNow() }, displayId = displayId,
         )
     }
 
     private val screenSearch: CircleSearch by lazy {
-        CircleSearch(ui, wm, colors = { sheetColors() }, params = { w, h, f -> baseParams(w, h, f) }, screen = { screenSize() }, browser = browser)
+        CircleSearch(ui, wm, colors = { sheetColors() }, params = { w, h, f -> baseParams(w, h, f) }, screen = { screenSize() }, browser = browser, displayId = displayId)
     }
 
     private val recentPeek: RecentPeek by lazy {
@@ -991,12 +1015,12 @@ class OverlayController(
             screenSearch.close()
             pins.hideMenus()
             kotlinx.coroutines.delay(350)
-            val shot = host.captureScreen()
+            val shot = host.captureScreen(displayId)
             if (shot == null) {
                 android.widget.Toast.makeText(service, ui.getString(R.string.ocr_capture_failed), android.widget.Toast.LENGTH_LONG).show()
                 return@launch
             }
-            screenSearch.show(shot, host.screenWords(), host.screenElements() + pins.bounds())
+            screenSearch.show(shot, host.screenWords(displayId), host.screenElements(displayId) + pins.bounds())
             val seen = OcrEngine(service).words(shot).getOrDefault(emptyList()).flatten().map {
                 com.appname.onehand.core.model.ScreenWord(it.text, it.box.left.toFloat(), it.box.top.toFloat(), it.box.right.toFloat(), it.box.bottom.toFloat())
             }
@@ -2058,7 +2082,7 @@ class OverlayController(
     @SuppressLint("ViewConstructor")
     private class PanelFrame(context: Context, private val onBack: () -> Unit) : FrameLayout(context) {
         override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-            if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+            if (event.keyCode == KeyEvent.KEYCODE_BACK || event.keyCode == KeyEvent.KEYCODE_ESCAPE) {
                 if (event.action == KeyEvent.ACTION_UP) onBack()
                 return true
             }
